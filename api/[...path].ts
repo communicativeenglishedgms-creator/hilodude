@@ -124,7 +124,7 @@ async function readRawBody(req: VercelRequest): Promise<string | undefined> {
   });
 }
 
-function buildWebRequest(req: VercelRequest, rawBody: string | undefined): Request {
+function resolveRequestUrl(req: VercelRequest): string {
   const protoHeader = req.headers?.['x-forwarded-proto'];
   const rawProto = (Array.isArray(protoHeader) ? protoHeader[0] : protoHeader) || 'https';
   const proto = rawProto.split(',')[0].trim() || 'https';
@@ -132,12 +132,46 @@ function buildWebRequest(req: VercelRequest, rawBody: string | undefined): Reque
   const hostHeader = req.headers?.['x-forwarded-host'] || req.headers?.host;
   const rawHost = (Array.isArray(hostHeader) ? hostHeader[0] : hostHeader) || 'hilodude.vercel.app';
   const host = rawHost.split(',')[0].trim() || 'hilodude.vercel.app';
+  const origin = `${proto}://${host}`;
 
-  const pathPart = req.url || '/api';
-  const url =
-    pathPart.startsWith('http://') || pathPart.startsWith('https://')
-      ? pathPart
-      : `${proto}://${host}${pathPart.startsWith('/') ? '' : '/'}${pathPart}`;
+  const rawPath = req.url || '/api';
+  const parsed = new URL(
+    rawPath.startsWith('http://') || rawPath.startsWith('https://')
+      ? rawPath
+      : `${origin}${rawPath.startsWith('/') ? '' : '/'}${rawPath}`
+  );
+
+  // Use req.url pathname directly unless Vercel's rewrite replaced it with the literal bracket filename
+  const isLiteralCatchAll = /\/api\/(?:\[\.\.\.path\]|%5B\.\.\.path%5D)\/?$/i.test(parsed.pathname);
+  let targetPathname = parsed.pathname;
+  let targetSearch = parsed.search;
+
+  if (isLiteralCatchAll) {
+    const headerCandidates = [
+      'x-original-url',
+      'x-forwarded-uri',
+      'x-invoke-path',
+      'x-matched-path',
+      'x-vercel-original-path',
+    ];
+    for (const h of headerCandidates) {
+      const val = req.headers?.[h];
+      const str = (Array.isArray(val) ? val[0] : val)?.trim();
+      if (!str || /\[(?:\.\.\.)?path\]|%5B(?:\.\.\.)?path%5D/i.test(str)) continue;
+      const hdrUrl = new URL(str.startsWith('http') ? str : `${origin}${str.startsWith('/') ? '' : '/'}${str}`);
+      targetPathname = hdrUrl.pathname;
+      if (hdrUrl.search && !targetSearch) targetSearch = hdrUrl.search;
+      break;
+    }
+  }
+
+  // Collapse duplicate slashes and trim trailing slashes (preserve query string & root /api)
+  const cleanPath = targetPathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/api';
+  return `${origin}${cleanPath}${targetSearch}`;
+}
+
+function buildWebRequest(req: VercelRequest, rawBody: string | undefined): Request {
+  const url = resolveRequestUrl(req);
 
   const headers = new Headers();
   // Strip hop/body-framing headers so undici computes the exact length for the rebuilt body

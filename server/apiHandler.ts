@@ -386,7 +386,8 @@ export async function handleApiRequest(
 ): Promise<Response> {
   const platform: ApiPlatform = opts.platform || 'vercel';
   const url = new URL(request.url);
-  const sub = url.pathname.replace(/^\/api\//, '').replace(/\/$/, '');
+  const normalizedPath = url.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
+  const sub = normalizedPath === '/api' ? '' : normalizedPath.replace(/^\/api\//, '');
   const method = request.method;
   const forwardedProto = request.headers.get('x-forwarded-proto');
   const isSecure = url.protocol === 'https:' || forwardedProto === 'https';
@@ -637,7 +638,7 @@ export async function handleApiRequest(
       return json({ ok: true }, 200, { 'Set-Cookie': buildClearCookie(isSecure) });
     }
 
-    if (sub === 'me' && method === 'GET') {
+    if ((sub === 'me' || sub === 'auth/me') && method === 'GET') {
       const session = await getSession(request, env);
       if (!session) return json({ authenticated: false, error: 'UNAUTHORIZED' }, 401);
       const settings = await getSettingsMap(env);
@@ -958,9 +959,42 @@ export async function handleApiRequest(
       }
     }
 
+    // Return readable 404 for unknown routes instead of 401 when unauthenticated
+    const isKnownAuthRoute =
+      ((sub === 'profile' && (method === 'GET' || method === 'PUT')) ||
+        (sub === 'interviews' && method === 'POST') ||
+        (sub.startsWith('interviews/') && !sub.endsWith('/turns') && method === 'PUT') ||
+        (sub.startsWith('interviews/') && sub.endsWith('/turns') && method === 'POST') ||
+        (sub.startsWith('turns/') && sub.endsWith('/eval') && method === 'PUT') ||
+        (sub === 'reports' && method === 'POST') ||
+        (sub.startsWith('reports/') && sub.endsWith('/share') && method === 'PUT') ||
+        (sub === 'quiz-attempts' && method === 'POST') ||
+        (sub === 'grammar-progress' && method === 'PUT') ||
+        (sub.startsWith('notes/') && sub.endsWith('/read') && method === 'PUT') ||
+        (sub === 'admin/overview' && method === 'GET') ||
+        (sub === 'admin/quizzes' && method === 'POST') ||
+        (sub.startsWith('admin/quizzes/') && method === 'DELETE') ||
+        (sub === 'admin/custom-questions' && method === 'POST') ||
+        (sub.startsWith('admin/custom-questions/') && method === 'DELETE') ||
+        (sub === 'admin/notes' && method === 'POST') ||
+        (sub === 'admin/settings' && method === 'PUT'));
+
+    if (!isKnownAuthRoute) {
+      return json({ ok: false, error: 'Route not found', path: normalizedPath, method }, 404);
+    }
+
     // --- Authenticated routes ---
     const session = await getSession(request, env);
     if (!session) return json({ error: 'UNAUTHORIZED' }, 401);
+
+    if (sub === 'profile' && method === 'GET') {
+      if (session.role === 'admin') {
+        return json({ ok: true, role: 'admin', user: null });
+      }
+      const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
+      if (!u) return json({ ok: false, error: 'UNAUTHORIZED' }, 401);
+      return json({ ok: true, user: await mapUserRow(env, u) });
+    }
 
     if (sub === 'profile' && method === 'PUT') {
       if (session.role !== 'student') return json({ error: 'FORBIDDEN' }, 403);
@@ -1253,7 +1287,7 @@ export async function handleApiRequest(
       }
     }
 
-    return json({ error: 'NOT_FOUND' }, 404);
+    return json({ ok: false, error: 'Route not found', path: normalizedPath, method }, 404);
   } catch (err) {
     const msg = safeErrMsg(err);
     console.error(`[HILODUDE][api:${sub || 'root'}]`, msg);
