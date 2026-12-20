@@ -1,0 +1,6 @@
+{
+  "name": "HILODUDE",
+  "description": "HILODUDE — Say hi to your next interview. English learning and formal mock interview practice platform for students.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
