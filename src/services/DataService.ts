@@ -4,14 +4,25 @@ import type {
   CustomInterviewQuestion,
   GrammarProgress,
   InterviewTurnRecord,
+  LearnedWordRecord,
+  MedalRecord,
   Quiz,
   QuizAttempt,
   Report,
   ResumableInterview,
+  SavedWordRecord,
   TeacherNote,
   TopicType,
   User,
+  XpBreakdownItem,
 } from '@/src/types';
+
+export interface UserPrefsRecord {
+  buddyAccessory?: string;
+  profileBg?: string;
+  ambienceMuted?: boolean;
+  [key: string]: unknown;
+}
 
 export interface MeResponse {
   authenticated: boolean;
@@ -24,6 +35,11 @@ export interface MeResponse {
   notes?: TeacherNote[];
   assignedQuizzes?: Quiz[];
   settings?: AppSettings;
+  learnedWords?: LearnedWordRecord[];
+  savedWords?: SavedWordRecord[];
+  wordStreak?: number;
+  prefs?: UserPrefsRecord;
+  medals?: MedalRecord[];
 }
 
 export interface HealthResponse {
@@ -326,7 +342,15 @@ export const DataService = {
     );
   },
 
-  async saveReport(report: Report): Promise<{ report: Report; user: User; xpGain: number }> {
+  async saveReport(report: Report): Promise<{
+    report: Report;
+    user: User;
+    xpGain: number;
+    oldLevel?: number;
+    newLevel?: number;
+    newBadges?: string[];
+    breakdown?: XpBreakdownItem[];
+  }> {
     return apiFetch(
       '/api/reports',
       {
@@ -337,8 +361,8 @@ export const DataService = {
     );
   },
 
-  async shareReportWithTeacher(reportId: string): Promise<void> {
-    await apiFetch(`/api/reports/${reportId}/share`, { method: 'PUT' }, true);
+  async shareReportWithTeacher(reportId: string): Promise<{ ok?: boolean; newBadges?: string[]; user?: User }> {
+    return apiFetch(`/api/reports/${reportId}/share`, { method: 'PUT' }, true);
   },
 
   async saveQuizAttempt(attempt: {
@@ -348,7 +372,16 @@ export const DataService = {
     score: number;
     total: number;
     answers: QuizAttempt['answers'];
-  }): Promise<{ id: string; accuracy: number; xpGain: number; user: User }> {
+  }): Promise<{
+    id: string;
+    accuracy: number;
+    xpGain: number;
+    oldLevel?: number;
+    newLevel?: number;
+    newBadges?: string[];
+    breakdown?: XpBreakdownItem[];
+    user: User;
+  }> {
     return apiFetch(
       '/api/quiz-attempts',
       {
@@ -359,8 +392,16 @@ export const DataService = {
     );
   },
 
-  async saveGrammarProgress(progress: GrammarProgress): Promise<void> {
-    await apiFetch(
+  async saveGrammarProgress(progress: GrammarProgress): Promise<{
+    ok?: boolean;
+    xpGain?: number;
+    oldLevel?: number;
+    newLevel?: number;
+    newBadges?: string[];
+    breakdown?: XpBreakdownItem[];
+    user?: User;
+  } | void> {
+    return apiFetch(
       '/api/grammar-progress',
       {
         method: 'PUT',
@@ -376,6 +417,75 @@ export const DataService = {
 
   async getCustomQuestions(): Promise<CustomInterviewQuestion[]> {
     return apiFetch<CustomInterviewQuestion[]>('/api/custom-questions');
+  },
+
+  // --- Progression, Words, Prefs & Medals ---
+  async updatePrefs(prefs: UserPrefsRecord): Promise<{ ok: boolean; prefs: UserPrefsRecord }> {
+    return apiFetch('/api/profile/prefs', {
+      method: 'PUT',
+      body: JSON.stringify(prefs),
+    });
+  },
+
+  async getWords(): Promise<{
+    learnedWords: LearnedWordRecord[];
+    savedWords: SavedWordRecord[];
+    wordStreak: number;
+  }> {
+    return apiFetch('/api/words');
+  },
+
+  async learnWord(payload: {
+    word: string;
+    dateKey: string;
+    level: string;
+    miniQuizDone?: boolean;
+    miniQuizScore?: number;
+  }): Promise<{
+    ok: boolean;
+    alreadyLearned: boolean;
+    wordStreak: number;
+    learnedWords?: LearnedWordRecord[];
+    xpGain: number;
+    oldLevel?: number;
+    newLevel?: number;
+    newBadges?: string[];
+    breakdown?: XpBreakdownItem[];
+    user?: User;
+  }> {
+    return apiFetch('/api/words/learn', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async saveWord(word: string, level: string): Promise<{ ok: boolean; savedWords: SavedWordRecord[] }> {
+    return apiFetch('/api/words/save', {
+      method: 'POST',
+      body: JSON.stringify({ word, level }),
+    });
+  },
+
+  async unsaveWord(word: string): Promise<{ ok: boolean; savedWords: SavedWordRecord[] }> {
+    return apiFetch(`/api/words/save/${encodeURIComponent(word)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getMedals(): Promise<{ medals: MedalRecord[] }> {
+    return apiFetch('/api/medals');
+  },
+
+  async unlockSecretBadge(badgeId: string): Promise<{
+    ok: boolean;
+    unlocked: boolean;
+    newBadges?: string[];
+    user?: User;
+  }> {
+    return apiFetch('/api/badges/secret', {
+      method: 'POST',
+      body: JSON.stringify({ badgeId }),
+    });
   },
 
   // --- Admin ---

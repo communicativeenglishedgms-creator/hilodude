@@ -1,4 +1,8 @@
-import { FILLER_WORDS, LEVEL_XP_STEP } from '@/src/constants/config';
+import { FILLER_WORDS } from '@/src/constants/config';
+import {
+  calcLevelFromXp as calcLv,
+  xpIntoLevel as xpLevelInfo,
+} from '@/src/constants/progression';
 import type { StudentLevel } from '@/src/types';
 
 export function uid(prefix = 'id'): string {
@@ -37,6 +41,15 @@ export function formatDuration(seconds: number): string {
   const mins = Math.floor(s / 60);
   const rem = s % 60;
   return `${mins}:${String(rem).padStart(2, '0')}`;
+}
+
+export function formatInterviewLabel(topicType?: string | null, subject?: string | null): string {
+  const raw = (topicType || 'english').toLowerCase().trim();
+  if (!raw || raw === 'english' || raw === 'general') return 'English Interview';
+  if (subject && subject.trim() && subject.trim().toLowerCase() !== 'general') {
+    return `${subject.trim()} Interview (Legacy)`;
+  }
+  return 'English Interview (Legacy)';
 }
 
 export function countWords(text: string): number {
@@ -84,13 +97,11 @@ export function clampScore(val: unknown, min = 0, max = 10): number {
 }
 
 export function calcLevelFromXp(xp: number): number {
-  return Math.max(1, Math.floor(xp / LEVEL_XP_STEP) + 1);
+  return calcLv(xp);
 }
 
-export function xpIntoLevel(xp: number): { current: number; needed: number; pct: number } {
-  const current = xp % LEVEL_XP_STEP;
-  const needed = LEVEL_XP_STEP;
-  return { current, needed, pct: Math.round((current / needed) * 100) };
+export function xpIntoLevel(xp: number): { current: number; needed: number; pct: number; toNext: number; level: number; isMax: boolean } {
+  return xpLevelInfo(xp);
 }
 
 export function mistakeHeading(level: StudentLevel): string {

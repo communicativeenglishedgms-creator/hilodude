@@ -25,7 +25,7 @@ import { HilodudeLogo } from '@/src/components/Brand/HilodudeLogo';
 import { PdfService } from '@/src/services/PdfService';
 import { DataService } from '@/src/services/DataService';
 import { SpeechService } from '@/src/services/SpeechService';
-import { formatShortDate, highlightDiff, mistakeHeading } from '@/src/utils/helpers';
+import { formatInterviewLabel, formatShortDate, highlightDiff, mistakeHeading } from '@/src/utils/helpers';
 
 export function ReportPage() {
   const { activeReport, user, settings, setRoute, pushToast, setActiveReport } = useAppStore();
@@ -89,7 +89,7 @@ export function ReportPage() {
             <HilodudeLogo size="sm" inverted />
           </div>
           <p className="text-indigo-200 text-sm font-semibold">
-            {r.goal} · {r.topicType === 'subject' ? r.subject : r.topicType.toUpperCase()} · {formatShortDate(r.createdAt)}
+            {r.goal} · {formatInterviewLabel(r.topicType, r.subject)} · {formatShortDate(r.createdAt)}
           </p>
           <h1 className="font-display font-bold text-4xl sm:text-5xl font-mono-num">
             {r.overallScore} <span className="text-2xl text-indigo-200 font-normal">/ 100</span>

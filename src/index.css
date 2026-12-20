@@ -47,41 +47,63 @@
   }
 }
 
-/* Ceiling Fan realistic spinning with slight organic wobble */
-@keyframes fanSpin {
-  0% { transform: rotate(0deg) scaleY(0.32); }
-  25% { transform: rotate(90deg) scaleY(0.31); }
-  50% { transform: rotate(180deg) scaleY(0.33); }
-  75% { transform: rotate(270deg) scaleY(0.315); }
-  100% { transform: rotate(360deg) scaleY(0.32); }
+/* Ceiling Fan elliptical perspective spin (~1 rot/s) with tiny organic wobble */
+@keyframes fanEllipticalSpin {
+  0%   { transform: rotate(0deg); }
+  25%  { transform: rotate(90deg); }
+  50%  { transform: rotate(180deg); }
+  75%  { transform: rotate(270deg); }
+  100% { transform: rotate(360deg); }
 }
-@keyframes fanShadow {
-  0% { transform: rotate(0deg) scaleY(0.28); opacity: 0.16; }
-  50% { transform: rotate(180deg) scaleY(0.30); opacity: 0.21; }
-  100% { transform: rotate(360deg) scaleY(0.28); opacity: 0.16; }
+@keyframes fanWobble {
+  0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+  25%      { transform: translate(0.7px, 0.3px) rotate(0.35deg); }
+  50%      { transform: translate(0px, 0.5px) rotate(-0.25deg); }
+  75%      { transform: translate(-0.7px, 0.2px) rotate(0.2deg); }
 }
-@keyframes lampFlicker {
-  0%, 100% { opacity: 0.36; }
-  37% { opacity: 0.42; }
-  62% { opacity: 0.33; }
-  81% { opacity: 0.40; }
+@keyframes fanShadowSweep {
+  0%, 100% { transform: rotate(0deg); opacity: 0.13; }
+  50%      { transform: rotate(180deg); opacity: 0.19; }
+}
+@keyframes wallLightFlicker {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.96; }
 }
 @keyframes windowLight {
   0%, 100% { transform: translateX(0px); opacity: 0.18; }
-  50% { transform: translateX(14px); opacity: 0.26; }
+  50% { transform: translateX(12px); opacity: 0.25; }
 }
 @keyframes doorOpenFade {
-  0% { opacity: 0; transform: scale(1.04); }
+  0% { opacity: 0; transform: scale(1.03); }
   100% { opacity: 1; transform: scale(1); }
 }
 @keyframes buddyFloat {
   0%, 100% { transform: translateY(0px) rotate(0deg); }
-  50% { transform: translateY(-5px) rotate(1deg); }
+  50% { transform: translateY(-4px) rotate(0.8deg); }
 }
 @keyframes buddyBounce {
-  0%, 100% { transform: translateY(0px) scale(1); }
-  40% { transform: translateY(-9px) scale(1.03); }
-  75% { transform: translateY(-2px) scale(0.99); }
+  0%, 100% { transform: translateY(0px) scale(1, 1); }
+  28% { transform: translateY(2px) scale(1.05, 0.94); }
+  56% { transform: translateY(-10px) scale(0.96, 1.05); }
+  80% { transform: translateY(-1px) scale(1.01, 0.99); }
+}
+@keyframes buddySquash {
+  0%   { transform: scale(1, 1); }
+  22%  { transform: scale(1.12, 0.88) translateY(4px); }
+  52%  { transform: scale(0.93, 1.09) translateY(-10px); }
+  78%  { transform: scale(1.04, 0.97) translateY(1px); }
+  100% { transform: scale(1, 1) translateY(0); }
+}
+@keyframes badgeShine {
+  0%   { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
+  35%  { opacity: 0.55; }
+  70%  { opacity: 0.45; }
+  100% { transform: translateX(190%) skewX(-22deg); opacity: 0; }
+}
+@keyframes levelUpPop {
+  0%   { transform: scale(0.86) translateY(16px); opacity: 0; }
+  65%  { transform: scale(1.03) translateY(-2px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
 }
 @keyframes thinkDot {
   0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
@@ -92,24 +114,30 @@
   100% { transform: scale(1.42); opacity: 0; }
 }
 
-.fan-spin { animation: fanSpin 1.15s linear infinite; transform-origin: center; }
-.fan-shadow { animation: fanShadow 1.15s linear infinite; transform-origin: center; }
-.lamp-glow { animation: lampFlicker 4.7s ease-in-out infinite; }
+.fan-spin { animation: fanEllipticalSpin 1.0s linear infinite; transform-origin: center; transform-box: fill-box; }
+.fan-wobble { animation: fanWobble 2.2s ease-in-out infinite; transform-origin: center; }
+.fan-shadow { animation: fanShadowSweep 1.0s linear infinite; transform-origin: center; transform-box: fill-box; }
+.lamp-glow { animation: wallLightFlicker 0.227s ease-in-out infinite; }
 .window-light { animation: windowLight 9s ease-in-out infinite; }
 .room-enter { animation: doorOpenFade 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.buddy-float { animation: buddyFloat 3.4s ease-in-out infinite; }
+.buddy-float { animation: buddyFloat 3.6s ease-in-out infinite; }
 .buddy-bounce { animation: buddyBounce 1.15s ease-in-out infinite; }
+.buddy-squash { animation: buddySquash 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+.badge-shine { animation: badgeShine 2.6s ease-in-out infinite; }
+.level-up-pop { animation: levelUpPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .think-dot-1 { animation: thinkDot 1.3s ease-in-out infinite 0s; }
 .think-dot-2 { animation: thinkDot 1.3s ease-in-out infinite 0.2s; }
 .think-dot-3 { animation: thinkDot 1.3s ease-in-out infinite 0.4s; }
 .mic-ring { animation: micPulseRing 1.5s ease-out infinite; }
 
 body.tab-hidden .fan-spin,
+body.tab-hidden .fan-wobble,
 body.tab-hidden .fan-shadow,
 body.tab-hidden .lamp-glow,
 body.tab-hidden .window-light,
 body.tab-hidden .buddy-float,
 body.tab-hidden .buddy-bounce,
+body.tab-hidden .badge-shine,
 body.tab-hidden .think-dot-1,
 body.tab-hidden .think-dot-2,
 body.tab-hidden .think-dot-3,

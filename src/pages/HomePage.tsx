@@ -1,8 +1,13 @@
+import { useMemo, useState } from 'react';
 import { ArrowRight, BookOpen, Flame, MessageSquareHeart, Mic, Play, Sparkles, TrendingUp, Wrench } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
 import { BUDDIES } from '@/src/constants/config';
+import { getBuddyLine } from '@/src/constants/buddyLines';
 import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
-import { formatRelativeDate, todayISO, xpIntoLevel } from '@/src/utils/helpers';
+import { RankEmblem } from '@/src/components/Progression/RankEmblem';
+import { WordOfTheDayCard } from '@/src/components/WordOfTheDay/WordOfTheDayCard';
+import { getRankForLevel } from '@/src/constants/progression';
+import { formatInterviewLabel, formatRelativeDate, todayISO, xpIntoLevel } from '@/src/utils/helpers';
 import { DataService } from '@/src/services/DataService';
 
 export function HomePage() {
@@ -13,10 +18,19 @@ export function HomePage() {
     resumableInterview,
     notes,
     settings,
+    prefs,
     setRoute,
     setActiveSetup,
     markNoteReadLocal,
   } = useAppStore();
+
+  const [tapLine, setTapLine] = useState<string>('');
+  const defaultGreeting = useMemo(() => {
+    if (!user) return '';
+    const hour = new Date().getHours();
+    const sit = hour >= 21 || hour < 5 ? 'night' : user.streak >= 3 ? 'streak' : 'greeting';
+    return getBuddyLine(user.buddyId, sit, user.displayName);
+  }, [user?.buddyId, user?.displayName, user?.streak]);
 
   if (!user) return null;
 
@@ -61,17 +75,27 @@ export function HomePage() {
         <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="space-y-4 text-center sm:text-left max-w-xl">
             <div>
-              <p className="text-indigo-200 text-sm font-semibold mb-1">
-                {user.lastPracticeAt
-                  ? `Welcome back to HILODUDE, ${user.displayName}! Last time you practised ${formatRelativeDate(user.lastPracticeAt)}.`
-                  : `Welcome to HILODUDE, ${user.displayName}! Say hi to your next interview.`}
-              </p>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
+                <p className="text-indigo-200 text-sm font-semibold">
+                  {user.lastPracticeAt
+                    ? `Welcome back, ${user.displayName}! Last practised ${formatRelativeDate(user.lastPracticeAt)}.`
+                    : `Welcome to HILODUDE, ${user.displayName}!`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setRoute('profile')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 transition-colors"
+                >
+                  <RankEmblem levelNumber={user.levelNumber} size="xs" showTitle={false} />
+                  <span className="text-xs font-bold text-white">Lv {user.levelNumber} · {getRankForLevel(user.levelNumber).title}</span>
+                </button>
+              </div>
               <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight">
                 {isKids ? 'Let’s practise talking today!' : 'Say hi to your next interview.'}
               </h1>
             </div>
             <p className="text-indigo-100/90 text-base sm:text-lg">
-              {buddy.name} says: “{buddy.catchphrase}”
+              {buddy.name}: “{tapLine || defaultGreeting}”
             </p>
             <div className="pt-1 flex flex-wrap justify-center sm:justify-start gap-3">
               <button
@@ -93,11 +117,16 @@ export function HomePage() {
               emotion="happy"
               activity="idle"
               size="xl"
+              accessory={String(prefs?.buddyAccessory || 'none')}
               customBuddies={settings.customBuddies}
+              onTap={() => setTapLine(getBuddyLine(user.buddyId, 'tap', user.displayName))}
             />
           </div>
         </div>
       </section>
+
+      {/* Word of the Day Compact Card */}
+      <WordOfTheDayCard compact />
 
       {/* Teacher Encouragement Notes (if any) */}
       {notes.map((n) => (
@@ -133,11 +162,7 @@ export function HomePage() {
                 Continue where you left off
               </p>
               <h2 className="font-display font-bold text-xl">
-                {resumableInterview.topicType === 'subject'
-                  ? `${resumableInterview.subject} Interview`
-                  : resumableInterview.topicType === 'pyq'
-                    ? 'PYQ-Style Interview'
-                    : 'General Interview'}
+                {formatInterviewLabel(resumableInterview.topicType, resumableInterview.subject)}
               </h2>
               <p className="text-sm text-slate-500 dark:text-slate-400">
                 {resumableInterview.turns.length} answer{resumableInterview.turns.length === 1 ? '' : 's'} saved ·{' '}

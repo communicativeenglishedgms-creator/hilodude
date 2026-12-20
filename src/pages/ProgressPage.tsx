@@ -14,7 +14,9 @@ import { Award, Flame, Mic, Sparkles, TrendingUp } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
 import { BADGES } from '@/src/constants/badges';
 import { GRAMMAR_TOPICS } from '@/src/constants/config';
-import { formatShortDate, todayISO, xpIntoLevel } from '@/src/utils/helpers';
+import { BadgeArtwork } from '@/src/components/Badges/BadgeArtwork';
+import { RankEmblem } from '@/src/components/Progression/RankEmblem';
+import { formatInterviewLabel, formatShortDate, todayISO, xpIntoLevel } from '@/src/utils/helpers';
 
 export function ProgressPage() {
   const { user, reports, attempts, grammarProgress, setActiveReport, setRoute } = useAppStore();
@@ -70,16 +72,18 @@ export function ProgressPage() {
       {/* Top Progress Bars & Weekly Ring */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-bold text-slate-500 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-indigo-500" /> Level {user.levelNumber}
             </span>
-            <span className="font-mono-num text-sm font-bold">{user.xp} XP</span>
+            <RankEmblem levelNumber={user.levelNumber} size="xs" />
           </div>
           <div className="h-3.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
             <div className="h-full bg-indigo-600 rounded-full transition-all duration-700" style={{ width: `${xpInfo.pct}%` }} />
           </div>
-          <p className="text-xs text-slate-500">{xpInfo.needed - xpInfo.current} XP to Level {user.levelNumber + 1}</p>
+          <p className="text-xs text-slate-500 font-mono-num">
+            {xpInfo.isMax ? 'Max level reached!' : `${xpInfo.toNext.toLocaleString()} XP to next level`}
+          </p>
         </div>
 
         <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 flex items-center justify-between gap-4">
@@ -255,28 +259,32 @@ export function ProgressPage() {
 
       {/* Badges Shelf */}
       <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
-        <h2 className="font-display font-bold text-xl mb-4 flex items-center gap-2">
-          <Award className="w-5 h-5 text-indigo-600" /> Badges Shelf
-        </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {BADGES.map((b) => {
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="font-display font-bold text-xl flex items-center gap-2">
+            <Award className="w-5 h-5 text-indigo-600" /> Badges Shelf ({user.badges.length}/{BADGES.length})
+          </h2>
+          <button
+            onClick={() => setRoute('profile')}
+            className="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
+          >
+            View all on Profile →
+          </button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {BADGES.slice(0, 12).map((b) => {
             const earned = user.badges.includes(b.id);
+            const hideSecret = Boolean(b.secret && !earned);
             return (
               <div
                 key={b.id}
-                className={`rounded-2xl p-4 border text-center transition-all ${
+                className={`rounded-2xl p-3 border text-center flex flex-col items-center gap-1 transition-all ${
                   earned
-                    ? 'border-amber-300 dark:border-amber-700 bg-amber-50/60 dark:bg-amber-950/30'
-                    : 'border-slate-200 dark:border-slate-800 opacity-50 grayscale'
+                    ? 'border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/25'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/20'
                 }`}
               >
-                <div
-                  className="w-11 h-11 rounded-2xl mx-auto flex items-center justify-center text-white mb-2"
-                  style={{ backgroundColor: b.color }}
-                >
-                  <Award className="w-5 h-5" />
-                </div>
-                <p className="font-bold text-xs">{b.name}</p>
+                <BadgeArtwork badge={b} earned={earned} size={52} />
+                <p className="font-bold text-xs leading-tight">{hideSecret ? 'Secret Badge' : b.name}</p>
               </div>
             );
           })}
@@ -299,7 +307,7 @@ export function ProgressPage() {
               >
                 <div>
                   <p className="font-semibold text-sm">
-                    {r.goal} · {r.topicType === 'subject' ? r.subject : r.topicType.toUpperCase()}
+                    {r.goal} · {formatInterviewLabel(r.topicType, r.subject)}
                   </p>
                   <p className="text-xs text-slate-500">{formatShortDate(r.createdAt)}</p>
                 </div>

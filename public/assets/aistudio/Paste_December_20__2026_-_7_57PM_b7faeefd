@@ -1,0 +1,182 @@
+INTERVIEW ROOM REBUILD. Rebuild ONLY the interview room, the judge characters, the ceiling fan and the judge animation. Do NOT touch login, auth, database, API routes, Vercel config, quiz, badges, buddies, or storage keys. Every item below is mandatory. Work in the stages of section 13, show a pass/fail for each stage, and do not move on until it passes.
+
+WHAT IS WRONG NOW (fix all of it)
+1. The judge's eyes look tiny and lifeless. They are too small for the size of the head and the judge is too small in the frame.
+2. The face reads as uncanny: bad proportions, stiff mouth, puppet-like head.
+3. The ceiling fan is wrong: loose sticks, no mounting, wrong perspective, weird "hands" (blades) in the corner.
+4. The hands look broken and blob-like.
+5. All motion looks fake: looping, mechanical, teleporting between poses.
+6. There are two "End" buttons on screen (top-right and bottom bar). Keep one in the bottom bar only.
+
+=====================================================================
+0. DEBUGGABILITY (build this FIRST)
+=====================================================================
+- Add a hidden admin-only route /#judge-test (visible only after admin login) showing: the judge rendered at 3 zoom levels (full frame, bust, face close-up), a dropdown to pick judge 1/2/3, buttons to trigger every pose/gesture/emotion/viseme, a toggle for "landmark overlay" (draws the guide lines and keypoints from section 2), and live values for the ratios listed in section 14.
+- Add unit tests that compute the ratios from the rig data and FAIL if any is out of range.
+- Render and compare screenshots at 1280, 1920 and a phone width (390). The judge must look right at all three.
+
+=====================================================================
+1. SCALE AND FRAMING (this is why the eyes look tiny)
+=====================================================================
+- Frame the judge as a MEDIUM CLOSE-UP, like a video-call or a real interview camera: head and shoulders plus the upper chest, cropped at the desk edge. The lower body, legs, and the chair base are never drawn.
+- On desktop the judge's head width must be at least 11% of the screen width, and the judge (hair top to desk edge) must fill about 55-60% of the screen height. On a phone in portrait, scale the judge so the head width is at least 38% of the screen width.
+- Captions: a slim, semi-transparent strip (max 2 lines, 16-18px) pinned near the bottom ABOVE the control bar, never over the judge's face or shoulders. Move the judge name plate onto the desk front, small.
+- The candidate's own camera tile stays small at the top right and never overlaps the judge.
+
+=====================================================================
+2. CHARACTER RIG: COORDINATE SYSTEM AND EXACT PROPORTIONS
+=====================================================================
+Draw each judge as ONE layered SVG with viewBox "0 0 1000 1200" (units "u"). All parts below are separate groups with their own pivot points. Use the numbers as the default for the male judge; the other judges vary by up to ±8%, but must stay inside the ratio limits in section 14.
+
+HEAD (width = 300u, from x=350 to x=650, centred on x=500)
+- Skull top y=150, hairline y=200, brow line y=330, eye line y=355, nose base y=450, mouth line y=486, chin bottom y=560. Face height 410u.
+- Face shape: oval with a defined jaw: jaw angle points at about (372, 470) and (628, 470), chin width about 90u, a soft cheekbone width of 300u at y=395.
+- Ears: top at y=330, bottom at y=450, 28u wide, set at x=336 and x=664, partly shaded, with an inner fold.
+- The head pivots at the skull base (500, 575), so it nods and tilts over the neck, not around its own centre.
+
+EYES (the biggest fix; make them clearly readable)
+- Each eye's visible almond width = 66u (0.22 x head width; stylised but natural). Left eye spans x=407-473 (centre 440), right eye spans x=527-593 (centre 560). The gap between the eyes is about 54u.
+- Open eye height = 30u at a neutral look. Layers (back to front): eye socket shadow (soft, 18u larger than the eye, 12% opacity darker than the skin), sclera (off-white #F4F1EC with a slight grey gradient toward the corners, NEVER pure white), iris (diameter 34u, 2-colour radial gradient: dark brown limbal ring, lighter brown centre with fine radial lines), pupil (diameter 14u, dynamic: 12-17u), two catchlights (a 7u soft rectangle at the upper left and a 3u dot at the lower right), upper eyelid (a skin-coloured shape with a visible crease line 10u above the lid, thickness 3u, darker than the skin), lower eyelid with a subtle waterline, upper lashes (a thin dark line along the upper lid, slightly thicker at the outer corner, NOT individual spiky lashes for the male judges), eyebrows above (see below).
+- The iris is partly covered by the upper lid (about 15-20% of the iris) in the neutral state, and touches or slightly tucks under the lower lid.
+- Blink = the upper lid sweeps down over 90 ms with ease-in, holds 30 ms, and opens over 140 ms with ease-out. The lower lid rises 15% of the distance. Blink every 2.8-6.5 s (random), a double blink about 1 time in 8, a slow blink (250 ms) about 1 time in 10, and always blink right after a large gaze shift.
+- Gaze: both irises move together inside the eye shape by at most 9u horizontally and 6u vertically, clipped by the eyelids. Eyes lead the head: when looking at a new target, the eyes move first (saccade 60-90 ms) and the head follows after 120-200 ms with a spring.
+- Emotions change the lid shapes and brows only: "interested" = upper lids lifted 2u, brows raised 4u; "pleased" = lower lids raised 3u (a Duchenne smile), the cheeks lift; "thoughtful" = the gaze moves up-left, one brow lowered 2u; "concerned" = inner brow ends raised.
+
+BROWS: 74u wide each, 11u thick at the inner end tapering to 5u at the tail, set at y=326 (inner) and y=318 (arch), 14u above the eye. Slight hair-stroke texture, colour matches the hair.
+
+NOSE: bridge from y=360 to y=430, nose width at the base = 64u (centred on x=500), two nostril shapes at y=440, a soft shadow under the tip and along one side (light comes from the upper left), a highlight on the bridge.
+
+MOUTH: the mouth line at y=486, width 92u (resting). Upper lip 10u, lower lip 14u, with a philtrum, a soft corner shadow, and a lower-lip shadow. Visemes (blend between them with easing, never snap): rest, closed-smile, M/B/P (lips pressed), A (open 22u), E (wide 14u open, corners back), O (round, 18u wide), U (small round), F/V (the upper teeth touch the lower lip), TH (the tongue tip shows). Show the teeth only as a thin off-white strip (never a bright white bar), with the tongue only on open sounds. The jaw rotates at most 6 degrees with speech, pivoting near the ears.
+
+HAIR AND SKIN: hair as 3-4 overlapping shapes with soft highlight strands, not a flat helmet. The skin uses 3 tones (base, shadow, highlight) with soft gradients, a very subtle noise texture, a light blush on the cheeks, a soft nose-and-brow shadow, a stubble layer for the male judge, and subtle laugh lines.
+
+NECK AND SHOULDERS (fix the "alien neck")
+- Neck width = 180u at the top (60% of the head width), widening to 210u at the base, centred on x=500. It runs from behind the jaw (y=540) down to the collar at y=665.
+- The neck has a shaded under-jaw zone (a soft shadow 40u tall under the chin), sternocleidomastoid lines (two faint diagonals from behind the ears to the collarbone notch at (500, 668)), and an Adam's apple on the male judge (a small highlight that moves when swallowing).
+- Trapezius slopes: from the neck sides at (410, 655) and (590, 655) curving down and out to the shoulder points at (140, 735) and (860, 735). Shoulder width = 720u (2.4 x head width). The shoulder line is slightly asymmetric (one shoulder 6u lower) for naturalness.
+- The collar wraps the neck: a white shirt collar (two pointed flaps, overlapping the neck by 14u), a tie knot at (500, 700) with the tie hanging in front of the chest, jacket lapels over it. For other judges: a blazer collar, a blouse collar, or a sweater neckline. The jacket has shading, seams, and fabric folds at the shoulders and elbows.
+- The torso below the shoulders has a slight V shape (broader at the shoulders), breathing moves the chest 3u up and down and the shoulders 2u.
+
+ARMS AND HANDS: see section 3.
+
+=====================================================================
+3. HANDS (hide most of the time; draw correctly when shown)
+=====================================================================
+- Default: both hands rest below the desk edge or in the lap, so only the forearms and cuffs appear at the desk edge. Hands are visible ONLY in these poses: (a) resting on the desk, relaxed, (b) holding a pen over the notepad, (c) an open-palm gesture, (d) holding the water glass, (e) fingers lightly steepled. No other poses. No pointing fingers, no thumbs-up, no counting fingers.
+- Hand construction (each hand is its own rig): palm (a rounded quad 70u wide x 78u tall), four fingers of 3 segments each (proximal 34u, middle 24u, distal 20u; lengths vary index 0.95, middle 1.0, ring 0.93, little 0.75; widths taper from 16u to 12u) with rounded ends and a nail hint, a thumb of 2 segments (36u + 28u) with a thenar bulge at the palm base, a visible knuckle line, and a wrist 52u wide that is covered by a cuff (a shirt cuff 8u past the jacket sleeve). Every finger has a pivot at each joint with limited angles (0-90 degrees for each joint, the fingers cannot bend backwards).
+- Fingers are drawn with the same skin gradient as the face, a soft shadow between the fingers, and a 2u darker outline on the shadow side. No mitten shapes, no five identical sausages.
+- Build the 5 poses as joint-angle presets, and blend between poses over 400-700 ms with eased interpolation, passing through an intermediate relaxed pose (never snap).
+- The arm chain: shoulder -> upper arm (190u) -> elbow -> forearm (180u) -> wrist -> hand, with each segment rotating from its own pivot and the sleeve fabric stretching naturally. The elbows rest on the desk.
+
+=====================================================================
+4. THE THREE JUDGES
+=====================================================================
+1) "Dr. Arvind Mehta": male, about 50, medium-brown skin, short black hair greying at the temples, light stubble, charcoal suit, white shirt, navy tie, a pocket square. Voice: calm, lower pitch.
+2) "Prof. Kavitha Rao": female, about 45, warm-brown skin, hair in a neat low bun, small gold earrings, a bindi optional, a dark teal blazer over a cream blouse, a thin necklace. Voice: clear, medium pitch.
+3) "Mr. Daniel Fernandes": male, about 60, lighter-brown skin, grey short hair, rectangular glasses (the frames must follow the head turn and the lenses show a soft reflection, with the eyes visible through the lenses at the same size as without them), a navy blazer with a light sweater vest. Voice: measured, slower.
+All three are professional and kind-faced. Slight asymmetry in every face. They rotate automatically between sessions.
+
+=====================================================================
+5. ROOM SCENE (fix the composition and the fan)
+=====================================================================
+Draw the room in layers with a real perspective, as one-point perspective with the vanishing point behind the judge's head at about 40% of the frame height.
+- Layers back to front: wall with wood panelling lower third and paint above (subtle texture and vertical light gradient), a window on the left (a real window frame, mullions, soft outdoor light that changes slowly, a gentle light patch on the wall and desk), framed certificates and a small framed HILODUDE logo (NO floating "ACADEMY" circle), a bookshelf on the right with varied book heights, tilted books and a few small objects, a wall clock (a smooth sweeping second hand, a 12-hour face), a flag stand, a potted plant, a leather high-back chair behind the judge with visible stitching, a wooden desk in front (a polished top with a soft reflection, a visible front edge and a name plate), on the desk: a notepad with a pen, a glass of water with a believable transparent look, a desk lamp, a small stack of papers.
+- Lighting: one warm key light on the judge from the upper left, a soft rim light from the window on the right, a subtle vignette, background blur of 2-3px on the wall objects, a soft contact shadow under the desk items, and an ambient occlusion shadow under the shelf and clock.
+- Ceiling: a visible ceiling band across the top 10-12% of the frame with crown moulding and a light tint. The fan hangs from it.
+
+=====================================================================
+6. CEILING FAN (rebuild with real 3D math, drawn on a canvas)
+=====================================================================
+Render the fan in a small Canvas 2D layer using a 3D projection (no CSS rotation tricks):
+- Camera: at (0, 1.25, 0) metres, pitched 8 degrees up, vertical fov 50 degrees. Ceiling at y=2.5. Fan hub centre at (-0.8, 2.35, -2.2), so the whole fan is fully visible in the top-left area of the frame, not cut off, with its disc foreshortened to an ellipse of height about 0.35-0.5 of its width. Adjust the numbers until the full fan is visible and not clipped at the top.
+- Geometry: a ceiling canopy (a short cylinder plate, radius 0.07 m), a downrod (0.12 m, radius 0.012 m), a motor housing (a squashed cylinder radius 0.09 m, height 0.08 m with a lower light dome or a flat cap), 4 blades. Each blade is a thin tapered 3D quad: length 0.55 m from the hub, width 0.13 m at the root and 0.10 m at the tip, thickness 0.01 m, pitched 12 degrees, attached to the motor by a metal bracket (a small arm 0.08 m long) with 2 visible screws. Blade colour: warm wood or matte dark, with a lit side and a shaded side calculated from the light direction (from the window).
+- Rotation: rotate the blades around the vertical axis at 1.1 revolutions per second (an average, with a slow 0.5% wobble). Because at this speed single blades smear, draw a motion blur: render each frame as 5 sub-samples of the blade angle with decreasing alpha (0.5, 0.3, 0.2, 0.15, 0.1), plus a faint translucent ellipse disc (alpha 0.06). Keep the hub and the housing perfectly sharp and still.
+- Shadows and light: a soft flickering shadow ellipse on the ceiling directly above (very faint) and a slow, subtle brightness flicker on the wall (about 4 Hz, 2% amplitude) as the blades pass the window light.
+- Quality: no loose floating shapes, the blades must visibly meet the brackets, the brackets the motor, the motor the rod, the rod the ceiling plate. Check it in the debug page from 3 camera angles.
+- Performance: the fan canvas redraws at 30 fps only, and pauses when the tab is hidden or when "reduce motion" is on (then show a static fan with a soft blur disc).
+
+=====================================================================
+7. ANIMATION ENGINE (replace everything; the current motion is wrong)
+=====================================================================
+Use a single update loop (requestAnimationFrame, delta-time based, clamped at 50 ms). All motion comes from three sources only:
+(a) CRITICALLY DAMPED SPRINGS for every joint and facial parameter (head yaw/pitch/roll, eye gaze, jaw, brows, lids, mouth shape, shoulders, forearms, fingers). Each joint has a target value, a stiffness and a damping value, so it can never teleport. Head: stiffness 60, damping 11. Eyes: stiffness 420, damping 40. Lids: handled by the blink curves. Brows: stiffness 120. Arms: stiffness 28, damping 9. Fingers: stiffness 90.
+(b) LAYERED SMOOTH NOISE (simplex or a sum of 2-3 sines with irrational frequency ratios) added on top for the life: head micro-drift (yaw ±1.2 degrees, pitch ±0.9 degrees, roll ±0.7 degrees, periods 6-14 s), shoulder breathing (period 4.2 s, with slow variations of 15%), a tiny torso sway (±3u, period 9 s), and the pupils' small hippus (±1u).
+(c) A BEHAVIOUR STATE MACHINE with weighted random scheduling and cooldowns. States: IDLE, SPEAKING, LISTENING, THINKING, NOTE_TAKING, DRINKING, READING, REACTING. Each state has entry/exit blends of 250-500 ms. Never repeat the same sub-action twice in a row, and every sub-action has a cooldown.
+Forbidden: looping canned clips, constant hopping/bobbing, sine-only head wiggle, instant pose switches, an unchanging blink rhythm, a constant smile, mouth flapping, hands waving randomly, any limb moving unnaturally fast.
+
+STATE DETAILS
+- IDLE (between turns): relaxed posture, hands resting. Every 6-12 s pick ONE of: glance at the notepad and back (gaze down 700 ms, then the head follows 10 degrees), shift weight (shoulders drift 5u, a quiet chair creak), adjust the cuff or tie (a hand rises 500 ms, touches, returns 600 ms), turn a page, a very slight smile, a soft nod. Gaze rests on the camera 60% of the time, the desk or notes 30%, aside 10%.
+- SPEAKING: lip-sync from the TTS audio level and the viseme map. Eyes mostly on the camera with a glance away every 3-5 s (the real way people think while speaking), brow raises on stressed words (±4u, 250 ms), a head nod or tilt on a phrase ending (3 degrees), and a small gesture at most one per 5-8 s from the poses (c) or (e), held 1.2-2 s then released. Between gestures, the hands return to rest.
+- LISTENING (while the student speaks): steady, kind eye contact on the camera (a gaze break to the notes every 8-14 s for 600-900 ms), micro-nods ONLY at the student's pauses or volume peaks (3 degrees down, 350 ms, at most one per 3 s, never rhythmic), a slow brow lift at emphasis, a slight forward lean (shoulders forward 6u, head pitch down 2 degrees) after 10 s of continuous talk, a hand to the chin or a pen touch occasionally (once per 20-30 s), and a quick note on the notepad at most every 12-18 s (gaze drops, the pen hand moves 4-6 small strokes, the gaze returns). Mouth closed, neutral-to-interested face. NO drinking, NO big gestures while listening.
+- THINKING (after the student stops): 400-900 ms, a gaze shift up-left, a slow blink, a slight head tilt, then the reaction.
+- REACTING (the 1-sentence reaction like "Thank you."): a small nod and a faint smile, then SPEAKING for the next question.
+- DRINKING (rare: only after the judge finishes a question and BEFORE the student starts, or during a long silence of more than 8 s; maximum once per 3 minutes; never while the student is speaking). Timeline (ms) using eased keyframes with overlap:
+  0-500: gaze moves to the glass, the near arm's shoulder lifts 6u, the elbow bends, the hand opens.
+  500-1100: the hand reaches the glass and the fingers wrap (thumb opposed), a soft glass-touch sound.
+  1100-1800: lift the glass toward the mouth (the elbow rises 12u, the wrist rotates 25 degrees), the head tilts back 8 degrees as it nears the lips, the eyes lower.
+  1800-2600: a sip: the glass tilts, the water level shifts, the Adam's apple or the throat moves once at 2300.
+  2600-3300: lower the glass, and the head returns to level.
+  3300-4000: place the glass on the desk (a soft clink) and the hand slides back to rest. Return the gaze to the camera.
+  Use ease-in-out on every segment and keep the other arm still.
+- NOTE_TAKING and READING: head tilted down 8-12 degrees, the eyes track the page, a pen-stroke motion for the hand with a faint pen sound, and return to the camera before the next speech.
+
+=====================================================================
+8. LIP-SYNC AND SPEECH
+=====================================================================
+- Drive the mouth from the speech output: use the Web Audio AnalyserNode if the voice plays through an audio element or the Gemini Live output; otherwise use speechSynthesis word-boundary events plus a phoneme-to-viseme estimate for each word (vowels -> A/E/O/U shapes, b/m/p -> pressed lips, f/v -> teeth on lip). Smooth the mouth with a spring (stiffness 300, damping 30). Keep the mouth closed at silence, never flapping at a constant rate, and keep the jaw amplitude proportional to the loudness.
+- A natural speech rhythm: a short pause (200-350 ms) after commas, and a longer one (500-700 ms) after full stops, during which the mouth closes and the judge takes a small breath.
+
+=====================================================================
+9. AMBIENT SOUND (keep what exists, just verify)
+=====================================================================
+Keep the Web Audio ambience: soft room tone, a fan hum synced to the new fan speed, a clock tick, occasional distant corridor sounds, a paper rustle and pen scratch when the judge takes notes, a glass clink and a chair creak on the matching animations. It starts only after the user taps "Enter Interview Room", ducks while anyone speaks, and has a mute toggle. Sync the sound events to the animation timeline (the clink exactly at the glass-touch keyframe).
+
+=====================================================================
+10. UI CLEAN-UP IN THE ROOM
+=====================================================================
+- One "End" button only, in the bottom bar (with a confirmation).
+- The top bar: question counter, a thin progress bar, the timer, a sound toggle. Small, quiet, semi-transparent.
+- The controls: Repeat, Speak (primary), Type, Hint, End.
+- The "Speak" state shows a small live mic level meter. While the student speaks, show their live transcript in a slim line above the controls, in a calm style.
+
+=====================================================================
+11. OPTIONAL IMAGE-ASSET PIPELINE (quality ceiling)
+=====================================================================
+Let each judge ALSO load layered raster art when it exists: /public/judges/<judge-id>/ with transparent PNG or WebP parts named torso.webp, neck.webp, head.webp, eyes-sclera.webp, iris.webp, eyelid-upper.webp, eyelid-lower.webp, brow-left.webp, brow-right.webp, mouth-rest.webp, mouth-a.webp, mouth-e.webp, mouth-o.webp, mouth-m.webp, hair.webp, hand-rest.webp, and so on. If the files are present, the same rig and animation drive the images; if not, use the vector art. Document the file names, the 1000x1200 canvas, and the pivot points in a README section "Judge art pack", so the host can add licensed or self-made portraits later.
+
+=====================================================================
+12. PERFORMANCE AND ACCESSIBILITY
+=====================================================================
+- 60 fps for the judge, 30 fps for the fan; pause everything when the tab is hidden; respect "reduce motion" (then only breathing, blinking, and lip-sync). Lazy-load the room module, and keep it under 250 kB gzipped, without new heavy libraries (Canvas 2D and SVG only; no Three.js).
+- Keep captions, keyboard control and ARIA labels.
+
+=====================================================================
+13. BUILD STAGES (verify each before the next)
+=====================================================================
+Stage A: the /#judge-test page, the SVG rig for Dr. Mehta (head, eyes, brows, nose, mouth, ears, hair, neck, shoulders, collar) with the landmark overlay and ratio tests passing.
+Stage B: eyes (layers, blink, gaze, emotions) and lip-sync visemes.
+Stage C: arms and hands (5 poses, transitions).
+Stage D: the other two judges.
+Stage E: room scene layers and lighting, framing and scale rules.
+Stage F: the 3D fan.
+Stage G: the animation engine and all states (idle, speaking, listening, thinking, note taking, drinking), then the ambient sync.
+Stage H: UI clean-up, performance, accessibility, regression tests.
+
+=====================================================================
+14. MEASURABLE ACCEPTANCE TESTS (fail the build if any is out of range)
+=====================================================================
+[ ] eyeWidth / headWidth between 0.20 and 0.24; eyeOpenHeight / eyeWidth between 0.38 and 0.50; irisDiameter / eyeWidth between 0.48 and 0.58
+[ ] interocularGap / eyeWidth between 0.75 and 1.05
+[ ] eyeLine at 46-54% of the head height (from the skull top)
+[ ] neckWidth / headWidth between 0.55 and 0.68; the visible neck length between 0.10 and 0.22 of the head height
+[ ] shoulderWidth / headWidth between 2.2 and 2.8
+[ ] the collar overlaps the neck on both sides; no gap between the neck and the shoulders
+[ ] each hand has 4 fingers x 3 segments plus a thumb x 2, and all joint angles stay inside the limits
+[ ] the judge's head width is at least 11% of the screen width at 1920 px and at least 38% on a 390 px phone
+[ ] the fan: all 4 blades attach to brackets, the motor and the rod; the full fan is visible and unclipped; the disc ellipse ratio is between 0.30 and 0.55
+[ ] no animation moves a joint more than its allowed speed (the head max 120 degrees/s, the forearm max 250 degrees/s)
+[ ] no drinking or gesturing while the student is speaking (test with a simulated answer)
+[ ] the same sub-action never plays twice in a row across a 10-minute simulated session; the blink intervals vary between 2.8 and 6.5 s
+[ ] one End button only; captions never overlap the face
+[ ] login, the old interviews and reports, the quiz, and /api/health are unchanged; npm run build and npm run check:deploy pass
+Finish with the list of changed files and a screenshot description of each judge at the three zoom levels.

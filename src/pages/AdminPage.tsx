@@ -16,13 +16,14 @@ import {
   AlertTriangle,
   Upload,
 } from 'lucide-react';
-import type { AdminTab, AppSettings, BuddyId, CustomInterviewQuestion, StudentLevel, TopicType } from '@/src/types';
-import { BUDDY_LIST, SUBJECTS } from '@/src/constants/config';
+import type { AdminTab, AppSettings, BuddyId, CustomInterviewQuestion, StudentLevel } from '@/src/types';
+import { BUDDY_LIST } from '@/src/constants/config';
+import { getRankForLevel } from '@/src/constants/progression';
 import { DataService, type AdminOverviewResponse } from '@/src/services/DataService';
 import { AIService } from '@/src/services/AIService';
 import { useAppStore } from '@/src/store/useAppStore';
 import { QuizBuilderTab } from '@/src/components/AdminPanel/QuizBuilderTab';
-import { downloadCsv, downloadJson, formatShortDate, uid } from '@/src/utils/helpers';
+import { downloadCsv, downloadJson, formatInterviewLabel, formatShortDate, uid } from '@/src/utils/helpers';
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
   { id: 'overview', label: 'Overview', icon: BarChart3 },
@@ -50,8 +51,6 @@ export function AdminPage() {
   const [cqFollowUp, setCqFollowUp] = useState('');
   const [cqIdeal, setCqIdeal] = useState('');
   const [cqLevel, setCqLevel] = useState<StudentLevel | 'all'>('all');
-  const [cqType, setCqType] = useState<TopicType>('general');
-  const [cqSubject, setCqSubject] = useState('General');
 
   // Settings form
   const [draftSettings, setDraftSettings] = useState<AppSettings | null>(null);
@@ -79,8 +78,8 @@ export function AdminPage() {
     const item: CustomInterviewQuestion = {
       id: uid('cq'),
       level: cqLevel,
-      topicType: cqType,
-      subject: cqSubject,
+      topicType: 'english',
+      subject: '',
       question: cqText.trim(),
       followUp: cqFollowUp.trim(),
       idealNote: cqIdeal.trim(),
@@ -323,15 +322,23 @@ export function AdminPage() {
             ) : (
               [...data.users]
                 .sort((a, b) => b.xp - a.xp)
-                .map((u, idx) => (
-                  <div key={u.id} className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
-                    <span className="font-semibold">
-                      <span className="font-mono-num text-indigo-600 mr-3">#{idx + 1}</span>
-                      {u.displayName}
-                    </span>
-                    <span className="font-mono-num text-sm font-bold">{u.xp} XP · {u.streak}d streak</span>
-                  </div>
-                ))
+                .map((u, idx) => {
+                  const rank = getRankForLevel(u.levelNumber || 1);
+                  return (
+                    <div key={u.id} className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+                      <div>
+                        <span className="font-semibold">
+                          <span className="font-mono-num text-indigo-600 mr-3">#{idx + 1}</span>
+                          {u.displayName}
+                        </span>
+                        <p className="text-xs font-semibold pl-8" style={{ color: rank.color }}>
+                          Lv {u.levelNumber || 1} · {rank.title}
+                        </p>
+                      </div>
+                      <span className="font-mono-num text-sm font-bold">{u.xp} XP · {u.streak}d streak</span>
+                    </div>
+                  );
+                })
             )}
           </div>
         )}
@@ -393,22 +400,16 @@ export function AdminPage() {
                 onChange={(e) => setCqText(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
               />
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <select value={cqLevel} onChange={(e) => setCqLevel(e.target.value as StudentLevel | 'all')} className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
                   <option value="all">All levels</option>
                   <option value="junior">Junior</option>
                   <option value="school">School</option>
                   <option value="college">College</option>
                 </select>
-                <select value={cqType} onChange={(e) => setCqType(e.target.value as TopicType)} className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
-                  <option value="general">General</option>
-                  <option value="subject">Subject</option>
-                  <option value="pyq">PYQ-Style</option>
-                </select>
-                <select value={cqSubject} onChange={(e) => setCqSubject(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
-                  <option value="General">General</option>
-                  {SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                <div className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60 text-sm text-slate-600 dark:text-slate-300 font-semibold flex items-center">
+                  English Communication Interview
+                </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input placeholder="Optional follow-up question" value={cqFollowUp} onChange={(e) => setCqFollowUp(e.target.value)} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
@@ -428,7 +429,7 @@ export function AdminPage() {
                   <div key={cq.id} className="flex items-start justify-between gap-3 py-3 border-b border-slate-100 dark:border-slate-800 last:border-0">
                     <div>
                       <p className="font-semibold text-sm">{cq.question}</p>
-                      <p className="text-xs text-slate-500">{cq.level} · {cq.topicType} · {cq.subject}</p>
+                      <p className="text-xs text-slate-500">{cq.level} · {formatInterviewLabel(cq.topicType, cq.subject)}</p>
                     </div>
                     <button onClick={() => void deleteCQ(cq.id)} className="p-2 text-rose-500">
                       <Trash2 className="w-4 h-4" />

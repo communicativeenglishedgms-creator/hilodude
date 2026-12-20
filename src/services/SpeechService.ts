@@ -23,21 +23,107 @@ export function isSpeechRecognitionSupported(): boolean {
   return typeof window !== 'undefined' && getSpeechCtor() !== null;
 }
 
-export function pickVisemeFromChar(ch: string): Viseme {
+// Section 8 phoneme-to-viseme mapper supporting full judge viseme set
+export function pickVisemeFromChar(ch: string, nextCh = ''): Viseme {
   const c = ch.toLowerCase();
+  const n = nextCh.toLowerCase();
+  if (c === 't' && n === 'h') return 'th';
   if ('mbp'.includes(c)) return 'mbp';
   if ('fv'.includes(c)) return 'fv';
-  if ('oau'.includes(c)) return 'oo';
+  if (c === 'u' || c === 'w') return 'uu';
+  if (c === 'o') return 'oo';
   if ('ei'.includes(c)) return 'ee';
-  if ('a'.includes(c)) return 'aa';
-  return 'closed';
+  if (c === 'a') return 'aa';
+  if (',.;:!?'.includes(c)) return 'rest';
+  return 'rest';
+}
+
+// Map a whole word into a brief natural sequence of visemes
+export function wordToVisemes(word: string): Viseme[] {
+  const clean = word.toLowerCase();
+  if (!clean) return ['rest'];
+  const seq: Viseme[] = [];
+  for (let i = 0; i < clean.length; i++) {
+    const v = pickVisemeFromChar(clean[i], clean[i + 1] || '');
+    if (v === 'th') i += 1;
+    if (v !== 'rest' || seq.length === 0) {
+      if (seq[seq.length - 1] !== v) seq.push(v);
+    }
+  }
+  return seq.slice(0, 4);
+}
+
+// Split speech text into natural phrases with realistic comma/full-stop pauses (200–350ms, 500–700ms)
+function splitPhrases(text: string): Array<{ text: string; pauseMs: number }> {
+  const parts = text.match(/[^,.!?;:]+[,.!?;:]*/g) || [text];
+  return parts
+    .map((p) => {
+      const trimmed = p.trim();
+      if (!trimmed) return null;
+      const last = trimmed.slice(-1);
+      let pauseMs = 0;
+      if ('.!?'.includes(last)) pauseMs = 550; // 500–700 ms breath pause
+      else if (',;:'.includes(last)) pauseMs = 260; // 200–350 ms short pause
+      return { text: trimmed, pauseMs };
+    })
+    .filter((x): x is { text: string; pauseMs: number } => Boolean(x));
 }
 
 class SpeechServiceImpl {
   private recognition: SpeechRecognitionInstance | null = null;
-  private visemeTimer = 0;
+  private visemeTimers: number[] = [];
   private listening = false;
   private shouldKeepListening = false;
+  private activeToken = 0;
+
+  // Optional Web Audio AnalyserNode helper for audio-element lip-sync (Section 8)
+  private analyserCtx: AudioContext | null = null;
+  private analyserNode: AnalyserNode | null = null;
+  private analyserData: Uint8Array<ArrayBuffer> | null = null;
+
+  public attachAudioElement(el: HTMLAudioElement): () => number {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return () => 0;
+      const ctx = this.analyserCtx || new AudioCtx();
+      this.analyserCtx = ctx;
+      const source = ctx.createMediaElementSource(el);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      analyser.connect(ctx.destination);
+      this.analyserNode = analyser;
+      this.analyserData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+      return () => {
+        if (!this.analyserNode || !this.analyserData) return 0;
+        this.analyserNode.getByteFrequencyData(this.analyserData);
+        let sum = 0;
+        for (let i = 0; i < this.analyserData.length; i++) sum += this.analyserData[i];
+        return Math.min(1, sum / (this.analyserData.length * 140));
+      };
+    } catch {
+      return () => 0;
+    }
+  }
+
+  private clearVisemeTimers() {
+    for (const id of this.visemeTimers) window.clearTimeout(id);
+    this.visemeTimers = [];
+  }
+
+  private scheduleWordVisemes(word: string, onViseme?: (v: Viseme) => void) {
+    if (!onViseme) return;
+    this.clearVisemeTimers();
+    const seq = wordToVisemes(word);
+    seq.forEach((v, idx) => {
+      const id = window.setTimeout(() => onViseme(v), idx * 78);
+      this.visemeTimers.push(id);
+    });
+    const endId = window.setTimeout(() => onViseme('rest'), seq.length * 78 + 45);
+    this.visemeTimers.push(endId);
+  }
 
   speak(
     text: string,
@@ -51,16 +137,14 @@ class SpeechServiceImpl {
     } = {}
   ): void {
     this.stopSpeaking();
+    const token = ++this.activeToken;
+
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       opts.onEnd?.();
       return;
     }
 
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = opts.lang || 'en-IN';
-    utter.pitch = opts.pitch ?? 1;
-    utter.rate = opts.rate ?? 0.96;
-
+    const phrases = splitPhrases(text);
     const voices = window.speechSynthesis.getVoices();
     const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
     const chosen =
@@ -69,36 +153,72 @@ class SpeechServiceImpl {
       ) ||
       enVoices.find((v) => v.lang.includes('IN')) ||
       enVoices[0];
-    if (chosen) utter.voice = chosen;
 
-    let idx = 0;
-    const visemes: Viseme[] = ['aa', 'ee', 'oo', 'mbp', 'fv', 'closed'];
-    this.visemeTimer = window.setInterval(() => {
-      idx += 1;
-      opts.onViseme?.(visemes[idx % visemes.length]);
-    }, 105);
+    let phraseIdx = 0;
 
-    utter.onboundary = (ev) => {
-      const ch = text[ev.charIndex] || 'a';
-      opts.onViseme?.(pickVisemeFromChar(ch));
+    const speakNextPhrase = () => {
+      if (token !== this.activeToken) return;
+      if (phraseIdx >= phrases.length) {
+        this.clearVisemeTimers();
+        opts.onViseme?.('rest');
+        opts.onEnd?.();
+        return;
+      }
+      const phrase = phrases[phraseIdx++];
+      const utter = new SpeechSynthesisUtterance(phrase.text);
+      utter.lang = opts.lang || 'en-IN';
+      utter.pitch = opts.pitch ?? 1;
+      utter.rate = opts.rate ?? 0.96;
+      if (chosen) utter.voice = chosen;
+
+      let sawBoundary = false;
+      utter.onboundary = (ev) => {
+        if (token !== this.activeToken) return;
+        sawBoundary = true;
+        const slice = phrase.text.slice(ev.charIndex).split(/\s+/)[0] || '';
+        this.scheduleWordVisemes(slice, opts.onViseme);
+      };
+
+      // Gentle fallback syllable pulse only if browser emits zero word boundaries
+      const words = phrase.text.split(/\s+/).filter(Boolean);
+      const fallbackTimer = window.setTimeout(() => {
+        if (token !== this.activeToken || sawBoundary) return;
+        let delay = 0;
+        words.forEach((w) => {
+          const tid = window.setTimeout(() => {
+            if (token === this.activeToken && !sawBoundary) {
+              this.scheduleWordVisemes(w, opts.onViseme);
+            }
+          }, delay);
+          this.visemeTimers.push(tid);
+          delay += Math.max(180, Math.min(420, w.length * 52));
+        });
+      }, 140);
+      this.visemeTimers.push(fallbackTimer);
+
+      const onPhraseDone = () => {
+        if (token !== this.activeToken) return;
+        this.clearVisemeTimers();
+        opts.onViseme?.('rest'); // mouth stays closed during pause
+        if (phraseIdx >= phrases.length) {
+          opts.onEnd?.();
+        } else {
+          const pid = window.setTimeout(speakNextPhrase, phrase.pauseMs);
+          this.visemeTimers.push(pid);
+        }
+      };
+
+      utter.onend = onPhraseDone;
+      utter.onerror = onPhraseDone;
+      window.speechSynthesis.speak(utter);
     };
 
-    const finish = () => {
-      window.clearInterval(this.visemeTimer);
-      opts.onViseme?.('closed');
-      opts.onEnd?.();
-    };
-
-    utter.onend = finish;
-    utter.onerror = finish;
-    window.speechSynthesis.speak(utter);
+    speakNextPhrase();
   }
 
   stopSpeaking(): void {
-    if (this.visemeTimer) {
-      window.clearInterval(this.visemeTimer);
-      this.visemeTimer = 0;
-    }
+    this.activeToken += 1;
+    this.clearVisemeTimers();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();

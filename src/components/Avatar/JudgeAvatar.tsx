@@ -1,169 +1,424 @@
-import type { AvatarActivity, AvatarEmotion, HandGesture, JudgeId, Viseme } from '@/src/types';
-import { useProceduralAvatar } from './GestureScheduler';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { AvatarActivity, AvatarEmotion, JudgeId, Viseme } from '@/src/types';
+import {
+  JUDGE_SPECS,
+  RIG_VIEWBOX_HEIGHT,
+  RIG_VIEWBOX_WIDTH,
+  getJudgeArtUrl,
+  type JudgeRigSpec,
+} from './judgeRigData';
+import {
+  JudgeRigEngine,
+  createInitialJudgePose,
+  type EngineDebugOverride,
+  type EngineTelemetry,
+  type JudgeRigPose,
+  type SoundCueType,
+} from './JudgeRigEngine';
+import { HandRig } from './HandRig';
 
-interface JudgeAvatarProps {
+export interface JudgeAvatarProps {
   judgeId: JudgeId;
   activity: AvatarActivity;
   emotion: AvatarEmotion;
   viseme: Viseme;
-  micLevel?: number;
-  micPeak?: boolean;
-  reducedMotion?: boolean;
+  micLevel: number;
+  reducedMotion: boolean;
+  showLandmarks?: boolean;
+  debugOverride?: EngineDebugOverride;
+  engineRef?: React.MutableRefObject<JudgeRigEngine | null>;
+  onSoundCue?: (cue: SoundCueType) => void;
+  onDrinkChange?: (progress: number) => void;
+  onTelemetry?: (t: EngineTelemetry, pose: JudgeRigPose) => void;
+  className?: string;
 }
 
-function renderMouth(viseme: Viseme, emotion: AvatarEmotion, isSpeaking: boolean) {
-  const smileCurve = emotion === 'pleased' || emotion === 'happy' || emotion === 'encouraging';
-  const concerned = emotion === 'concerned';
-
-  if (!isSpeaking) {
-    if (smileCurve) {
-      return <path d="M 88 119 Q 100 128 112 119" stroke="#6B3A2E" strokeWidth="2.8" fill="none" strokeLinecap="round" />;
-    }
-    if (concerned) {
-      return <path d="M 90 123 Q 100 119 110 123" stroke="#6B3A2E" strokeWidth="2.6" fill="none" strokeLinecap="round" />;
-    }
-    if (emotion === 'thoughtful') {
-      return <path d="M 91 121 Q 100 120 109 122" stroke="#6B3A2E" strokeWidth="2.5" fill="none" strokeLinecap="round" />;
-    }
-    return <path d="M 89 120 Q 100 124 111 120" stroke="#6B3A2E" strokeWidth="2.6" fill="none" strokeLinecap="round" />;
-  }
-
-  switch (viseme) {
-    case 'aa':
-      return (
-        <g>
-          <ellipse cx="100" cy="121" rx="9" ry="7.5" fill="#4A1D1F" />
-          <path d="M 93 116 Q 100 118 107 116" stroke="#FFFFFF" strokeWidth="2.2" fill="none" />
-          <ellipse cx="100" cy="125.5" rx="5.5" ry="2.8" fill="#C9646B" />
-        </g>
-      );
-    case 'ee':
-      return (
-        <g>
-          <rect x="89" y="117" width="22" height="7.5" rx="3.8" fill="#4A1D1F" />
-          <line x1="91" y1="119.5" x2="109" y2="119.5" stroke="#F8FAFC" strokeWidth="2.2" strokeLinecap="round" />
-        </g>
-      );
-    case 'oo':
-      return <ellipse cx="100" cy="121" rx="5.5" ry="6.2" fill="#4A1D1F" stroke="#7A4436" strokeWidth="1.4" />;
-    case 'fv':
-      return (
-        <g>
-          <path d="M 90 120 Q 100 124 110 120" stroke="#4A1D1F" strokeWidth="3.5" fill="none" strokeLinecap="round" />
-          <line x1="93" y1="119.5" x2="107" y2="119.5" stroke="#FFFFFF" strokeWidth="1.9" />
-        </g>
-      );
-    case 'mbp':
-      return <path d="M 89 121 L 111 121" stroke="#6B3A2E" strokeWidth="3.2" strokeLinecap="round" />;
-    default:
-      return <path d="M 90 120 Q 100 125 110 120" stroke="#6B3A2E" strokeWidth="2.6" fill="none" strokeLinecap="round" />;
-  }
+// Exact 2-bone IK elbow solver connecting shoulder -> upper arm -> elbow -> forearm -> wrist
+function solveTwoBoneElbow(
+  sx: number,
+  sy: number,
+  wx: number,
+  wy: number,
+  l1: number,
+  l2: number,
+  bendOutwardSign: number // -1 left side bends outward left, +1 right side bends outward right
+): { ex: number; ey: number } {
+  const dx = wx - sx;
+  const dy = wy - sy;
+  const rawDist = Math.hypot(dx, dy);
+  const maxReach = Math.max(10, l1 + l2 - 2);
+  const minReach = Math.abs(l1 - l2) + 8;
+  const d = Math.max(minReach, Math.min(maxReach, rawDist));
+  const ux = rawDist > 0.001 ? dx / rawDist : 0;
+  const uy = rawDist > 0.001 ? dy / rawDist : 1;
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const mx = sx + a * ux;
+  const my = sy + a * uy;
+  // Perpendicular outward direction (keeps elbow naturally away from torso)
+  const px = -uy * bendOutwardSign;
+  const py = ux * bendOutwardSign;
+  return { ex: mx + h * px, ey: my + h * py };
 }
 
-function renderHand(gesture: HandGesture, skin: string, suit: string) {
-  const handTransform = (() => {
-    switch (gesture) {
-      case 'open_palm':
-        return { x: 145, y: 176, rot: -18, fingers: 'open' };
-      case 'count_one':
-        return { x: 142, y: 162, rot: -10, fingers: 'one' };
-      case 'count_two':
-        return { x: 142, y: 162, rot: -6, fingers: 'two' };
-      case 'count_three':
-        return { x: 142, y: 160, rot: -4, fingers: 'three' };
-      case 'point':
-        return { x: 144, y: 166, rot: -20, fingers: 'point' };
-      case 'shrug':
-        return { x: 152, y: 175, rot: -32, fingers: 'open' };
-      case 'thumbs_up':
-        return { x: 140, y: 168, rot: 0, fingers: 'thumb' };
-      case 'clap':
-        return { x: 112, y: 184, rot: 14, fingers: 'open' };
-      case 'wave':
-        return { x: 148, y: 150, rot: -18, fingers: 'open' };
-      case 'go_on_roll':
-        return { x: 138, y: 176, rot: -28, fingers: 'open' };
-      case 'steepled':
-        return { x: 112, y: 188, rot: 22, fingers: 'steeple' };
-      case 'chin_touch':
-        return { x: 115, y: 132, rot: 24, fingers: 'chin' };
-      case 'write_note':
-        return { x: 130, y: 210, rot: 35, fingers: 'pen' };
-      case 'raise_pause':
-        return { x: 144, y: 156, rot: -6, fingers: 'open' };
-      default:
-        return null;
-    }
-  })();
+// Tapered eyebrow polygon: innerThick (11u) smoothly tapering to tailThick (5u)
+function buildTaperedBrowPath(
+  innerX: number,
+  innerY: number,
+  archX: number,
+  archY: number,
+  tailX: number,
+  tailY: number,
+  innerThick: number,
+  tailThick: number
+): string {
+  const midThick = (innerThick + tailThick) * 0.56;
+  return [
+    `M ${innerX.toFixed(1)} ${(innerY - innerThick * 0.52).toFixed(1)}`,
+    `Q ${archX.toFixed(1)} ${(archY - midThick * 0.56).toFixed(1)} ${tailX.toFixed(1)} ${(tailY - tailThick * 0.45).toFixed(1)}`,
+    `Q ${(tailX + (tailX > innerX ? 3 : -3)).toFixed(1)} ${tailY.toFixed(1)} ${tailX.toFixed(1)} ${(tailY + tailThick * 0.55).toFixed(1)}`,
+    `Q ${archX.toFixed(1)} ${(archY + midThick * 0.46).toFixed(1)} ${innerX.toFixed(1)} ${(innerY + innerThick * 0.48).toFixed(1)}`,
+    `Q ${(innerX + (innerX < tailX ? -3 : 3)).toFixed(1)} ${innerY.toFixed(1)} ${innerX.toFixed(1)} ${(innerY - innerThick * 0.52).toFixed(1)} Z`,
+  ].join(' ');
+}
 
-  if (!handTransform) return null;
-  const { x, y, rot, fingers } = handTransform;
+// Renders one smooth tapered suit sleeve segment bridging (x1, y1) -> (x2, y2)
+function SleeveSegment({
+  x1,
+  y1,
+  x2,
+  y2,
+  w1,
+  w2,
+  fill,
+  highlight,
+}: {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  w1: number;
+  w2: number;
+  fill: string;
+  highlight: string;
+}) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const nx = -dy / len;
+  const ny = dx / len;
+  const p1x = x1 + nx * (w1 / 2);
+  const p1y = y1 + ny * (w1 / 2);
+  const p2x = x2 + nx * (w2 / 2);
+  const p2y = y2 + ny * (w2 / 2);
+  const p3x = x2 - nx * (w2 / 2);
+  const p3y = y2 - ny * (w2 / 2);
+  const p4x = x1 - nx * (w1 / 2);
+  const p4y = y1 - ny * (w1 / 2);
+  return (
+    <g>
+      <path
+        d={`M ${p1x.toFixed(1)} ${p1y.toFixed(1)} L ${p2x.toFixed(1)} ${p2y.toFixed(1)} L ${p3x.toFixed(1)} ${p3y.toFixed(1)} L ${p4x.toFixed(1)} ${p4y.toFixed(1)} Z`}
+        fill={fill}
+      />
+      <circle cx={x1} cy={y1} r={w1 * 0.48} fill={fill} />
+      <circle cx={x2} cy={y2} r={w2 * 0.48} fill={fill} />
+      <line
+        x1={p1x}
+        y1={p1y}
+        x2={p2x}
+        y2={p2y}
+        stroke={highlight}
+        strokeWidth="3.5"
+        strokeOpacity="0.16"
+        strokeLinecap="round"
+      />
+    </g>
+  );
+}
+
+// Compute crisp organic radial iris fibers once per judge
+function buildIrisFibers(cx: number, cy: number, radius: number) {
+  const fibers: Array<{ x1: number; y1: number; x2: number; y2: number; op: number }> = [];
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const r1 = radius * 0.42;
+    const r2 = radius * (0.86 + (i % 3) * 0.04);
+    fibers.push({
+      x1: cx + Math.cos(a) * r1,
+      y1: cy + Math.sin(a) * r1,
+      x2: cx + Math.cos(a) * r2,
+      y2: cy + Math.sin(a) * r2,
+      op: i % 2 === 0 ? 0.34 : 0.18,
+    });
+  }
+  return fibers;
+}
+
+function EyeLayer({
+  side,
+  spec,
+  pose,
+  uid,
+}: {
+  side: 'left' | 'right';
+  spec: JudgeRigSpec;
+  pose: JudgeRigPose;
+  uid: string;
+}) {
+  const isLeft = side === 'left';
+  const cx = isLeft ? spec.eyes.leftCx : spec.eyes.rightCx;
+  const cy = spec.head.eyeLine;
+  const ew = spec.eyes.width; // 66u
+  const halfW = ew / 2;
+  const halfH = spec.eyes.openHeight / 2; // 15u
+  const irisR = spec.eyes.irisDiameter / 2; // 17u
+  const pupilR = pose.pupilDiameter / 2;
+
+  // Emotion adjustments (Section 2): interested lifts upper 2u; pleased raises lower 3u (Duchenne smile)
+  const emoUpperLift = pose.emotionWeights.interested * 2.0;
+  const emoLowerLift = pose.emotionWeights.pleased * 3.0;
+  const openTopY = -halfH - emoUpperLift;
+  const openBotY = halfH - emoLowerLift;
+
+  // Blink sweep: upper lid descends over full opening; lower lid rises 15%
+  const closeRange = openBotY - openTopY;
+  const upperLidEdgeY = openTopY + pose.blink * closeRange * 0.88 + irisR * 2 * spec.eyes.upperLidCover * (1 - pose.blink);
+  const lowerLidEdgeY = openBotY - pose.lowerLidBlink * closeRange;
+  const clipId = `eyeClip-${side}-${uid}`;
+  const irisGradId = `irisGrad-${side}-${uid}`;
+  const scleraGradId = `scleraGrad-${side}-${uid}`;
+  const pal = spec.palette;
+  const fibers = useMemo(() => buildIrisFibers(0, 0, irisR), [irisR]);
+  const sign = isLeft ? 1 : -1;
+
+  // Almond eye contour
+  const eyeContourD = `M ${-halfW} 0 Q ${-halfW * 0.48} ${openTopY * 1.18} 0 ${openTopY} Q ${halfW * 0.48} ${openTopY * 1.18} ${halfW} 0 Q ${halfW * 0.45} ${openBotY * 1.15} 0 ${openBotY} Q ${-halfW * 0.45} ${openBotY * 1.15} ${-halfW} 0 Z`;
 
   return (
-    <g
-      style={{
-        transition: 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
-        transformOrigin: '146px 214px',
-      }}
-    >
-      {/* Forearm sleeve */}
-      <line x1="152" y1="212" x2={x} y2={y + 10} stroke={suit} strokeWidth="20" strokeLinecap="round" />
-      <line x1="152" y1="212" x2={x} y2={y + 10} stroke="#FFFFFF" strokeWidth="1" strokeOpacity="0.14" strokeLinecap="round" />
-      {/* Wrist cuff */}
-      <circle cx={x} cy={y + 9} r="8" fill="#F1F5F9" />
-      {/* Hand base */}
-      <g transform={`translate(${x}, ${y}) rotate(${rot})`}>
-        <ellipse cx="0" cy="0" rx="8.5" ry="9" fill={skin} stroke="#6E4432" strokeWidth="1" />
-        {fingers === 'open' && (
-          <g fill={skin} stroke="#6E4432" strokeWidth="0.9">
-            <rect x="-8" y="-14" width="3.2" height="10" rx="1.6" />
-            <rect x="-4" y="-17" width="3.2" height="13" rx="1.6" />
-            <rect x="0.2" y="-18" width="3.2" height="14" rx="1.6" />
-            <rect x="4.2" y="-15" width="3.2" height="11" rx="1.6" />
-            <rect x="7.4" y="-6" width="3.2" height="8" rx="1.6" transform="rotate(32 8 -4)" />
-          </g>
-        )}
-        {fingers === 'one' && (
-          <g fill={skin} stroke="#6E4432" strokeWidth="0.9">
-            <rect x="-1.5" y="-19" width="3.5" height="15" rx="1.8" />
-          </g>
-        )}
-        {fingers === 'two' && (
-          <g fill={skin} stroke="#6E4432" strokeWidth="0.9">
-            <rect x="-4.5" y="-18" width="3.4" height="14" rx="1.7" transform="rotate(-8 -3 -12)" />
-            <rect x="1.5" y="-18" width="3.4" height="14" rx="1.7" transform="rotate(8 3 -12)" />
-          </g>
-        )}
-        {fingers === 'three' && (
-          <g fill={skin} stroke="#6E4432" strokeWidth="0.9">
-            <rect x="-6" y="-16" width="3.1" height="12" rx="1.5" />
-            <rect x="-1.5" y="-18" width="3.1" height="14" rx="1.5" />
-            <rect x="3" y="-16" width="3.1" height="12" rx="1.5" />
-          </g>
-        )}
-        {fingers === 'point' && (
-          <g fill={skin} stroke="#6E4432" strokeWidth="0.9">
-            <rect x="-1.5" y="-18" width="3.4" height="14" rx="1.7" transform="rotate(-12)" />
-          </g>
-        )}
-        {fingers === 'thumb' && (
-          <g fill={skin} stroke="#6E4432" strokeWidth="0.9">
-            <rect x="-1.5" y="-16" width="4.2" height="11" rx="2" />
-          </g>
-        )}
-        {fingers === 'pen' && (
-          <g>
-            <line x1="-10" y1="6" x2="12" y2="-10" stroke="#1E3A8A" strokeWidth="2.8" strokeLinecap="round" />
-            <line x1="-10" y1="6" x2="-12" y2="8" stroke="#FDE047" strokeWidth="2.2" strokeLinecap="round" />
-          </g>
-        )}
-        {(fingers === 'chin' || fingers === 'steeple') && (
-          <g fill={skin} stroke="#6E4432" strokeWidth="0.9">
-            <rect x="-4" y="-14" width="3.2" height="10" rx="1.6" />
-            <rect x="0.5" y="-15" width="3.2" height="11" rx="1.6" />
-          </g>
-        )}
+    <g transform={`translate(${cx}, ${cy})`} data-part={`eye-${side}`}>
+      <defs>
+        <clipPath id={clipId}>
+          <path d={eyeContourD} />
+        </clipPath>
+        <radialGradient id={irisGradId} cx="46%" cy="44%" r="55%">
+          <stop offset="0%" stopColor={pal.irisInner} />
+          <stop offset="68%" stopColor={pal.irisOuter} />
+          <stop offset="92%" stopColor="#140D08" />
+          <stop offset="100%" stopColor="#090604" />
+        </radialGradient>
+        <radialGradient id={scleraGradId} cx="50%" cy="48%" r="60%">
+          <stop offset="0%" stopColor="#F4F1EC" />
+          <stop offset="72%" stopColor="#ECE7DF" />
+          <stop offset="100%" stopColor="#D3CCC2" />
+        </radialGradient>
+      </defs>
+
+      {/* 1. Eye socket shadow (18u larger than eye, 12% darker than skin) */}
+      <ellipse
+        cx={sign * -2}
+        cy={-2}
+        rx={halfW + 18}
+        ry={halfH + 16}
+        fill={pal.skinDeepShadow}
+        opacity="0.14"
+      />
+
+      {/* Clipped interior of eye */}
+      <g clipPath={`url(#${clipId})`}>
+        {/* 2. Off-white sclera (#F4F1EC with subtle grey corners, never pure white) */}
+        <path d={eyeContourD} fill={`url(#${scleraGradId})`} />
+
+        {/* Subtle pinkish inner tear duct */}
+        <ellipse cx={sign * (halfW - 4)} cy={1.5} rx={5.5} ry={4.2} fill="#C98A82" opacity="0.55" />
+
+        {/* Soft shadow cast by upper eyelid onto sclera */}
+        <rect x={-halfW - 4} y={openTopY - 4} width={ew + 8} height={9} fill="#2A1C16" opacity="0.18" />
+
+        {/* 3. Moving Iris + Pupil + Dual Catchlights (clamped ±9u H, ±6u V) */}
+        <g transform={`translate(${pose.eyeX.toFixed(2)}, ${pose.eyeY.toFixed(2)})`}>
+          <circle cx="0" cy="0" r={irisR} fill={`url(#${irisGradId})`} />
+          {/* Fine radial iris lines */}
+          {fibers.map((f, idx) => (
+            <line
+              key={idx}
+              x1={f.x1}
+              y1={f.y1}
+              x2={f.x2}
+              y2={f.y2}
+              stroke={pal.irisInner}
+              strokeWidth="0.9"
+              opacity={f.op}
+            />
+          ))}
+          {/* Limbal dark edge ring */}
+          <circle cx="0" cy="0" r={irisR - 0.8} fill="none" stroke="#100A06" strokeWidth="1.6" opacity="0.55" />
+          {/* Dynamic pupil (12–17u diameter) */}
+          <circle cx="0" cy="0" r={pupilR} fill="#0B0908" />
+          {/* Catchlight 1: 7u soft rectangle upper-left */}
+          <rect
+            x={-6.8}
+            y={-8.2}
+            width={7}
+            height={5.8}
+            rx={2.2}
+            fill="#FFFFFF"
+            opacity="0.90"
+            transform="rotate(-14 -3.3 -5.3)"
+          />
+          {/* Catchlight 2: 3u dot lower-right */}
+          <circle cx={5.4} cy={5.2} r={1.6} fill="#FFFFFF" opacity="0.62" />
+        </g>
+
+        {/* 4. Upper eyelid skin shape covering 15–20% of iris + blink sweep */}
+        <path
+          d={`M ${-halfW - 6} ${openTopY - 26} L ${halfW + 6} ${openTopY - 26} L ${halfW + 6} ${upperLidEdgeY + 2} Q 0 ${upperLidEdgeY - (1 - pose.blink) * 6.5} ${-halfW - 6} ${upperLidEdgeY + 2} Z`}
+          fill={pal.skinMid}
+        />
+        {/* 5. Lower eyelid skin lift on blink or Duchenne smile */}
+        <path
+          d={`M ${-halfW - 6} ${openBotY + 24} L ${halfW + 6} ${openBotY + 24} L ${halfW + 6} ${lowerLidEdgeY - 1} Q 0 ${lowerLidEdgeY + (1 - pose.blink) * 2.5} ${-halfW - 6} ${lowerLidEdgeY - 1} Z`}
+          fill={pal.skinBase}
+          opacity={pose.blink > 0.05 || emoLowerLift > 0.2 ? '0.96' : '0.45'}
+        />
       </g>
+
+      {/* Subtle lower waterline & lid contour */}
+      <path
+        d={`M ${-halfW + 2} 1 Q 0 ${lowerLidEdgeY + 1.8} ${halfW - 2} 1`}
+        fill="none"
+        stroke="#E4D6CD"
+        strokeWidth="1.4"
+        opacity="0.55"
+      />
+      <path
+        d={`M ${-halfW + 4} 3.2 Q 0 ${openBotY + 5.2} ${halfW - 4} 3.2`}
+        fill="none"
+        stroke={pal.skinShadow}
+        strokeWidth="1.8"
+        strokeOpacity="0.44"
+        strokeLinecap="round"
+      />
+
+      {/* Upper eyelashes — thicker at outer corner (not spiky for males) */}
+      <path
+        d={`M ${-halfW - 1} ${Math.min(2, openTopY + pose.blink * closeRange * 0.85 + 3)} Q 0 ${upperLidEdgeY - (1 - pose.blink) * 5.2} ${halfW + 1} ${Math.min(2, openTopY + pose.blink * closeRange * 0.85 + 3)}`}
+        fill="none"
+        stroke="#1C1411"
+        strokeWidth={spec.eyes.lashThickness}
+        strokeLinecap="round"
+      />
+      {/* Subtle outer corner thickness accent */}
+      <path
+        d={
+          isLeft
+            ? `M ${-halfW - 2.5} ${openTopY * 0.35} Q ${-halfW * 0.72} ${upperLidEdgeY - 2} ${-halfW * 0.42} ${upperLidEdgeY - 4}`
+            : `M ${halfW + 2.5} ${openTopY * 0.35} Q ${halfW * 0.72} ${upperLidEdgeY - 2} ${halfW * 0.42} ${upperLidEdgeY - 4}`
+        }
+        fill="none"
+        stroke="#140D0B"
+        strokeWidth={spec.eyes.lashThickness * 1.15}
+        strokeLinecap="round"
+        opacity={pose.blink > 0.7 ? '0.4' : '0.92'}
+      />
+
+      {/* Visible upper eyelid crease line 10u above lid (thickness 3u, darker than skin) */}
+      <path
+        d={`M ${-halfW + 4} ${openTopY - 6} Q 0 ${openTopY - 12} ${halfW - 4} ${openTopY - 6}`}
+        fill="none"
+        stroke={pal.skinDeepShadow}
+        strokeWidth="3"
+        strokeOpacity="0.34"
+        strokeLinecap="round"
+      />
+    </g>
+  );
+}
+
+function LandmarkOverlay({ spec }: { spec: JudgeRigSpec }) {
+  const h = spec.head;
+  const lines: Array<{ y: number; label: string; color: string }> = [
+    { y: h.skullTop, label: `skull top (${h.skullTop})`, color: '#38BDF8' },
+    { y: h.hairline, label: `hairline (${h.hairline})`, color: '#60A5FA' },
+    { y: h.browLine, label: `brow (${h.browLine})`, color: '#A78BFA' },
+    { y: h.eyeLine, label: `eye line (${h.eyeLine})`, color: '#34D399' },
+    { y: h.noseBase, label: `nose base (${h.noseBase})`, color: '#FBBF24' },
+    { y: h.mouthLine, label: `mouth (${h.mouthLine})`, color: '#F472B6' },
+    { y: h.chinBottom, label: `chin (${h.chinBottom})`, color: '#FB7185' },
+    { y: spec.neck.collarTopY, label: `collar (${spec.neck.collarTopY})`, color: '#F59E0B' },
+    { y: spec.shoulders.leftY, label: `shoulders (${spec.shoulders.leftY}/${spec.shoulders.rightY})`, color: '#2DD4BF' },
+  ];
+
+  return (
+    <g data-layer="landmarks" pointerEvents="none" fontFamily="IBM Plex Mono, monospace" fontSize="14">
+      {/* Center vertical axis */}
+      <line x1={h.cx} y1={100} x2={h.cx} y2={820} stroke="#38BDF8" strokeWidth="1.5" strokeDasharray="8 6" opacity="0.7" />
+      {/* Head width bounding box */}
+      <rect
+        x={h.cx - h.width / 2}
+        y={h.skullTop}
+        width={h.width}
+        height={h.chinBottom - h.skullTop}
+        fill="none"
+        stroke="#38BDF8"
+        strokeWidth="1.8"
+        strokeDasharray="6 6"
+        opacity="0.75"
+      />
+      {/* Horizontal anatomical guide lines */}
+      {lines.map((ln) => (
+        <g key={ln.label}>
+          <line x1={80} y1={ln.y} x2={920} y2={ln.y} stroke={ln.color} strokeWidth="1.2" strokeDasharray="5 5" opacity="0.7" />
+          <rect x={82} y={ln.y - 16} width={165} height={15} rx={3} fill="rgba(15,23,42,0.78)" />
+          <text x={88} y={ln.y - 4} fill={ln.color} fontSize="11">
+            {ln.label}
+          </text>
+        </g>
+      ))}
+      {/* Jaw angle keypoints */}
+      <circle cx={h.cx - h.jawAngleHalfW} cy={h.jawAngleY} r={5} fill="#FB7185" />
+      <circle cx={h.cx + h.jawAngleHalfW} cy={h.jawAngleY} r={5} fill="#FB7185" />
+      {/* Eye centers & span */}
+      <rect
+        x={spec.eyes.leftCx - spec.eyes.width / 2}
+        y={h.eyeLine - spec.eyes.openHeight / 2}
+        width={spec.eyes.width}
+        height={spec.eyes.openHeight}
+        fill="none"
+        stroke="#34D399"
+        strokeWidth="1.6"
+      />
+      <rect
+        x={spec.eyes.rightCx - spec.eyes.width / 2}
+        y={h.eyeLine - spec.eyes.openHeight / 2}
+        width={spec.eyes.width}
+        height={spec.eyes.openHeight}
+        fill="none"
+        stroke="#34D399"
+        strokeWidth="1.6"
+      />
+      {/* Head pivot crosshair */}
+      <circle cx={h.pivotX} cy={h.pivotY} r={8} fill="none" stroke="#FACC15" strokeWidth="2.5" />
+      <line x1={h.pivotX - 14} y1={h.pivotY} x2={h.pivotX + 14} y2={h.pivotY} stroke="#FACC15" strokeWidth="2" />
+      <line x1={h.pivotX} y1={h.pivotY - 14} x2={h.pivotX} y2={h.pivotY + 14} stroke="#FACC15" strokeWidth="2" />
+      <text x={h.pivotX + 14} y={h.pivotY + 5} fill="#FACC15" fontSize="12">
+        head pivot ({h.pivotX},{h.pivotY})
+      </text>
+      {/* Shoulder points */}
+      <circle cx={spec.shoulders.leftX} cy={spec.shoulders.leftY} r={7} fill="#2DD4BF" />
+      <circle cx={spec.shoulders.rightX} cy={spec.shoulders.rightY} r={7} fill="#2DD4BF" />
+      {/* Neck width span */}
+      <line
+        x1={h.cx - spec.neck.topWidth / 2}
+        y1={spec.neck.collarTopY - 22}
+        x2={h.cx + spec.neck.topWidth / 2}
+        y2={spec.neck.collarTopY - 22}
+        stroke="#F59E0B"
+        strokeWidth="2.5"
+      />
+      <text x={h.cx - 40} y={spec.neck.collarTopY - 28} fill="#F59E0B" fontSize="12">
+        neck {spec.neck.topWidth}u
+      </text>
     </g>
   );
 }
@@ -173,208 +428,800 @@ export function JudgeAvatar({
   activity,
   emotion,
   viseme,
-  micLevel = 0,
-  micPeak = false,
-  reducedMotion = false,
+  micLevel,
+  reducedMotion,
+  showLandmarks = false,
+  debugOverride,
+  engineRef: externalEngineRef,
+  onSoundCue,
+  onDrinkChange,
+  onTelemetry,
+  className = '',
 }: JudgeAvatarProps) {
-  const pose = useProceduralAvatar(activity, emotion, micLevel, micPeak, true, reducedMotion);
+  const spec = JUDGE_SPECS[judgeId] || JUDGE_SPECS.judge_male;
+  const pal = spec.palette;
+  const uid = judgeId;
 
-  const skin = judgeId === 'judge_male' ? '#D69E74' : judgeId === 'judge_female' ? '#C98E66' : '#C48A62';
-  const skinDark = '#A9714E';
-  const hair = judgeId === 'judge_prof' ? '#CBD5E1' : '#1E293B';
-  const suit = judgeId === 'judge_male' ? '#1E293B' : judgeId === 'judge_female' ? '#3B1D38' : '#292524';
-  const lapel = judgeId === 'judge_male' ? '#0F172A' : judgeId === 'judge_female' ? '#581C4F' : '#44403C';
-  const tieOrDupatta = judgeId === 'judge_male' ? '#8B1E2D' : judgeId === 'judge_female' ? '#B45309' : '#0F4C5C';
+  const internalEngineRef = useRef<JudgeRigEngine | null>(null);
+  const [pose, setPose] = useState<JudgeRigPose>(createInitialJudgePose);
+  const [useRasterPack, setUseRasterPack] = useState(false);
 
-  const isSpeaking = activity === 'speaking';
-  const scaleLean = 1 + pose.leanForward * 0.045;
+  const activityRef = useRef(activity);
+  const emotionRef = useRef(emotion);
+  const visemeRef = useRef(viseme);
+  const micRef = useRef(micLevel);
+  const reducedRef = useRef(reducedMotion);
+  const drinkCbRef = useRef(onDrinkChange);
+  const telemetryCbRef = useRef(onTelemetry);
+
+  activityRef.current = activity;
+  emotionRef.current = emotion;
+  visemeRef.current = viseme;
+  micRef.current = micLevel;
+  reducedRef.current = reducedMotion;
+  drinkCbRef.current = onDrinkChange;
+  telemetryCbRef.current = onTelemetry;
+
+  // Section 11: quiet optional probe for /public/judges/<judge-id>/head.webp
+  useEffect(() => {
+    let active = true;
+    const probe = new Image();
+    probe.onload = () => {
+      if (active) setUseRasterPack(true);
+    };
+    probe.onerror = () => {
+      if (active) setUseRasterPack(false);
+    };
+    probe.src = getJudgeArtUrl(judgeId, 'head.webp');
+    return () => {
+      active = false;
+    };
+  }, [judgeId]);
+
+  useEffect(() => {
+    if (!internalEngineRef.current) {
+      internalEngineRef.current = new JudgeRigEngine(onSoundCue);
+    } else {
+      internalEngineRef.current.setSoundCallback(onSoundCue);
+    }
+    if (externalEngineRef) externalEngineRef.current = internalEngineRef.current;
+  }, [onSoundCue, externalEngineRef]);
+
+  useEffect(() => {
+    if (internalEngineRef.current) {
+      internalEngineRef.current.setDebugOverride(debugOverride || {});
+    }
+  }, [debugOverride]);
+
+  useEffect(() => {
+    if (!internalEngineRef.current) {
+      internalEngineRef.current = new JudgeRigEngine(onSoundCue);
+      if (externalEngineRef) externalEngineRef.current = internalEngineRef.current;
+    }
+    let raf = 0;
+    let last = performance.now();
+    let lastEmit = 0;
+    let lastDrink = -1;
+
+    const tick = (now: number) => {
+      if (!document.hidden && internalEngineRef.current) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+        const next = internalEngineRef.current.step(
+          now,
+          dt,
+          activityRef.current,
+          emotionRef.current,
+          visemeRef.current,
+          micRef.current,
+          reducedRef.current
+        );
+        if (now - lastEmit >= 16) {
+          setPose({ ...next });
+          telemetryCbRef.current?.(internalEngineRef.current.telemetry, next);
+          lastEmit = now;
+        }
+        if (Math.abs(next.drinkProgress - lastDrink) > 0.01) {
+          lastDrink = next.drinkProgress;
+          drinkCbRef.current?.(next.drinkProgress);
+        }
+      }
+      last = now;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const h = spec.head;
+  const cx = h.cx;
+  const hw = h.width / 2; // 150u male
+  const nTopHalf = spec.neck.topWidth / 2; // 90u male
+  const nBaseHalf = spec.neck.baseWidth / 2; // 105u male
+  const sh = spec.shoulders;
+  const jawHalf = h.jawAngleHalfW;
+  const chinHalf = h.chinWidth / 2;
+
+  // Dynamic mouth values from spring-smoothed viseme weights
+  const mv = pose.viseme;
+  const mouthHalfW = spec.mouth.restWidth / 2 * (1 + mv.wide * 0.24 - mv.round * 0.42);
+  const mouthOpen = Math.max(0, mv.open);
+  const cornerLift = mv.smile * 7.5 - pose.emotionWeights.concerned * 3.0;
+  const mouthY = spec.mouth.lineY;
+  const upperLipH = spec.mouth.upperLipH;
+  const lowerLipH = spec.mouth.lowerLipH;
+
+  // Subtle head transform around skull base pivot (500, 575)
+  const headTranslateX = pose.headYaw * 0.85;
+  const headTranslateY = pose.headPitch * 0.72 + pose.breathShoulderY * 0.3;
+  const headRotateDeg = pose.headRoll + pose.headYaw * 0.14 + spec.asymmetryDeg;
+
+  // Glasses follow head turn with subtle parallax
+  const glassesShiftX = pose.headYaw * 0.48;
+
+  // Brow coordinates & true tapered polygons (11u inner tapering to 5u tail)
+  const bW = spec.brows.width;
+  const bInnerY = spec.brows.innerY;
+  const bArchY = spec.brows.archY;
+  const leftBrowD = buildTaperedBrowPath(
+    cx - 24,
+    bInnerY - pose.browLiftL - pose.browInnerL,
+    cx - 24 - bW * 0.46,
+    bArchY - pose.browLiftL,
+    cx - 24 - bW,
+    bInnerY + 2 - pose.browLiftL * 0.7,
+    spec.brows.innerThick,
+    spec.brows.tailThick
+  );
+  const rightBrowD = buildTaperedBrowPath(
+    cx + 24,
+    bInnerY + spec.browAsymY - pose.browLiftR - pose.browInnerR,
+    cx + 24 + bW * 0.46,
+    bArchY + spec.browAsymY - pose.browLiftR,
+    cx + 24 + bW,
+    bInnerY + 2 + spec.browAsymY - pose.browLiftR * 0.7,
+    spec.brows.innerThick,
+    spec.brows.tailThick
+  );
+  const leftBrowSpine = `M ${cx - 26} ${(bInnerY - pose.browLiftL - pose.browInnerL).toFixed(1)} Q ${cx - 24 - bW * 0.46} ${(bArchY - pose.browLiftL).toFixed(1)} ${cx - 22 - bW} ${(bInnerY + 2 - pose.browLiftL * 0.7).toFixed(1)}`;
+  const rightBrowSpine = `M ${cx + 26} ${(bInnerY + spec.browAsymY - pose.browLiftR - pose.browInnerR).toFixed(1)} Q ${cx + 24 + bW * 0.46} ${(bArchY + spec.browAsymY - pose.browLiftR).toFixed(1)} ${cx + 22 + bW} ${(bInnerY + 2 + spec.browAsymY - pose.browLiftR * 0.7).toFixed(1)}`;
+
+  // Optional layered raster mode (Section 11)
+  if (useRasterPack) {
+    return (
+      <svg
+        viewBox={`0 0 ${RIG_VIEWBOX_WIDTH} ${RIG_VIEWBOX_HEIGHT}`}
+        className={`select-none overflow-visible ${className}`}
+        role="img"
+        aria-label={`${spec.name}, English interviewer`}
+      >
+        <g transform={`translate(${pose.torsoX.toFixed(2)}, ${(pose.torsoY + pose.breathChestY).toFixed(2)}) rotate(${pose.torsoRot.toFixed(2)} ${cx} 950)`}>
+          <image href={getJudgeArtUrl(judgeId, 'torso.webp')} x="0" y="0" width="1000" height="1200" />
+          <image href={getJudgeArtUrl(judgeId, 'neck.webp')} x="0" y="0" width="1000" height="1200" />
+          <g transform={`translate(${headTranslateX.toFixed(2)}, ${headTranslateY.toFixed(2)}) rotate(${headRotateDeg.toFixed(2)} ${h.pivotX} ${h.pivotY})`}>
+            <image href={getJudgeArtUrl(judgeId, 'head.webp')} x="0" y="0" width="1000" height="1200" />
+            <image href={getJudgeArtUrl(judgeId, 'eyes-sclera.webp')} x="0" y="0" width="1000" height="1200" />
+            <image href={getJudgeArtUrl(judgeId, 'iris.webp')} x={pose.eyeX} y={pose.eyeY} width="1000" height="1200" />
+            <image href={getJudgeArtUrl(judgeId, 'eyelid-upper.webp')} x="0" y={pose.blink * 24} width="1000" height="1200" />
+            <image href={getJudgeArtUrl(judgeId, 'eyelid-lower.webp')} x="0" y={-pose.lowerLidBlink * 14} width="1000" height="1200" />
+            <image href={getJudgeArtUrl(judgeId, 'brow-left.webp')} x="0" y={-pose.browLiftL} width="1000" height="1200" />
+            <image href={getJudgeArtUrl(judgeId, 'brow-right.webp')} x="0" y={-pose.browLiftR} width="1000" height="1200" />
+            <image
+              href={getJudgeArtUrl(
+                judgeId,
+                mv.open > 14 ? 'mouth-a.webp' : mv.round > 0.5 ? 'mouth-o.webp' : mv.wide > 0.4 ? 'mouth-e.webp' : mv.pressed > 0.5 ? 'mouth-m.webp' : 'mouth-rest.webp'
+              )}
+              x="0"
+              y="0"
+              width="1000"
+              height="1200"
+            />
+            <image href={getJudgeArtUrl(judgeId, 'hair.webp')} x="0" y="0" width="1000" height="1200" />
+          </g>
+          {(pose.leftHandVisible || pose.rightHandVisible) && (
+            <image href={getJudgeArtUrl(judgeId, 'hand-rest.webp')} x="0" y={-Math.max(pose.leftHandY, pose.rightHandY) * 0.25} width="1000" height="1200" />
+          )}
+        </g>
+        {showLandmarks && <LandmarkOverlay spec={spec} />}
+      </svg>
+    );
+  }
 
   return (
-    <div
-      className="relative flex items-end justify-center select-none pointer-events-none"
-      style={{
-        transform: `scale(${scaleLean}) translateY(${pose.leanForward * -4}px)`,
-        transition: 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)',
-      }}
+    <svg
+      viewBox={`0 0 ${RIG_VIEWBOX_WIDTH} ${RIG_VIEWBOX_HEIGHT}`}
+      className={`select-none overflow-visible ${className}`}
+      role="img"
+      aria-label={`${spec.name}, English interviewer`}
     >
-      <svg viewBox="0 0 200 245" className="w-60 h-[290px] sm:w-72 sm:h-[345px] md:w-80 md:h-[375px] drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)]" aria-hidden="true">
-        <defs>
-          <radialGradient id="judgeSkinGrad" cx="45%" cy="35%" r="65%">
-            <stop offset="0%" stopColor={skin} />
-            <stop offset="100%" stopColor={skinDark} />
-          </radialGradient>
-          <linearGradient id="suitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={suit} />
-            <stop offset="100%" stopColor="#090D16" />
-          </linearGradient>
-        </defs>
+      <defs>
+        {/* Subtle procedural skin grain texture */}
+        <filter id={`skinNoise-${uid}`} x="0%" y="0%" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="2" stitchTiles="stitch" result="noise" />
+          <feColorMatrix type="saturate" values="0" in="noise" result="mono" />
+          <feComponentTransfer in="mono" result="faint">
+            <feFuncA type="linear" slope="0.035" />
+          </feComponentTransfer>
+          <feBlend in="SourceGraphic" in2="faint" mode="overlay" />
+        </filter>
 
-        {/* Chair leather headrest peeking behind */}
-        <rect x="44" y="34" width="112" height="175" rx="22" fill="#2A1B14" stroke="#4A2F22" strokeWidth="3" />
-        <rect x="52" y="42" width="96" height="158" rx="16" fill="#35221A" />
+        {/* 3-tone directional skin gradient (warm key light upper-left, soft rim right) */}
+        <radialGradient id={`faceGrad-${uid}`} cx="38%" cy="32%" r="72%">
+          <stop offset="0%" stopColor={pal.skinHighlight} />
+          <stop offset="46%" stopColor={pal.skinBase} />
+          <stop offset="82%" stopColor={pal.skinMid} />
+          <stop offset="100%" stopColor={pal.skinShadow} />
+        </radialGradient>
 
-        {/* Torso + Breathing */}
+        <linearGradient id={`neckGrad-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor={pal.skinShadow} />
+          <stop offset="22%" stopColor={pal.skinMid} />
+          <stop offset="44%" stopColor={pal.skinBase} />
+          <stop offset="76%" stopColor={pal.skinMid} />
+          <stop offset="100%" stopColor={pal.skinShadow} />
+        </linearGradient>
+
+        <linearGradient id={`underJawShadow-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={pal.skinDeepShadow} stopOpacity="0.48" />
+          <stop offset="55%" stopColor={pal.skinDeepShadow} stopOpacity="0.18" />
+          <stop offset="100%" stopColor={pal.skinDeepShadow} stopOpacity="0" />
+        </linearGradient>
+
+        <linearGradient id={`suitGrad-${uid}`} x1="12%" y1="0%" x2="88%" y2="100%">
+          <stop offset="0%" stopColor={pal.suitHighlight} />
+          <stop offset="32%" stopColor={pal.suitBase} />
+          <stop offset="78%" stopColor={pal.suitMid} />
+          <stop offset="100%" stopColor={pal.suitDark} />
+        </linearGradient>
+
+        <linearGradient id={`hairGrad-${uid}`} x1="20%" y1="0%" x2="80%" y2="100%">
+          <stop offset="0%" stopColor={pal.hairHighlight} />
+          <stop offset="38%" stopColor={pal.hairBase} />
+          <stop offset="100%" stopColor={pal.hairDark} />
+        </linearGradient>
+
+        <linearGradient id={`lensReflect-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.22" />
+          <stop offset="34%" stopColor="#FFFFFF" stopOpacity="0.03" />
+          <stop offset="100%" stopColor="#C8E4F8" stopOpacity="0.10" />
+        </linearGradient>
+      </defs>
+
+      {/* Main animated torso group (cropped cleanly behind desk edge) */}
+      <g
+        data-part="torso"
+        transform={`translate(${pose.torsoX.toFixed(2)}, ${(pose.torsoY + pose.breathChestY * 0.45).toFixed(2)}) rotate(${pose.torsoRot.toFixed(2)} ${cx} 960)`}
+      >
+        {/* Back hair / low bun behind neck for Prof. Kavitha Rao */}
+        {spec.isFemale && (
+          <g transform={`translate(${headTranslateX.toFixed(2)}, ${headTranslateY.toFixed(2)}) rotate(${headRotateDeg.toFixed(2)} ${h.pivotX} ${h.pivotY})`}>
+            <ellipse cx={cx} cy={h.eyeLine + 32} rx={hw + 22} ry={200} fill={pal.hairDark} />
+            <ellipse cx={cx} cy={h.chinBottom + 24} rx={88} ry={58} fill={pal.hairBase} />
+            <path d={`M ${cx - 64} ${h.chinBottom + 4} Q ${cx} ${h.chinBottom - 18} ${cx + 64} ${h.chinBottom + 4}`} fill="none" stroke={pal.hairHighlight} strokeWidth="5" opacity="0.25" />
+          </g>
+        )}
+
+        {/* SHOULDERS & CHEST (720u wide male, trapezius sloping smoothly from neck with 6u asymmetry) */}
         <g
-          style={{
-            transform: `translateY(${pose.shoulderShiftY}px) scaleY(${pose.breathScale})`,
-            transformOrigin: '100px 235px',
-            transition: 'transform 0.35s ease',
-          }}
+          data-part="shoulders"
+          transform={`translate(0, ${pose.breathShoulderY.toFixed(2)})`}
         >
-          {/* Broad formal shoulders */}
-          <path d="M 22 245 C 24 190 48 162 100 162 C 152 162 176 190 178 245 Z" fill="url(#suitGrad)" />
-          {/* Shirt / Blouse V */}
-          <polygon points="82,162 118,162 100,224" fill="#F8FAFC" />
-          {/* Blazer lapels */}
-          <polygon points="78,162 100,220 62,190" fill={lapel} />
-          <polygon points="122,162 100,220 138,190" fill={lapel} />
+          {/* Jacket torso body with slight V taper */}
+          <path
+            d={`M ${sh.leftX - 24} 1180
+                L ${sh.leftX} ${sh.leftY + 110}
+                Q ${sh.leftX + 18} ${sh.leftY - 8} ${sh.trapTopLeftX - 75} ${sh.trapTopY + 34}
+                L ${sh.trapTopLeftX} ${sh.trapTopY}
+                L ${sh.trapTopRightX} ${sh.trapTopY}
+                L ${sh.trapTopRightX + 75} ${sh.trapTopY + 34}
+                Q ${sh.rightX - 18} ${sh.rightY - 8} ${sh.rightX} ${sh.rightY + 110}
+                L ${sh.rightX + 24} 1180 Z`}
+            fill={`url(#suitGrad-${uid})`}
+          />
 
-          {/* Judge-specific attire accents */}
+          {/* Soft shoulder rim lights & tailoring seams */}
+          <path
+            d={`M ${sh.leftX + 14} ${sh.leftY + 72} Q ${sh.leftX + 34} ${sh.leftY - 2} ${sh.trapTopLeftX - 68} ${sh.trapTopY + 38} L ${sh.trapTopLeftX} ${sh.trapTopY + 6}`}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeOpacity="0.14"
+            strokeWidth="7"
+            strokeLinecap="round"
+          />
+          <path
+            d={`M ${sh.rightX - 14} ${sh.rightY + 72} Q ${sh.rightX - 34} ${sh.rightY - 2} ${sh.trapTopRightX + 68} ${sh.trapTopY + 38} L ${sh.trapTopRightX} ${sh.trapTopY + 6}`}
+            fill="none"
+            stroke="#DCEEFF"
+            strokeOpacity="0.10"
+            strokeWidth="5"
+            strokeLinecap="round"
+          />
+          {/* Subtle fabric folds at shoulders */}
+          <path d={`M ${sh.leftX + 74} ${sh.leftY + 28} Q ${sh.leftX + 94} ${sh.leftY + 120} ${sh.leftX + 82} ${sh.leftY + 240}`} fill="none" stroke={pal.suitDark} strokeWidth="5" opacity="0.38" />
+          <path d={`M ${sh.rightX - 74} ${sh.rightY + 28} Q ${sh.rightX - 94} ${sh.rightY + 120} ${sh.rightX - 82} ${sh.rightY + 240}`} fill="none" stroke={pal.suitDark} strokeWidth="5" opacity="0.38" />
+
+          {/* NECK (180u top -> 210u base, behind jaw y=540 down to collar y=665) */}
+          <g data-part="neck">
+            <path
+              d={`M ${cx - nTopHalf} ${spec.neck.behindJawY}
+                  Q ${cx - nTopHalf - 4} ${(spec.neck.behindJawY + spec.neck.collarBaseY) / 2} ${cx - nBaseHalf} ${spec.neck.collarBaseY + 12}
+                  L ${cx + nBaseHalf} ${spec.neck.collarBaseY + 12}
+                  Q ${cx + nTopHalf + 4} ${(spec.neck.behindJawY + spec.neck.collarBaseY) / 2} ${cx + nTopHalf} ${spec.neck.behindJawY} Z`}
+              fill={`url(#neckGrad-${uid})`}
+            />
+            {/* Shaded under-jaw zone (40u tall under chin) */}
+            <ellipse
+              cx={cx}
+              cy={h.chinBottom + 12}
+              rx={nTopHalf * 0.96}
+              ry={36}
+              fill={`url(#underJawShadow-${uid})`}
+            />
+            {/* Sternocleidomastoid diagonals to collarbone notch (500, 668) */}
+            <path
+              d={`M ${cx - nTopHalf + 24} ${h.chinBottom + 2} Q ${cx - 42} ${spec.neck.collarTopY - 12} ${cx - 10} ${spec.neck.collarBaseY + 3}`}
+              fill="none"
+              stroke={pal.skinShadow}
+              strokeWidth="4.5"
+              strokeOpacity="0.28"
+              strokeLinecap="round"
+            />
+            <path
+              d={`M ${cx + nTopHalf - 24} ${h.chinBottom + 2} Q ${cx + 42} ${spec.neck.collarTopY - 12} ${cx + 10} ${spec.neck.collarBaseY + 3}`}
+              fill="none"
+              stroke={pal.skinShadow}
+              strokeWidth="4.5"
+              strokeOpacity="0.24"
+              strokeLinecap="round"
+            />
+            {/* Subtle Adam's apple on males (moves slightly up/down when swallowing) */}
+            {spec.hasAdamsApple && (
+              <ellipse
+                cx={cx}
+                cy={h.chinBottom + 44 - pose.swallowProgress * 12}
+                rx={13}
+                ry={8}
+                fill={pal.skinHighlight}
+                opacity="0.34"
+              />
+            )}
+          </g>
+
+          {/* COLLAR & ATTIRE (wraps neck with 14u overlap on both sides!) */}
           {judgeId === 'judge_male' && (
-            <g>
-              <polygon points="96,170 104,170 107,212 100,222 93,212" fill={tieOrDupatta} />
-              <rect x="94.5" y="165" width="11" height="8" rx="2" fill="#6E1420" />
+            <g data-part="attire-mehta">
+              {/* White shirt front */}
+              <path
+                d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 12} L ${cx} 960 L ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 12} L ${cx} ${spec.neck.collarBaseY + 26} Z`}
+                fill={pal.shirt}
+              />
+              {/* Pointed collar flaps overlapping neck by 14u on both sides */}
+              <path
+                d={`M ${cx - nTopHalf - spec.neck.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx - nTopHalf + 8} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 24} L ${cx - 46} ${spec.neck.collarBaseY + 46} Z`}
+                fill="#FFFFFF"
+                stroke="#CBD5E1"
+                strokeWidth="1.8"
+              />
+              <path
+                d={`M ${cx + nTopHalf + spec.neck.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx + nTopHalf - 8} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 24} L ${cx + 46} ${spec.neck.collarBaseY + 46} Z`}
+                fill="#ECEFF4"
+                stroke="#CBD5E1"
+                strokeWidth="1.8"
+              />
+              {/* Navy tie knot at (500, 700) + hanging blade */}
+              <path d={`M ${cx - 24} 682 L ${cx + 24} 682 L ${cx + 17} 718 L ${cx - 17} 718 Z`} fill={pal.accentDark} />
+              <path d={`M ${cx - 16} 718 L ${cx + 16} 718 L ${cx + 34} 955 L ${cx} 995 L ${cx - 34} 955 Z`} fill={pal.accent} />
+              <path d={`M ${cx - 14} 722 L ${cx - 3} 722 L ${cx - 16} 950 L ${cx - 28} 935 Z`} fill="#FFFFFF" opacity="0.09" />
+              <path d={`M ${cx - 20} 790 L ${cx + 22} 766 M ${cx - 24} 846 L ${cx + 26} 820 M ${cx - 28} 902 L ${cx + 30} 874`} stroke="#9DB9DC" strokeWidth="4" strokeOpacity="0.22" />
+              {/* Charcoal tailored jacket lapels */}
+              <path d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 12} L ${cx - 205} 795 L ${cx - 148} 824 L ${cx - 182} 846 L ${cx - 12} 1060 L ${cx} 1030 L ${cx - 102} 724 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 12} L ${cx + 205} 795 L ${cx + 148} 824 L ${cx + 182} 846 L ${cx + 12} 1060 L ${cx} 1030 L ${cx + 102} 724 Z`} fill={pal.suitDark} />
               {/* Pocket square */}
-              <polygon points="129,199 144,199 138,191" fill="#E2E8F0" />
-            </g>
-          )}
-          {judgeId === 'judge_female' && (
-            <g>
-              {/* Crisp saree/blazer border drape & pearl studs */}
-              <path d="M 74 164 L 136 242 L 118 245 L 62 174 Z" fill={tieOrDupatta} opacity="0.9" />
-              <path d="M 74 164 L 136 242" stroke="#FDE68A" strokeWidth="2.4" opacity="0.85" />
-              <circle cx="100" cy="176" r="2.2" fill="#F8FAFC" />
-              <circle cx="91" cy="173" r="1.9" fill="#F8FAFC" />
-              <circle cx="109" cy="173" r="1.9" fill="#F8FAFC" />
-            </g>
-          )}
-          {judgeId === 'judge_prof' && (
-            <g>
-              <polygon points="96,170 104,170 106,214 100,224 94,214" fill={tieOrDupatta} />
-              <rect x="95" y="165" width="10" height="8" rx="2" fill="#0B3B47" />
-              <circle cx="136" cy="200" r="2.5" fill="#F59E0B" />
+              <path d={`M ${cx + 145} 878 L ${cx + 258} 878 L ${cx + 258} 898 L ${cx + 145} 898 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx + 160} 878 L ${cx + 188} 838 L ${cx + 212} 868 L ${cx + 232} 846 L ${cx + 244} 878 Z`} fill="#F1F5F9" />
+              <path d={`M ${cx + 184} 856 L ${cx + 196} 878`} stroke={pal.accent} strokeWidth="2.5" opacity="0.45" />
             </g>
           )}
 
-          {/* Neck */}
-          <rect x="86" y="138" width="28" height="30" rx="10" fill={skinDark} />
+          {judgeId === 'judge_female' && (
+            <g data-part="attire-rao">
+              {/* Cream blouse */}
+              <path
+                d={`M ${cx - nBaseHalf - 4} ${spec.neck.collarTopY + 10} L ${cx} 960 L ${cx + nBaseHalf + 4} ${spec.neck.collarTopY + 10} Q ${cx} ${spec.neck.collarBaseY + 46} ${cx - nBaseHalf - 4} ${spec.neck.collarTopY + 10} Z`}
+                fill={pal.shirt}
+              />
+              {/* Thin gold necklace */}
+              <path d={`M ${cx - 64} ${spec.neck.collarTopY + 14} Q ${cx} ${spec.neck.collarBaseY + 62} ${cx + 64} ${spec.neck.collarTopY + 14}`} fill="none" stroke={pal.metal} strokeWidth="3.5" />
+              <circle cx={cx} cy={spec.neck.collarBaseY + 39} r={5.5} fill={pal.metal} />
+              {/* Blazer collar wrapping neck by 14u */}
+              <path d={`M ${cx - nTopHalf - spec.neck.collarOverlap} ${spec.neck.collarTopY + 8} L ${cx - 196} 800 L ${cx - 140} 830 L ${cx - 172} 850 L ${cx - 18} 1050 L ${cx} 1020 L ${cx - 94} 718 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx + nTopHalf + spec.neck.collarOverlap} ${spec.neck.collarTopY + 8} L ${cx + 196} 800 L ${cx + 140} 830 L ${cx + 172} 850 L ${cx + 18} 1050 L ${cx} 1020 L ${cx + 94} 718 Z`} fill={pal.suitDark} />
+              {/* Blazer edge sheen */}
+              <path d={`M ${cx - 94} 718 L ${cx - 18} 1050`} stroke={pal.suitHighlight} strokeWidth="3" opacity="0.6" />
+              <path d={`M ${cx + 94} 718 L ${cx + 18} 1050`} stroke={pal.suitHighlight} strokeWidth="3" opacity="0.6" />
+            </g>
+          )}
+
+          {judgeId === 'judge_prof' && (
+            <g data-part="attire-fernandes">
+              {/* Crisp shirt collar */}
+              <path
+                d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 10} L ${cx} 800 L ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 10} L ${cx} ${spec.neck.collarBaseY + 26} Z`}
+                fill={pal.shirt}
+              />
+              <path d={`M ${cx - nTopHalf - spec.neck.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx - nTopHalf + 6} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 22} L ${cx - 46} ${spec.neck.collarBaseY + 46} Z`} fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.8" />
+              <path d={`M ${cx + nTopHalf + spec.neck.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx + nTopHalf - 6} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 22} L ${cx + 46} ${spec.neck.collarBaseY + 46} Z`} fill="#E8EDF2" stroke="#CBD5E1" strokeWidth="1.8" />
+              {/* Subtle burgundy tie inside sweater vest */}
+              <path d={`M ${cx - 20} 682 L ${cx + 20} 682 L ${cx + 14} 714 L ${cx - 14} 714 Z`} fill="#5B242B" />
+              <path d={`M ${cx - 14} 714 L ${cx + 14} 714 L ${cx + 24} 810 L ${cx} 830 L ${cx - 24} 810 Z`} fill="#702D36" />
+              {/* Light sweater vest */}
+              <path d={`M ${cx - 124} 670 L ${cx - 88} 704 L ${cx} 842 L ${cx + 88} 704 L ${cx + 124} 670 L ${cx + 165} 1180 L ${cx - 165} 1180 Z`} fill={pal.accent} />
+              <path d={`M ${cx - 94} 696 L ${cx} 848 L ${cx + 94} 696`} fill="none" stroke={pal.accentDark} strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
+              {/* Navy blazer lapels */}
+              <path d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 12} L ${cx - 210} 800 L ${cx - 154} 830 L ${cx - 186} 852 L ${cx - 22} 1090 L ${cx - 110} 722 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 12} L ${cx + 210} 800 L ${cx + 154} 830 L ${cx + 186} 852 L ${cx + 22} 1090 L ${cx + 110} 722 Z`} fill={pal.suitDark} />
+            </g>
+          )}
         </g>
 
-        {/* Head group */}
+        {/* HEAD GROUP (pivots at skull base (500, 575)) */}
         <g
-          style={{
-            transform: `translateY(${pose.headNodOffset}px) rotate(${pose.headTiltDeg}deg)`,
-            transformOrigin: '100px 145px',
-            transition: 'transform 0.38s cubic-bezier(0.22, 1, 0.36, 1)',
-          }}
+          data-part="head"
+          transform={`translate(${headTranslateX.toFixed(2)}, ${headTranslateY.toFixed(2)}) rotate(${headRotateDeg.toFixed(2)} ${h.pivotX} ${h.pivotY})`}
         >
-          {/* Ears */}
-          <ellipse cx="60" cy="96" rx="7" ry="11" fill={skinDark} />
-          <ellipse cx="140" cy="96" rx="7" ry="11" fill={skinDark} />
-          {judgeId === 'judge_female' && (
-            <g>
-              <circle cx="59" cy="107" r="3" fill="#FDE68A" stroke="#B45309" strokeWidth="0.8" />
-              <circle cx="141" cy="107" r="3" fill="#FDE68A" stroke="#B45309" strokeWidth="0.8" />
-            </g>
-          )}
-
-          {/* Hair back (female neat bun) */}
-          {judgeId === 'judge_female' && (
-            <circle cx="100" cy="54" r="24" fill="#18181B" />
-          )}
-
-          {/* Face oval */}
-          <rect x="63" y="42" width="74" height="98" rx="36" fill="url(#judgeSkinGrad)" />
-
-          {/* Subtle nose & cheekbones */}
-          <path d="M 100 88 L 97 104 Q 100 107 104 104" stroke="#8C593A" strokeWidth="1.9" fill="none" strokeLinecap="round" />
-          <ellipse cx="78" cy="106" rx="8" ry="4" fill="#B91C1C" opacity="0.09" />
-          <ellipse cx="122" cy="106" rx="8" ry="4" fill="#B91C1C" opacity="0.09" />
-
-          {/* Hair front */}
-          {judgeId === 'judge_male' && (
-            <path d="M 62 78 C 60 36 140 36 138 78 C 132 58 112 52 96 54 C 82 55 70 62 62 78 Z" fill={hair} />
-          )}
-          {judgeId === 'judge_female' && (
-            <g>
-              <path d="M 61 86 C 58 38 142 38 139 86 C 134 58 106 50 100 56 C 94 50 66 58 61 86 Z" fill="#18181B" />
-              {/* Small neat bindi */}
-              <circle cx="100" cy="76" r="2.2" fill="#991B1B" />
-            </g>
-          )}
-          {judgeId === 'judge_prof' && (
-            <g>
-              <path d="M 61 84 C 60 44 78 44 82 56 C 88 46 112 46 118 56 C 122 44 140 44 139 84 C 134 62 118 50 100 50 C 82 50 66 62 61 84 Z" fill={hair} />
-              {/* Distinguished salt-and-pepper moustache */}
-              <path d="M 86 112 Q 100 106 114 112 Q 108 117 100 114 Q 92 117 86 112 Z" fill="#94A3B8" />
-            </g>
-          )}
-
-          {/* Eyebrows */}
-          <g style={{ transform: `translateY(${-pose.browLift}px)`, transition: 'transform 0.25s ease' }}>
+          {/* Ears (top 330, bottom 450, 28u wide at x=336 / 664) */}
+          <g data-part="ears">
             <path
-              d={emotion === 'concerned' ? 'M 75 80 Q 83 76 91 81' : 'M 75 79 Q 83 75 91 79'}
-              stroke={judgeId === 'judge_prof' ? '#64748B' : '#1E293B'}
-              strokeWidth="3.2"
+              d={`M ${spec.ears.leftX + spec.ears.width} ${spec.ears.top + 8} Q ${spec.ears.leftX - 8} ${spec.ears.top - 6} ${spec.ears.leftX - 2} ${(spec.ears.top + spec.ears.bottom) / 2} Q ${spec.ears.leftX + 2} ${spec.ears.bottom + 4} ${spec.ears.leftX + spec.ears.width} ${spec.ears.bottom - 4} Z`}
+              fill={pal.skinMid}
+            />
+            <path
+              d={`M ${spec.ears.leftX + 16} ${spec.ears.top + 28} Q ${spec.ears.leftX + 6} ${(spec.ears.top + spec.ears.bottom) / 2} ${spec.ears.leftX + 18} ${spec.ears.bottom - 24}`}
               fill="none"
+              stroke={pal.skinDeepShadow}
+              strokeWidth="4"
+              strokeOpacity="0.45"
               strokeLinecap="round"
             />
             <path
-              d={emotion === 'concerned' ? 'M 109 81 Q 117 76 125 80' : 'M 109 79 Q 117 75 125 79'}
-              stroke={judgeId === 'judge_prof' ? '#64748B' : '#1E293B'}
-              strokeWidth="3.2"
+              d={`M ${spec.ears.rightX - spec.ears.width} ${spec.ears.top + 8} Q ${spec.ears.rightX + 8} ${spec.ears.top - 6} ${spec.ears.rightX + 2} ${(spec.ears.top + spec.ears.bottom) / 2} Q ${spec.ears.rightX - 2} ${spec.ears.bottom + 4} ${spec.ears.rightX - spec.ears.width} ${spec.ears.bottom - 4} Z`}
+              fill={pal.skinShadow}
+            />
+            <path
+              d={`M ${spec.ears.rightX - 16} ${spec.ears.top + 28} Q ${spec.ears.rightX - 6} ${(spec.ears.top + spec.ears.bottom) / 2} ${spec.ears.rightX - 18} ${spec.ears.bottom - 24}`}
               fill="none"
+              stroke={pal.skinDeepShadow}
+              strokeWidth="4"
+              strokeOpacity="0.45"
+              strokeLinecap="round"
+            />
+            {spec.hasEarrings && (
+              <>
+                <circle cx={spec.ears.leftX + 8} cy={spec.ears.bottom + 4} r={10} fill="#F4EAD4" stroke={pal.metal} strokeWidth="3.5" />
+                <circle cx={spec.ears.rightX - 8} cy={spec.ears.bottom + 4} r={10} fill="#F4EAD4" stroke={pal.metal} strokeWidth="3.5" />
+              </>
+            )}
+          </g>
+
+          {/* Face contour: defined oval with jaw angle points at (372,470)/(628,470), chin 90u, cheekbones 300u at y=395 */}
+          <path
+            d={`M ${cx - hw} ${h.cheekY - 58}
+                C ${cx - hw} ${h.skullTop - 8} ${cx + hw} ${h.skullTop - 8} ${cx + hw} ${h.cheekY - 58}
+                C ${cx + hw} ${h.cheekY + 34} ${cx + jawHalf} ${h.jawAngleY} ${cx + jawHalf - 8} ${h.jawAngleY + 14}
+                C ${cx + jawHalf - 34} ${h.chinBottom - 16} ${cx + chinHalf} ${h.chinBottom} ${cx} ${h.chinBottom}
+                C ${cx - chinHalf} ${h.chinBottom} ${cx - jawHalf + 34} ${h.chinBottom - 16} ${cx - jawHalf + 8} ${h.jawAngleY + 14}
+                C ${cx - jawHalf} ${h.jawAngleY} ${cx - hw} ${h.cheekY + 34} ${cx - hw} ${h.cheekY - 58} Z`}
+            fill={`url(#faceGrad-${uid})`}
+            filter={`url(#skinNoise-${uid})`}
+          />
+
+          {/* Soft forehead highlight (key light upper-left) */}
+          <ellipse cx={cx - 24} cy={h.hairline + 62} rx={68} ry={34} fill={pal.skinHighlight} opacity="0.28" />
+
+          {/* Cheek blush (lifts softly during Duchenne smile) */}
+          <g transform={`translate(0, ${(-pose.emotionWeights.pleased * 4.5).toFixed(1)})`}>
+            <ellipse cx={cx - 96} cy={h.cheekY + 26} rx={42} ry={24} fill={pal.cheekBlush} opacity={spec.isFemale ? '0.26' : '0.13'} />
+            <ellipse cx={cx + 96} cy={h.cheekY + 26} rx={42} ry={24} fill={pal.cheekBlush} opacity={spec.isFemale ? '0.26' : '0.13'} />
+          </g>
+
+          {/* Subtle nose & brow ambient shadow from upper-left key light */}
+          <path
+            d={`M ${cx + 22} ${h.browLine + 6} Q ${cx + 12} ${h.eyeLine + 24} ${cx + 38} ${h.noseBase - 6} L ${cx + 24} ${h.noseBase + 8} L ${cx + 8} ${h.noseBase - 8} Z`}
+            fill={pal.skinDeepShadow}
+            opacity="0.11"
+          />
+
+          {/* Light stubble for Dr. Arvind Mehta */}
+          {spec.hasStubble && (
+            <path
+              d={`M ${cx - jawHalf + 10} ${h.jawAngleY - 20}
+                  Q ${cx - jawHalf + 26} ${h.chinBottom - 8} ${cx} ${h.chinBottom}
+                  Q ${cx + jawHalf - 26} ${h.chinBottom - 8} ${cx + jawHalf - 10} ${h.jawAngleY - 20}
+                  Q ${cx + 90} ${h.mouthLine + 22} ${cx} ${h.mouthLine + 36}
+                  Q ${cx - 90} ${h.mouthLine + 22} ${cx - jawHalf + 10} ${h.jawAngleY - 20} Z`}
+              fill="#261C18"
+              opacity="0.16"
+            />
+          )}
+
+          {/* Subtle laugh lines & forehead lines */}
+          <g stroke={pal.skinDeepShadow} fill="none" strokeLinecap="round">
+            <path d={`M ${cx - 72} ${h.cheekY + 46} Q ${cx - 88} ${h.mouthLine + 8} ${cx - 64} ${h.mouthLine + 24}`} strokeWidth="2.5" opacity={judgeId === 'judge_prof' ? '0.26' : '0.15'} />
+            <path d={`M ${cx + 72} ${h.cheekY + 46} Q ${cx + 88} ${h.mouthLine + 8} ${cx + 64} ${h.mouthLine + 24}`} strokeWidth="2.5" opacity={judgeId === 'judge_prof' ? '0.26' : '0.15'} />
+            {judgeId === 'judge_prof' && (
+              <>
+                <path d={`M ${cx - 68} ${h.hairline + 42} Q ${cx} ${h.hairline + 34} ${cx + 68} ${h.hairline + 42}`} strokeWidth="2.2" opacity="0.22" />
+                <path d={`M ${cx - 56} ${h.hairline + 62} Q ${cx} ${h.hairline + 56} ${cx + 56} ${h.hairline + 62}`} strokeWidth="2" opacity="0.18" />
+              </>
+            )}
+          </g>
+
+          {/* Optional traditional bindi for Prof. Kavitha Rao */}
+          {spec.hasBindi && (
+            <circle cx={cx} cy={h.browLine - 16} r={6} fill="#8E283B" opacity="0.92" />
+          )}
+
+          {/* EYES (large, detailed, layered, clearly readable!) */}
+          <EyeLayer side="left" spec={spec} pose={pose} uid={uid} />
+          <EyeLayer side="right" spec={spec} pose={pose} uid={uid} />
+
+          {/* BROWS (true tapered polygon: 11u inner tapering to 5u tail, hair-stroke texture) */}
+          <g data-part="brows">
+            <path d={leftBrowD} fill={pal.brow} />
+            <path d={rightBrowD} fill={pal.brow} />
+            {/* Fine tapered hair-stroke highlights */}
+            <path d={leftBrowSpine} fill="none" stroke={pal.hairHighlight} strokeWidth="2.2" strokeDasharray="5 7" opacity="0.38" strokeLinecap="round" />
+            <path d={rightBrowSpine} fill="none" stroke={pal.hairHighlight} strokeWidth="2.2" strokeDasharray="5 7" opacity="0.38" strokeLinecap="round" />
+          </g>
+
+          {/* Rectangular glasses for Mr. Daniel Fernandes (eyes remain unshrunk & visible!) */}
+          {spec.hasGlasses && (
+            <g data-part="glasses" transform={`translate(${glassesShiftX.toFixed(1)}, 0)`}>
+              <rect
+                x={spec.eyes.leftCx - 48}
+                y={h.eyeLine - 28}
+                width={96}
+                height={56}
+                rx={10}
+                fill={`url(#lensReflect-${uid})`}
+                stroke={pal.glassFrame}
+                strokeWidth="7.5"
+              />
+              <rect
+                x={spec.eyes.rightCx - 48}
+                y={h.eyeLine - 28}
+                width={96}
+                height={56}
+                rx={10}
+                fill={`url(#lensReflect-${uid})`}
+                stroke={pal.glassFrame}
+                strokeWidth="7.5"
+              />
+              {/* Bridge */}
+              <path
+                d={`M ${spec.eyes.leftCx + 48} ${h.eyeLine - 6} Q ${cx} ${h.eyeLine - 16} ${spec.eyes.rightCx - 48} ${h.eyeLine - 6}`}
+                fill="none"
+                stroke={pal.glassFrame}
+                strokeWidth="6.5"
+              />
+              {/* Temples */}
+              <line x1={spec.eyes.leftCx - 48} y1={h.eyeLine - 10} x2={spec.ears.leftX + 10} y2={h.eyeLine - 12} stroke={pal.glassFrame} strokeWidth="6" />
+              <line x1={spec.eyes.rightCx + 48} y1={h.eyeLine - 10} x2={spec.ears.rightX - 10} y2={h.eyeLine - 12} stroke={pal.glassFrame} strokeWidth="6" />
+              {/* Soft diagonal glass glint */}
+              <path d={`M ${spec.eyes.leftCx - 30} ${h.eyeLine - 20} L ${spec.eyes.leftCx - 12} ${h.eyeLine + 18}`} stroke="#FFFFFF" strokeWidth="5" strokeOpacity="0.16" strokeLinecap="round" />
+              <path d={`M ${spec.eyes.rightCx - 30} ${h.eyeLine - 20} L ${spec.eyes.rightCx - 12} ${h.eyeLine + 18}`} stroke="#FFFFFF" strokeWidth="5" strokeOpacity="0.16" strokeLinecap="round" />
+            </g>
+          )}
+
+          {/* NOSE (bridge 360–430, base width 64u, nostrils at y=440) */}
+          <g data-part="nose">
+            {/* Soft side shadow */}
+            <path
+              d={`M ${cx + 6} ${spec.nose.bridgeTop} Q ${cx + 12} ${spec.nose.bridgeBottom - 20} ${cx + spec.nose.baseWidth / 2} ${spec.nose.nostrilY - 6} L ${cx} ${spec.nose.nostrilY + 8} Z`}
+              fill={pal.skinShadow}
+              opacity="0.22"
+            />
+            {/* Bridge highlight (light from upper-left) */}
+            <path
+              d={`M ${cx - 5} ${spec.nose.bridgeTop + 4} Q ${cx - 7} ${(spec.nose.bridgeTop + spec.nose.bridgeBottom) / 2} ${cx - 3} ${spec.nose.bridgeBottom - 4}`}
+              fill="none"
+              stroke={pal.skinHighlight}
+              strokeWidth="6.5"
+              strokeOpacity="0.52"
+              strokeLinecap="round"
+            />
+            {/* Soft under-tip shadow */}
+            <ellipse cx={cx} cy={spec.nose.nostrilY + 6} rx={spec.nose.baseWidth / 2 - 4} ry={10} fill={pal.skinDeepShadow} opacity="0.28" />
+            {/* Tip highlight */}
+            <ellipse cx={cx - 4} cy={spec.nose.bridgeBottom + 2} rx={12} ry={8} fill={pal.skinHighlight} opacity="0.48" />
+            {/* Nostrils */}
+            <ellipse cx={cx - 17} cy={spec.nose.nostrilY} rx={9} ry={4.6} fill={pal.skinDeepShadow} opacity="0.65" transform={`rotate(12 ${cx - 17} ${spec.nose.nostrilY})`} />
+            <ellipse cx={cx + 17} cy={spec.nose.nostrilY} rx={9} ry={4.6} fill={pal.skinDeepShadow} opacity="0.65" transform={`rotate(-12 ${cx + 17} ${spec.nose.nostrilY})`} />
+          </g>
+
+          {/* MOUTH & JAW (pivots near ears, max 6 deg rotation) */}
+          <g
+            data-part="mouth"
+            transform={`rotate(${(mv.jawDeg * 0.28).toFixed(2)} ${cx} ${h.jawAngleY - 65})`}
+          >
+            {/* Subtle philtrum */}
+            <path d={`M ${cx - 9} ${h.noseBase + 4} Q ${cx} ${h.noseBase + 16} ${cx + 9} ${h.noseBase + 4}`} fill="none" stroke={pal.skinShadow} strokeWidth="2.6" strokeOpacity="0.25" />
+
+            {/* Soft mouth corner shadows */}
+            <circle cx={cx - mouthHalfW - 4} cy={mouthY - cornerLift * 0.5} r={8} fill={pal.skinDeepShadow} opacity="0.16" />
+            <circle cx={cx + mouthHalfW + 4} cy={mouthY - cornerLift * 0.5} r={8} fill={pal.skinDeepShadow} opacity="0.16" />
+
+            {/* Open mouth cavity (thin off-white teeth strip + tongue on open sounds / TH) */}
+            {mouthOpen > 1.2 && (
+              <g>
+                <path
+                  d={`M ${cx - mouthHalfW + 4} ${mouthY - cornerLift * 0.5}
+                      Q ${cx} ${mouthY - mouthOpen * 0.25} ${cx + mouthHalfW - 4} ${mouthY - cornerLift * 0.5}
+                      Q ${cx} ${mouthY + mouthOpen + 2} ${cx - mouthHalfW + 4} ${mouthY - cornerLift * 0.5} Z`}
+                  fill="#3A1517"
+                />
+                {/* Thin off-white upper teeth strip (never a bright white bar!) */}
+                <rect
+                  x={cx - mouthHalfW * 0.62}
+                  y={mouthY - Math.min(2.5, mouthOpen * 0.14)}
+                  width={mouthHalfW * 1.24}
+                  height={Math.min(7.5, Math.max(2.6, mv.teeth * 7 + mouthOpen * 0.22))}
+                  rx={2.5}
+                  fill="#E8E3D8"
+                  opacity={mouthOpen > 2.5 || mv.teeth > 0.3 ? '0.92' : '0.4'}
+                />
+                {/* Tongue only on open sounds or TH */}
+                {(mv.tongue > 0.25 || mouthOpen > 13) && (
+                  <ellipse
+                    cx={cx}
+                    cy={mouthY + mouthOpen * 0.65 + mv.tongue * 3}
+                    rx={mouthHalfW * (0.42 + mv.tongue * 0.1)}
+                    ry={Math.max(4, mouthOpen * 0.36)}
+                    fill="#B86464"
+                    opacity={Math.min(0.95, 0.4 + mv.tongue * 0.55)}
+                  />
+                )}
+              </g>
+            )}
+
+            {/* Upper lip (10u tall) */}
+            <path
+              d={`M ${cx - mouthHalfW} ${(mouthY - cornerLift * 0.55).toFixed(1)}
+                  Q ${cx - mouthHalfW * 0.45} ${(mouthY - upperLipH - mouthOpen * 0.16).toFixed(1)} ${cx} ${(mouthY - upperLipH * 0.65 - mouthOpen * 0.16).toFixed(1)}
+                  Q ${cx + mouthHalfW * 0.45} ${(mouthY - upperLipH - mouthOpen * 0.16).toFixed(1)} ${cx + mouthHalfW} ${(mouthY - cornerLift * 0.55).toFixed(1)}
+                  Q ${cx} ${(mouthY + (mv.pressed > 0.4 ? 1.5 : -mouthOpen * 0.14)).toFixed(1)} ${cx - mouthHalfW} ${(mouthY - cornerLift * 0.55).toFixed(1)} Z`}
+              fill={pal.lipUpper}
+              stroke={pal.lipLine}
+              strokeWidth="1.2"
+              strokeOpacity="0.38"
+            />
+            {/* Lower lip (14u tall) */}
+            <path
+              d={`M ${cx - mouthHalfW * 0.94} ${(mouthY - cornerLift * 0.45 + mouthOpen * 0.18).toFixed(1)}
+                  Q ${cx} ${(mouthY + mouthOpen * 0.85 + lowerLipH).toFixed(1)} ${cx + mouthHalfW * 0.94} ${(mouthY - cornerLift * 0.45 + mouthOpen * 0.18).toFixed(1)}
+                  Q ${cx} ${(mouthY + mouthOpen * 0.82 + 2).toFixed(1)} ${cx - mouthHalfW * 0.94} ${(mouthY - cornerLift * 0.45 + mouthOpen * 0.18).toFixed(1)} Z`}
+              fill={pal.lipLower}
+              stroke={pal.lipLine}
+              strokeWidth="1.0"
+              strokeOpacity="0.28"
+            />
+            {/* Soft lower-lip highlight */}
+            <ellipse
+              cx={cx}
+              cy={mouthY + mouthOpen * 0.82 + lowerLipH * 0.48}
+              rx={mouthHalfW * 0.28}
+              ry={2.8}
+              fill="#FFFFFF"
+              opacity="0.20"
+            />
+            {/* Soft shadow under lower lip */}
+            <path
+              d={`M ${cx - 24} ${(mouthY + mouthOpen * 0.85 + lowerLipH + 10).toFixed(1)} Q ${cx} ${(mouthY + mouthOpen * 0.85 + lowerLipH + 18).toFixed(1)} ${cx + 24} ${(mouthY + mouthOpen * 0.85 + lowerLipH + 10).toFixed(1)}`}
+              fill="none"
+              stroke={pal.skinDeepShadow}
+              strokeWidth="5"
+              strokeOpacity="0.22"
               strokeLinecap="round"
             />
           </g>
 
-          {/* Eyes */}
-          {pose.blink ? (
-            <g stroke="#1E293B" strokeWidth="2.6" strokeLinecap="round" fill="none">
-              <path d="M 76 90 Q 83 94 90 90" />
-              <path d="M 110 90 Q 117 94 124 90" />
-            </g>
-          ) : (
-            <g>
-              <ellipse cx="83" cy="90" rx="6.6" ry="5.1" fill="#FFFFFF" />
-              <ellipse cx="117" cy="90" rx="6.6" ry="5.1" fill="#FFFFFF" />
-              <circle cx={83 + pose.eyeOffsetX} cy={90 + pose.eyeOffsetY} r="3.2" fill="#1F2937" />
-              <circle cx={117 + pose.eyeOffsetX} cy={90 + pose.eyeOffsetY} r="3.2" fill="#1F2937" />
-              <circle cx={84.2 + pose.eyeOffsetX} cy={88.8 + pose.eyeOffsetY} r="1.1" fill="#FFFFFF" />
-              <circle cx={118.2 + pose.eyeOffsetX} cy={88.8 + pose.eyeOffsetY} r="1.1" fill="#FFFFFF" />
-            </g>
-          )}
+          {/* HAIR (3–4 overlapping layered shapes + soft highlight strands — never a flat helmet) */}
+          <g data-part="hair">
+            {judgeId === 'judge_male' && (
+              <>
+                <path
+                  d={`M ${cx - hw - 2} ${h.browLine + 8} C ${cx - hw - 10} ${h.skullTop - 22} ${cx - 60} ${h.skullTop - 42} ${cx + 12} ${h.skullTop - 38} C ${cx + hw + 10} ${h.skullTop - 24} ${cx + hw + 8} ${h.skullTop + 88} ${cx + hw + 2} ${h.browLine + 10} C ${cx + hw - 8} ${h.hairline + 42} ${cx + 96} ${h.hairline + 12} ${cx + 42} ${h.hairline + 16} C ${cx - 22} ${h.hairline + 26} ${cx - 88} ${h.hairline + 6} ${cx - hw + 12} ${h.hairline + 44} Z`}
+                  fill={`url(#hairGrad-${uid})`}
+                />
+                {/* Overlapping top wave */}
+                <path
+                  d={`M ${cx - 110} ${h.hairline + 18} C ${cx - 66} ${h.skullTop - 24} ${cx + 58} ${h.skullTop - 32} ${cx + 116} ${h.hairline + 12} C ${cx + 68} ${h.hairline - 2} ${cx - 16} ${h.hairline + 14} ${cx - 110} ${h.hairline + 18} Z`}
+                  fill={pal.hairBase}
+                />
+                {/* Side greying temples */}
+                <path d={`M ${cx - hw + 4} ${h.browLine - 16} Q ${cx - hw + 16} ${h.hairline + 56} ${cx - hw + 22} ${h.hairline + 26}`} stroke={pal.hairGrey} strokeWidth="7" strokeLinecap="round" opacity="0.52" fill="none" />
+                <path d={`M ${cx + hw - 4} ${h.browLine - 16} Q ${cx + hw - 16} ${h.hairline + 56} ${cx + hw - 22} ${h.hairline + 26}`} stroke={pal.hairGrey} strokeWidth="7" strokeLinecap="round" opacity="0.52" fill="none" />
+                {/* Highlight strands */}
+                <path d={`M ${cx - 72} ${h.skullTop + 14} Q ${cx - 12} ${h.skullTop - 16} ${cx + 58} ${h.skullTop + 6}`} stroke={pal.hairHighlight} strokeWidth="4" opacity="0.38" fill="none" strokeLinecap="round" />
+              </>
+            )}
 
-          {/* Glasses for senior professor */}
-          {judgeId === 'judge_prof' && (
-            <g fill="none" stroke="#B45309" strokeWidth="1.9">
-              <rect x="73" y="83" width="20" height="14" rx="4" />
-              <rect x="107" y="83" width="20" height="14" rx="4" />
-              <line x1="93" y1="90" x2="107" y2="90" />
-            </g>
-          )}
+            {judgeId === 'judge_female' && (
+              <>
+                <path
+                  d={`M ${cx - hw - 14} ${h.eyeLine + 24} C ${cx - hw - 18} ${h.skullTop - 22} ${cx - 56} ${h.skullTop - 40} ${cx} ${h.skullTop - 40} C ${cx + 56} ${h.skullTop - 40} ${cx + hw + 18} ${h.skullTop - 22} ${cx + hw + 14} ${h.eyeLine + 24} C ${cx + hw} ${h.hairline + 50} ${cx + 72} ${h.hairline + 12} ${cx + 8} ${h.hairline + 18} C ${cx - 64} ${h.hairline + 12} ${cx - hw} ${h.hairline + 50} ${cx - hw - 14} ${h.eyeLine + 24} Z`}
+                  fill={`url(#hairGrad-${uid})`}
+                />
+                {/* Soft side part */}
+                <path d={`M ${cx - 18} ${h.skullTop - 28} L ${cx - 10} ${h.hairline + 16}`} stroke={pal.hairDark} strokeWidth="4" opacity="0.55" />
+                <path d={`M ${cx - 90} ${h.skullTop + 26} Q ${cx - 32} ${h.skullTop - 10} ${cx + 42} ${h.skullTop + 10}`} stroke={pal.hairHighlight} strokeWidth="5" opacity="0.32" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx + 22} ${h.skullTop + 8} Q ${cx + 88} ${h.skullTop + 26} ${cx + 122} ${h.hairline + 44}`} stroke={pal.hairHighlight} strokeWidth="4" opacity="0.28" fill="none" strokeLinecap="round" />
+              </>
+            )}
 
-          {/* Mouth with 6-viseme lip sync */}
-          {renderMouth(viseme, emotion, isSpeaking)}
+            {judgeId === 'judge_prof' && (
+              <>
+                <path
+                  d={`M ${cx - hw - 2} ${h.browLine + 6} C ${cx - hw - 8} ${h.skullTop - 16} ${cx - 62} ${h.skullTop - 36} ${cx} ${h.skullTop - 34} C ${cx + 62} ${h.skullTop - 36} ${cx + hw + 8} ${h.skullTop - 16} ${cx + hw + 2} ${h.browLine + 6} C ${cx + hw - 12} ${h.hairline + 36} ${cx + 88} ${h.hairline + 10} ${cx + 28} ${h.hairline + 20} C ${cx - 28} ${h.hairline + 12} ${cx - 88} ${h.hairline + 30} ${cx - hw + 12} ${h.hairline + 38} Z`}
+                  fill={`url(#hairGrad-${uid})`}
+                />
+                <path d={`M ${cx - 84} ${h.skullTop + 18} Q ${cx - 20} ${h.skullTop - 12} ${cx + 68} ${h.skullTop + 14}`} stroke={pal.hairGrey} strokeWidth="6" opacity="0.48" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx - 46} ${h.skullTop + 42} Q ${cx + 12} ${h.skullTop + 16} ${cx + 78} ${h.hairline + 12}`} stroke={pal.hairHighlight} strokeWidth="3.5" opacity="0.40" fill="none" strokeLinecap="round" />
+              </>
+            )}
+          </g>
         </g>
 
-        {/* Sipping water glass occasional prop */}
-        {pose.sippingWater && (
-          <g>
-            <polygon points="100,118 114,118 111,148 103,148" fill="#BAE6FD" fillOpacity="0.65" stroke="#E0F2FE" strokeWidth="1.4" />
-            <ellipse cx="107" cy="133" rx="4" ry="2" fill="#7DD3FC" opacity="0.7" />
-          </g>
-        )}
+        {/* CONNECTED 2-BONE ARM & ARTICULATED 5-FINGER HAND CHAINS (shoulder -> elbow 190u -> wrist 180u -> HandRig) */}
+        {pose.leftHandVisible && (() => {
+          const sx = spec.arms.leftShoulderX;
+          const sy = spec.arms.shoulderY + pose.breathShoulderY;
+          const wx = spec.arms.leftShoulderX + 18 + pose.leftHandX;
+          const wy = 1025 - pose.leftHandY;
+          const elbow = solveTwoBoneElbow(sx, sy, wx, wy, spec.arms.upperLength, spec.arms.forearmLength, -1);
+          return (
+            <g data-part="left-arm-chain">
+              <SleeveSegment x1={sx} y1={sy} x2={elbow.ex} y2={elbow.ey} w1={92} w2={76} fill={`url(#suitGrad-${uid})`} highlight="#FFFFFF" />
+              <SleeveSegment x1={elbow.ex} y1={elbow.ey} x2={wx} y2={wy + 20} w1={76} w2={62} fill={`url(#suitGrad-${uid})`} highlight="#FFFFFF" />
+              <g transform={`translate(${wx.toFixed(1)}, ${wy.toFixed(1)})`}>
+                <HandRig
+                  side="left"
+                  pose={pose.leftHandPose}
+                  palette={pal}
+                  uid={uid}
+                  isFemale={spec.isFemale}
+                />
+              </g>
+            </g>
+          );
+        })()}
 
-        {/* Articulated right hand performing 12+ gestures */}
-        {renderHand(pose.gesture, skin, suit)}
-        {/* Mirror left hand when clapping / steepled / shrugging */}
-        {(pose.gesture === 'clap' || pose.gesture === 'steepled' || pose.gesture === 'shrug') && (
-          <g transform="translate(200, 0) scale(-1, 1)">
-            {renderHand(pose.gesture, skin, suit)}
-          </g>
-        )}
-      </svg>
-    </div>
+        {pose.rightHandVisible && (() => {
+          const sx = spec.arms.rightShoulderX;
+          const sy = spec.arms.shoulderY + pose.breathShoulderY;
+          const wx = spec.arms.rightShoulderX - 18 + pose.rightHandX;
+          const wy = 1025 - pose.rightHandY;
+          const elbow = solveTwoBoneElbow(sx, sy, wx, wy, spec.arms.upperLength, spec.arms.forearmLength, 1);
+          return (
+            <g data-part="right-arm-chain">
+              <SleeveSegment x1={sx} y1={sy} x2={elbow.ex} y2={elbow.ey} w1={92} w2={76} fill={`url(#suitGrad-${uid})`} highlight="#DCEEFF" />
+              <SleeveSegment x1={elbow.ex} y1={elbow.ey} x2={wx} y2={wy + 20} w1={76} w2={62} fill={`url(#suitGrad-${uid})`} highlight="#DCEEFF" />
+              <g transform={`translate(${wx.toFixed(1)}, ${wy.toFixed(1)}) rotate(${pose.drinkGlassTiltDeg.toFixed(1)})`}>
+                <HandRig
+                  side="right"
+                  pose={pose.rightHandPose}
+                  palette={pal}
+                  uid={uid}
+                  showPen={pose.penProgress > 0.14}
+                  showGlass={pose.drinkProgress > 0.14}
+                  isFemale={spec.isFemale}
+                />
+              </g>
+            </g>
+          );
+        })()}
+      </g>
+
+      {showLandmarks && <LandmarkOverlay spec={spec} />}
+    </svg>
   );
 }

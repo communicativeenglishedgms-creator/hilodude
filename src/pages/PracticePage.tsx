@@ -7,6 +7,7 @@ import { DataService } from '@/src/services/DataService';
 import { todayISO } from '@/src/utils/helpers';
 import { GRAMMAR_TOPICS } from '@/src/constants/config';
 import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
+import { WordOfTheDayCard } from '@/src/components/WordOfTheDay/WordOfTheDayCard';
 
 export function PracticePage() {
   const {
@@ -15,9 +16,13 @@ export function PracticePage() {
     assignedQuizzes,
     grammarProgress,
     settings,
+    prefs,
+    recentQuizIdHistory,
+    recordQuizAttemptIds,
     setRoute,
     setGrammarFixTopic,
     addAttempt,
+    applyXpResult,
     pushToast,
   } = useAppStore();
 
@@ -43,12 +48,23 @@ export function PracticePage() {
       .map(([k]) => k);
   }, [attempts]);
 
-  const dailyQuiz = useMemo(
-    () => buildDailyQuiz(user?.level || 'college', todayISO(), weakTopics, 10),
-    [user?.level, weakTopics]
+  const dailyAttemptsToday = useMemo(
+    () => attempts.filter((a) => a.isDaily && a.completedAt.startsWith(todayISO())).length,
+    [attempts]
   );
+  const dailyDoneToday = dailyAttemptsToday > 0;
+  const excludeIds = useMemo(() => new Set(recentQuizIdHistory.flat()), [recentQuizIdHistory]);
 
-  const dailyDoneToday = attempts.some((a) => a.isDaily && a.completedAt.startsWith(todayISO()));
+  function startFreshDailyQuiz() {
+    const q = buildDailyQuiz(user?.level || 'college', todayISO(), {
+      attemptNumber: dailyAttemptsToday + 1,
+      excludeIds,
+      weakTopics,
+      size: 10,
+      freshSeed: `${Date.now()}_${Math.random()}`,
+    });
+    startQuiz(q);
+  }
 
   function startQuiz(q: Quiz) {
     setRunningQuiz(q);
@@ -85,6 +101,7 @@ export function PracticePage() {
 
     const score = answers.filter((a) => a.isCorrect).length;
     const total = runningQuiz.questions.length;
+    recordQuizAttemptIds(runningQuiz.questions.map((q) => q.id));
     setFinished(true);
     try {
       const saved = await DataService.saveQuizAttempt({
@@ -112,6 +129,14 @@ export function PracticePage() {
         },
         saved.user
       );
+      applyXpResult({
+        xpGain: saved.xpGain,
+        oldLevel: saved.oldLevel,
+        newLevel: saved.newLevel,
+        newBadges: saved.newBadges,
+        breakdown: saved.breakdown,
+        user: saved.user,
+      });
       pushToast(`Quiz saved! +${saved.xpGain} XP`, 'success');
     } catch {
       pushToast('Quiz finished! Syncing when back online.', 'warning');
@@ -125,7 +150,14 @@ export function PracticePage() {
     return (
       <div className="max-w-xl mx-auto rounded-[32px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center shadow-sm space-y-5">
         <div className="flex justify-center">
-          <BuddyAvatar buddyId={user?.buddyId || 'balu'} emotion="happy" activity="speaking" size="xl" customBuddies={settings.customBuddies} />
+          <BuddyAvatar
+            buddyId={user?.buddyId || 'balu'}
+            emotion="happy"
+            activity="speaking"
+            size="xl"
+            accessory={String(prefs?.buddyAccessory || 'none')}
+            customBuddies={settings.customBuddies}
+          />
         </div>
         <h1 className="font-display font-bold text-4xl font-mono-num">{score} / {total} ({pct}%)</h1>
         <p className="text-slate-600 dark:text-slate-400">
@@ -168,7 +200,7 @@ export function PracticePage() {
           </div>
 
           {q.passage && (
-            <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-4 text-sm italic text-slate-700 dark:text-slate-300 border-l-4 border-teal-500">
+            <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-4 text-sm italic text-slate-700 dark:text-slate-300 border border-teal-200/80 dark:border-teal-800/60">
               {q.passage}
             </div>
           )}
@@ -231,25 +263,28 @@ export function PracticePage() {
         </p>
       </div>
 
+      {/* Word of the Day */}
+      <WordOfTheDayCard />
+
       {/* Daily Quiz Hero */}
       <section className="rounded-[28px] bg-gradient-to-br from-teal-600 to-slate-900 text-white p-7 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 shadow-lg">
         <div className="space-y-2 max-w-xl">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-xl">
             <Sparkles className="w-3.5 h-3.5" />
-            {dailyDoneToday ? 'Done today · Replay anytime' : 'Today’s 10-question set'}
+            {dailyDoneToday ? `Attempt #${dailyAttemptsToday + 1} today · Fresh questions` : 'Attempt #1 today · 10 questions'}
           </span>
           <h2 className="font-display font-bold text-2xl sm:text-3xl">Daily English Quiz</h2>
           <p className="text-teal-100 text-sm">
             {weakTopics.length > 0
-              ? `Weighted gently toward your practice areas: ${weakTopics.slice(0, 2).join(', ')}.`
-              : 'Mixed error spotting, idioms, prepositions, passages & GK basics.'}
+              ? `Fresh shuffled set weighted gently toward: ${weakTopics.slice(0, 2).join(', ')}.`
+              : 'Fresh every attempt — mixed grammar, idioms, prepositions, passages & usage.'}
           </p>
         </div>
         <button
-          onClick={() => startQuiz(dailyQuiz)}
-          className="px-7 py-4 rounded-2xl bg-white text-teal-800 hover:bg-teal-50 font-bold text-base shadow-lg shrink-0"
+          onClick={startFreshDailyQuiz}
+          className="px-7 py-4 rounded-2xl bg-white text-teal-800 hover:bg-teal-50 font-bold text-base shadow-lg shrink-0 whitespace-nowrap"
         >
-          {dailyDoneToday ? 'Practise Again' : 'Start Daily Quiz'}
+          {dailyDoneToday ? 'Start Fresh Attempt' : 'Start Daily Quiz'}
         </button>
       </section>
 
@@ -330,7 +365,7 @@ export function PracticePage() {
           {['tenses', 'articles', 'prepositions', 'subject-verb', 'word choice', 'spelling', 'idiom', 'one_word', 'gk'].map((tp) => (
             <button
               key={tp}
-              onClick={() => startQuiz(buildTopicPracticeQuiz(user?.level || 'college', tp, 10))}
+              onClick={() => startQuiz(buildTopicPracticeQuiz(user?.level || 'college', tp, 10, excludeIds))}
               className="px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-teal-500 text-sm font-semibold capitalize transition-colors"
             >
               {tp.replace(/_/g, ' ')}

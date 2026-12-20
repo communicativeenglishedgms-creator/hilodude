@@ -28,6 +28,7 @@ export function GrammarFixPage() {
     settings,
     setRoute,
     upsertGrammarProgress,
+    applyXpResult,
     pushToast,
   } = useAppStore();
 
@@ -76,7 +77,17 @@ export function GrammarFixPage() {
     };
     upsertGrammarProgress(gp);
     try {
-      await DataService.saveGrammarProgress(gp);
+      const res = await DataService.saveGrammarProgress(gp);
+      if (res && (res.xpGain || res.user || res.newBadges?.length)) {
+        applyXpResult({
+          xpGain: res.xpGain,
+          oldLevel: res.oldLevel,
+          newLevel: res.newLevel,
+          newBadges: res.newBadges,
+          breakdown: res.breakdown,
+          user: res.user,
+        });
+      }
     } catch {
       // queued offline
     }

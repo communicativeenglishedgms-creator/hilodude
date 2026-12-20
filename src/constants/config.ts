@@ -1,4 +1,4 @@
-import type { BuddyId, BuddyMeta, InstituteGoal, JudgeId, JudgeMeta, StudentLevel, SubjectName } from '@/src/types';
+import type { BuddyId, BuddyMeta, InstituteGoal, JudgeId, JudgeMeta, StudentLevel } from '@/src/types';
 
 // Note: Secrets (GEMINI_API_KEY, AUTH_SECRET, ADMIN_PASSCODE) are NEVER stored in client code.
 
@@ -40,22 +40,12 @@ export const INSTITUTE_GOALS: Array<{ id: InstituteGoal; label: string; subtitle
   { id: 'General', label: 'General', subtitle: 'Everyday English' },
 ];
 
-export const SUBJECTS: SubjectName[] = [
-  'Maths',
-  'Physics',
-  'Chemistry',
-  'Biology',
-  'English',
-  'Computer Science',
-  'Commerce & Economics',
-  'General Awareness',
-];
-
 export const BUDDIES: Record<BuddyId, BuddyMeta> = {
   balu: {
     id: 'balu',
     name: 'Balu',
-    tagline: 'Cheerful Jungle Bear',
+    tagline: 'Warm Jungle Bear',
+    personality: 'Calm, huggable encourager who turns nerves into slow breaths and smiles.',
     catchphrase: 'Take a deep breath — you have got this!',
     primaryColor: '#8B5E3C',
     secondaryColor: '#D4A373',
@@ -65,7 +55,8 @@ export const BUDDIES: Record<BuddyId, BuddyMeta> = {
   web_wing: {
     id: 'web_wing',
     name: 'Web Wing',
-    tagline: 'Friendly Rooftop Sprinter',
+    tagline: 'Zippy Sky Acrobat',
+    personality: 'Bouncy, quick-witted cheerleader who loves crisp short answers.',
     catchphrase: 'Quick mind, calm voice. Swing right in!',
     primaryColor: '#DC2626',
     secondaryColor: '#1D4ED8',
@@ -75,7 +66,8 @@ export const BUDDIES: Record<BuddyId, BuddyMeta> = {
   shadow_kid: {
     id: 'shadow_kid',
     name: 'Shadow Kid',
-    tagline: 'Stealthy Night Ninja',
+    tagline: 'Quiet Focus Ninja',
+    personality: 'Cool, thoughtful strategist who teaches the power of a calm pause.',
     catchphrase: 'Stay sharp, pause quietly, speak with power.',
     primaryColor: '#312E81',
     secondaryColor: '#1E293B',
@@ -85,7 +77,8 @@ export const BUDDIES: Record<BuddyId, BuddyMeta> = {
   captain_shield: {
     id: 'captain_shield',
     name: 'Captain Shield',
-    tagline: 'Brave Team Leader',
+    tagline: 'Brave Team Captain',
+    personality: 'Loyal, steady leader who cheers your posture and proud voice.',
     catchphrase: 'Stand tall and lead with every sentence!',
     primaryColor: '#1E40AF',
     secondaryColor: '#DC2626',
@@ -95,7 +88,8 @@ export const BUDDIES: Record<BuddyId, BuddyMeta> = {
   iron_spark: {
     id: 'iron_spark',
     name: 'Iron Spark',
-    tagline: 'Cool Tech Inventor',
+    tagline: 'Bright Tinkerer',
+    personality: 'Curious gadget-builder who treats every grammar fix like an upgrade.',
     catchphrase: 'Let us upgrade your English one tip at a time.',
     primaryColor: '#B91C1C',
     secondaryColor: '#F59E0B',
@@ -105,7 +99,8 @@ export const BUDDIES: Record<BuddyId, BuddyMeta> = {
   sorcerer_mia: {
     id: 'sorcerer_mia',
     name: 'Sorcerer Mia',
-    tagline: 'Magical Book Wizard',
+    tagline: 'Starlit Word Weaver',
+    personality: 'Playful book lover who collects sparkling new words with you.',
     catchphrase: 'Great words are real magic. Let us cast a spell!',
     primaryColor: '#7C3AED',
     secondaryColor: '#EC4899',
@@ -115,7 +110,8 @@ export const BUDDIES: Record<BuddyId, BuddyMeta> = {
   robo_buddy: {
     id: 'robo_buddy',
     name: 'Robo-Buddy',
-    tagline: 'Kind Future Helper',
+    tagline: 'Kind Pocket Bot',
+    personality: 'Sweet, logical helper who celebrates every streak and tidy sentence.',
     catchphrase: 'Systems green! Ready to celebrate your progress.',
     primaryColor: '#0D9488',
     secondaryColor: '#334155',
@@ -126,6 +122,7 @@ export const BUDDIES: Record<BuddyId, BuddyMeta> = {
     id: 'dino_dash',
     name: 'Dino Dash',
     tagline: 'Peppy Green Dino',
+    personality: 'High-energy optimist who roars proudly whenever you try again.',
     catchphrase: 'Roar! Let us smash those grammar questions!',
     primaryColor: '#15803D',
     secondaryColor: '#86EFAC',
@@ -142,25 +139,25 @@ export const JUDGES: Record<JudgeId, JudgeMeta> = {
     id: 'judge_male',
     name: 'Dr. Arvind Mehta',
     title: 'Chair of Admissions Panel',
-    department: 'Premier Interview Board',
+    department: 'English Communication Board',
     voicePitch: 0.9,
     voiceRate: 0.96,
   },
   judge_female: {
     id: 'judge_female',
-    name: 'Prof. Nandini Iyer',
+    name: 'Prof. Kavitha Rao',
     title: 'Senior Interviewer',
-    department: 'Academic Evaluation Committee',
+    department: 'Language & Expression Committee',
     voicePitch: 1.08,
     voiceRate: 0.98,
   },
   judge_prof: {
     id: 'judge_prof',
-    name: 'Prof. Raghavendra Rao',
-    title: 'Dean Emeritus',
-    department: 'Honours Selection Board',
-    voicePitch: 0.84,
-    voiceRate: 0.92,
+    name: 'Mr. Daniel Fernandes',
+    title: 'Dean of Student Communication',
+    department: 'Honours Interview Panel',
+    voicePitch: 0.86,
+    voiceRate: 0.93,
   },
 };
 
@@ -188,11 +185,10 @@ export const XP_VALUES = {
   HIGH_SCORE_BONUS: 25,
   DAILY_QUIZ: 40,
   ASSIGNED_QUIZ: 35,
-  PERFECT_QUIZ_BONUS: 20,
-  GRAMMAR_FIX_SESSION: 30,
+  PERFECT_QUIZ_BONUS: 25,
+  GRAMMAR_FIX_SESSION: 20,
+  WORD_OF_DAY: 10,
 };
-
-export const LEVEL_XP_STEP = 150;
 
 export const GRAMMAR_TOPICS: Array<{ id: string; label: string; tip: string }> = [
   { id: 'tenses', label: 'Tenses', tip: 'Match verb tense to when the action happened (past, present, future).' },

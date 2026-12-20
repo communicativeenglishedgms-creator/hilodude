@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
 import { AppShell } from '@/src/components/Layout/AppShell';
@@ -11,8 +11,11 @@ import { ReportPage } from '@/src/pages/ReportPage';
 import { PracticePage } from '@/src/pages/PracticePage';
 import { GrammarFixPage } from '@/src/pages/GrammarFixPage';
 import { ProgressPage } from '@/src/pages/ProgressPage';
+import { ProfilePage } from '@/src/pages/ProfilePage';
 import { AdminPage } from '@/src/pages/AdminPage';
+import { JudgeTestPage } from '@/src/pages/JudgeTestPage';
 import { ServerSetupScreen } from '@/src/components/Setup/ServerSetupScreen';
+import { LevelUpModal } from '@/src/components/Progression/LevelUpModal';
 
 export default function App() {
   const {
@@ -26,12 +29,22 @@ export default function App() {
     role,
     user,
     toasts,
+    xpToast,
     dismissToast,
+    dismissXpToast,
   } = useAppStore();
+
+  const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
 
   useEffect(() => {
     void boot();
   }, [boot]);
+
+  useEffect(() => {
+    const onHash = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -59,7 +72,17 @@ export default function App() {
       />
     );
   } else if (role === 'admin') {
-    view = <AdminPage />;
+    view =
+      hash === '#judge-test' ? (
+        <JudgeTestPage
+          onExit={() => {
+            window.location.hash = '';
+            setHash('');
+          }}
+        />
+      ) : (
+        <AdminPage />
+      );
   } else if (!user) {
     view = <LoginPage />;
   } else if (!user.onboardingDone || route === 'onboarding') {
@@ -79,6 +102,8 @@ export default function App() {
           <GrammarFixPage />
         ) : route === 'progress' ? (
           <ProgressPage />
+        ) : route === 'profile' ? (
+          <ProfilePage />
         ) : (
           <HomePage />
         )}
@@ -106,6 +131,31 @@ export default function App() {
       )}
 
       {view}
+
+      {/* Level-Up Celebration Modal */}
+      <LevelUpModal />
+
+      {/* XP Breakdown Toast */}
+      {xpToast && (
+        <div className="fixed top-20 right-4 z-[62] max-w-xs w-[calc(100%-2rem)] rounded-2xl bg-slate-900/95 text-white border border-amber-400/40 p-4 shadow-2xl no-print">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="font-display font-bold text-base text-amber-300 font-mono-num">
+              +{xpToast.total} XP Earned!
+            </span>
+            <button onClick={dismissXpToast} className="text-white/60 hover:text-white">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="space-y-0.5 text-xs text-slate-200">
+            {xpToast.breakdown.map((item, idx) => (
+              <div key={idx} className="flex items-center justify-between gap-3">
+                <span className="truncate">{item.label}</span>
+                <span className="font-mono-num text-emerald-300 shrink-0">+{item.xp}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Global Toast Host */}
       <div className="fixed bottom-20 md:bottom-5 right-4 z-[60] flex flex-col gap-2 max-w-sm pointer-events-none no-print">

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import type { BuddyId, InstituteGoal, StudentLevel } from '@/src/types';
-import { BUDDY_LIST, INSTITUTE_GOALS, LEVEL_META } from '@/src/constants/config';
-import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
+import { BUDDIES, INSTITUTE_GOALS, LEVEL_META } from '@/src/constants/config';
+import { BuddyCarousel } from '@/src/components/Avatar/BuddyCarousel';
 import { DataService } from '@/src/services/DataService';
 import { useAppStore } from '@/src/store/useAppStore';
 
@@ -11,48 +11,33 @@ export function OnboardingPage() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [level, setLevel] = useState<StudentLevel>(user?.level || 'college');
   const [goal, setGoal] = useState<InstituteGoal>(user?.goal || 'IIT');
-  const [buddyIdx, setBuddyIdx] = useState<number>(
-    Math.max(0, BUDDY_LIST.findIndex((b) => b.id === (user?.buddyId || 'balu')))
-  );
+  const [buddyId, setBuddyId] = useState<BuddyId>(user?.buddyId || 'balu');
   const [saving, setSaving] = useState(false);
 
-  const selectedBuddy = BUDDY_LIST[buddyIdx];
+  const selectedBuddy = BUDDIES[buddyId] || BUDDIES.balu;
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [step]);
 
-  function prevBuddy() {
-    setBuddyIdx((i) => (i - 1 + BUDDY_LIST.length) % BUDDY_LIST.length);
-  }
-  function nextBuddy() {
-    setBuddyIdx((i) => (i + 1) % BUDDY_LIST.length);
-  }
-
   function handleSelectLevel(lv: StudentLevel) {
     setLevel(lv);
     setStep(2);
-    // Autosave step 1 to server (PUT /api/profile)
     void DataService.updateProfile({ level: lv })
       .then((res) => {
         if (res.user) setUser(res.user);
       })
-      .catch(() => {
-        // Non-blocking: final step re-saves all selections
-      });
+      .catch(() => {});
   }
 
   function handleSelectGoal(g: InstituteGoal) {
     setGoal(g);
     setStep(3);
-    // Autosave step 2 to server (PUT /api/profile)
     void DataService.updateProfile({ level, goal: g })
       .then((res) => {
         if (res.user) setUser(res.user);
       })
-      .catch(() => {
-        // Non-blocking: final step re-saves all selections
-      });
+      .catch(() => {});
   }
 
   async function finishOnboarding(chosenBuddyId: BuddyId) {
@@ -161,57 +146,15 @@ export function OnboardingPage() {
             <div>
               <h1 className="font-display font-bold text-3xl mb-1.5">Choose your Practice Buddy</h1>
               <p className="text-slate-500 dark:text-slate-400 text-sm">
-                Your buddy cheers you on during Home, Quizzes, and Reports.
+                Swipe or tap arrows to meet all 8 companions.
               </p>
             </div>
 
-            {/* Live animated carousel */}
-            <div className="flex items-center justify-center gap-4 sm:gap-8 py-2">
-              <button
-                onClick={prevBuddy}
-                aria-label="Previous buddy"
-                className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950 flex items-center justify-center transition-colors shrink-0"
-              >
-                <ChevronLeft className="w-6 h-6" />
-              </button>
-
-              <div className="flex flex-col items-center min-w-[210px]">
-                <BuddyAvatar
-                  buddyId={selectedBuddy.id}
-                  activity="speaking"
-                  emotion="happy"
-                  size="xl"
-                  customBuddies={settings.customBuddies}
-                />
-                <h2 className="font-display font-bold text-2xl mt-3">{selectedBuddy.name}</h2>
-                <p className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">{selectedBuddy.tagline}</p>
-                <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5 max-w-[240px]">
-                  “{selectedBuddy.catchphrase}”
-                </p>
-              </div>
-
-              <button
-                onClick={nextBuddy}
-                aria-label="Next buddy"
-                className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950 flex items-center justify-center transition-colors shrink-0"
-              >
-                <ChevronRight className="w-6 h-6" />
-              </button>
-            </div>
-
-            {/* Dot indicators */}
-            <div className="flex justify-center gap-2">
-              {BUDDY_LIST.map((b, idx) => (
-                <button
-                  key={b.id}
-                  onClick={() => setBuddyIdx(idx)}
-                  aria-label={`Choose ${b.name}`}
-                  className={`h-2.5 rounded-full transition-all ${
-                    idx === buddyIdx ? 'w-7 bg-indigo-600' : 'w-2.5 bg-slate-300 dark:bg-slate-700'
-                  }`}
-                />
-              ))}
-            </div>
+            <BuddyCarousel
+              selectedId={buddyId}
+              onSelect={setBuddyId}
+              customBuddies={settings.customBuddies}
+            />
 
             <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
               <button

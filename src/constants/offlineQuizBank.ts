@@ -41,23 +41,54 @@ function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
   return out;
 }
 
+function shuffleQuestionOptions(q: QuizQuestion, rng: () => number): QuizQuestion {
+  const indexed = q.options.map((opt, idx) => ({ opt, isCorrect: idx === q.correctIndex }));
+  const shuffled = shuffleWithRng(indexed, rng);
+  return {
+    ...q,
+    options: shuffled.map((x) => x.opt),
+    correctIndex: Math.max(0, shuffled.findIndex((x) => x.isCorrect)),
+  };
+}
+
+export interface BuildDailyQuizOptions {
+  attemptNumber?: number;
+  excludeIds?: Iterable<string>;
+  weakTopics?: string[];
+  size?: number;
+  freshSeed?: string;
+}
+
 export function buildDailyQuiz(
   level: StudentLevel,
   dateKey: string,
-  weakTopics: string[] = [],
-  size = 10
+  weakTopicsOrOpts: string[] | BuildDailyQuizOptions = [],
+  sizeArg = 10
 ): Quiz {
+  const opts: BuildDailyQuizOptions = Array.isArray(weakTopicsOrOpts)
+    ? { weakTopics: weakTopicsOrOpts, size: sizeArg, attemptNumber: 1 }
+    : weakTopicsOrOpts;
+
+  const weakTopics = opts.weakTopics || [];
+  const size = opts.size ?? sizeArg;
+  const attemptNumber = opts.attemptNumber ?? 1;
+  const excludeSet = new Set(opts.excludeIds ? Array.from(opts.excludeIds) : []);
+  const seedStr = `${dateKey}:${level}:att${attemptNumber}:${opts.freshSeed ?? `${Date.now()}_${Math.random()}`}`;
+  const rng = mulberry32(seededHash(seedStr));
+
   const pool = ALL_QUIZ_QUESTIONS[level] || ALL_QUIZ_QUESTIONS.college;
-  const rng = mulberry32(seededHash(`${dateKey}:${level}`));
   const weakSet = new Set(weakTopics.map((t) => t.toLowerCase()));
 
-  // Weight up to 40% toward weak topics when available
+  // Prefer fresh unseen questions outside the last 3 attempts; gracefully fall back if pool runs low
+  const freshPool = pool.filter((q) => !excludeSet.has(q.id));
+  const primaryPool = freshPool.length >= size ? freshPool : [...freshPool, ...shuffleWithRng(pool.filter((q) => excludeSet.has(q.id)), rng)];
+
   const weakPool = shuffleWithRng(
-    pool.filter((q) => weakSet.has(q.topic.toLowerCase())),
+    primaryPool.filter((q) => weakSet.has(q.topic.toLowerCase())),
     rng
   );
   const restPool = shuffleWithRng(
-    pool.filter((q) => !weakSet.has(q.topic.toLowerCase())),
+    primaryPool.filter((q) => !weakSet.has(q.topic.toLowerCase())),
     rng
   );
 
@@ -72,7 +103,6 @@ export function buildDailyQuiz(
     if (q.format) usedFormats.add(q.format);
   }
 
-  // First pass: prefer format variety so a daily quiz feels human-curated
   for (const q of restPool) {
     if (chosen.length >= size) break;
     if (usedIds.has(q.id)) continue;
@@ -89,14 +119,15 @@ export function buildDailyQuiz(
     usedIds.add(q.id);
   }
 
+  const finalQuestions = shuffleWithRng(chosen, rng).map((q) => shuffleQuestionOptions(q, rng));
   const now = new Date().toISOString();
   return {
-    id: `daily_${dateKey}_${level}`,
-    title: `Daily English Drill (${dateKey})`,
+    id: `daily_${dateKey}_${level}_${attemptNumber}_${Math.floor(rng() * 10000)}`,
+    title: attemptNumber > 1 ? `Daily English Drill #${attemptNumber}` : `Daily English Drill (${dateKey})`,
     level,
-    topic: weakTopics.length ? `Mixed + ${weakTopics[0]}` : 'Mixed Exam Skills',
+    topic: weakTopics.length ? `Mixed + ${weakTopics[0]}` : 'Mixed English Skills',
     audienceType: 'level',
-    questions: shuffleWithRng(chosen, rng),
+    questions: finalQuestions,
     status: 'published',
     isDaily: true,
     createdAt: now,
@@ -107,15 +138,22 @@ export function buildDailyQuiz(
 export function buildTopicPracticeQuiz(
   level: StudentLevel,
   topic: string,
-  size = 10
+  size = 10,
+  excludeIds?: Iterable<string>
 ): Quiz {
   const pool = ALL_QUIZ_QUESTIONS[level] || ALL_QUIZ_QUESTIONS.college;
   const key = topic.toLowerCase();
   const matched = pool.filter(
     (q) => q.topic.toLowerCase() === key || (q.format || '').toLowerCase() === key
   );
-  const source = matched.length >= 4 ? matched : pool;
-  const rng = mulberry32(seededHash(`${Date.now()}:${topic}:${level}`));
+  const base = matched.length >= 4 ? matched : pool;
+  const excludeSet = new Set(excludeIds ? Array.from(excludeIds) : []);
+  const fresh = base.filter((q) => !excludeSet.has(q.id));
+  const rng = mulberry32(seededHash(`${Date.now()}:${Math.random()}:${topic}:${level}`));
+  const ordered = [
+    ...shuffleWithRng(fresh, rng),
+    ...shuffleWithRng(base.filter((q) => excludeSet.has(q.id)), rng),
+  ];
   const now = new Date().toISOString();
   return {
     id: `topic_${key}_${Date.now()}`,
@@ -123,7 +161,7 @@ export function buildTopicPracticeQuiz(
     level,
     topic,
     audienceType: 'level',
-    questions: shuffleWithRng(source, rng).slice(0, size),
+    questions: ordered.slice(0, size).map((q) => shuffleQuestionOptions(q, rng)),
     status: 'published',
     createdAt: now,
     updatedAt: now,

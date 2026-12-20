@@ -106,3 +106,15 @@ npm run dev
 | **`wrangler deploy` asks for `[assets]`** | Wrong project type. Use **Cloudflare Pages** (`npm run deploy`). |
 | **`Blocked postinstalls`** | Harmless Bun warning. `package-lock.json` is included and `bun.lock` is removed. |
 | **Voice / AI coach failing** | Confirm `GEMINI_API_KEY` is set in environment variables and redeploy. |
+
+---
+
+## Judge art pack (optional raster portraits)
+
+The interview room automatically uses pure-code SVG rigs by default, and can drive optional layered transparent PNG/WebP artwork when placed under `/public/judges/<judge-id>/` (`judge_male`, `judge_female`, `judge_prof`).
+
+- **Canvas size:** `1000 × 1200` (transparent background, centered at `x = 500`)
+- **Required files (if using raster mode):** `torso.webp`, `neck.webp`, `head.webp`, `eyes-sclera.webp`, `iris.webp`, `eyelid-upper.webp`, `eyelid-lower.webp`, `brow-left.webp`, `brow-right.webp`, `mouth-rest.webp`, `mouth-a.webp`, `mouth-e.webp`, `mouth-o.webp`, `mouth-m.webp`, `hair.webp`, `hand-rest.webp`
+- **Key landmarks & pivots (for Dr. Arvind Mehta default):** skull top `y=150`, hairline `y=200`, brow line `y=330`, eye line `y=355`, nose base `y=450`, mouth line `y=486`, chin `y=560`, head pivot `(500, 575)`, collar top `y=638`, shoulder line `y=735/741`.
+- Admins can inspect live landmarks, zoom levels, poses, and the 3D fan at `/#judge-test` after signing in as admin.
+

@@ -5,14 +5,25 @@ import type {
   Badge,
   GrammarProgress,
   InterviewSetupConfig,
+  LearnedWordRecord,
+  MedalRecord,
   Quiz,
   QuizAttempt,
   Report,
   ResumableInterview,
+  SavedWordRecord,
   TeacherNote,
   User,
+  XpBreakdownItem,
 } from '@/src/types';
-import { clearAuthToken, DataService, getAuthToken, setAuthToken, type HealthResponse } from '@/src/services/DataService';
+import {
+  clearAuthToken,
+  DataService,
+  getAuthToken,
+  setAuthToken,
+  type HealthResponse,
+  type UserPrefsRecord,
+} from '@/src/services/DataService';
 import { BADGES } from '@/src/constants/badges';
 import { uid } from '@/src/utils/helpers';
 
@@ -20,6 +31,38 @@ export interface ToastMessage {
   id: string;
   message: string;
   tone: 'info' | 'success' | 'warning' | 'error';
+}
+
+export interface LevelUpInfo {
+  oldLevel: number;
+  newLevel: number;
+}
+
+export interface XpToastInfo {
+  id: string;
+  total: number;
+  breakdown: XpBreakdownItem[];
+}
+
+const RECENT_QUIZ_IDS_KEY = 'hilodude_recent_quiz_ids';
+
+function readRecentQuizIds(): string[][] {
+  try {
+    const raw = localStorage.getItem(RECENT_QUIZ_IDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(-3) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentQuizIds(history: string[][]): void {
+  try {
+    localStorage.setItem(RECENT_QUIZ_IDS_KEY, JSON.stringify(history.slice(-3)));
+  } catch {
+    // ignore storage limits
+  }
 }
 
 const isDev = Boolean(import.meta.env?.DEV);
@@ -46,6 +89,12 @@ interface AppState {
   notes: TeacherNote[];
   assignedQuizzes: Quiz[];
   settings: AppSettings;
+  learnedWords: LearnedWordRecord[];
+  savedWords: SavedWordRecord[];
+  wordStreak: number;
+  prefs: UserPrefsRecord;
+  medals: MedalRecord[];
+  recentQuizIdHistory: string[][];
 
   activeSetup: InterviewSetupConfig | null;
   activeReport: Report | null;
@@ -56,6 +105,8 @@ interface AppState {
   reducedMotion: boolean;
   toasts: ToastMessage[];
   celebrateBadge: Badge | null;
+  levelUpInfo: LevelUpInfo | null;
+  xpToast: XpToastInfo | null;
 
   boot: () => Promise<void>;
   checkServerHealth: () => Promise<boolean>;
@@ -76,6 +127,16 @@ interface AppState {
   pushToast: (message: string, tone?: ToastMessage['tone']) => void;
   dismissToast: (id: string) => void;
   dismissBadge: () => void;
+  dismissLevelUp: () => void;
+  dismissXpToast: () => void;
+  applyXpResult: (res: {
+    xpGain?: number;
+    oldLevel?: number;
+    newLevel?: number;
+    newBadges?: string[];
+    breakdown?: XpBreakdownItem[];
+    user?: User;
+  }) => void;
 
   setUser: (u: User | null) => void;
   setActiveSetup: (s: InterviewSetupConfig | null) => void;
@@ -84,6 +145,12 @@ interface AppState {
   setGrammarFixTopic: (t: string | null) => void;
   setResumableInterview: (r: ResumableInterview | null) => void;
   setSettings: (s: AppSettings) => void;
+  setLearnedWords: (w: LearnedWordRecord[]) => void;
+  setSavedWords: (w: SavedWordRecord[]) => void;
+  setWordStreak: (s: number) => void;
+  setPrefs: (p: UserPrefsRecord) => void;
+  setMedals: (m: MedalRecord[]) => void;
+  recordQuizAttemptIds: (ids: string[]) => void;
 
   addReport: (r: Report, updatedUser?: User) => void;
   addAttempt: (a: QuizAttempt, updatedUser?: User) => void;
@@ -136,6 +203,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   notes: [],
   assignedQuizzes: [],
   settings: DEFAULT_SETTINGS,
+  learnedWords: [],
+  savedWords: [],
+  wordStreak: 0,
+  prefs: {},
+  medals: [],
+  recentQuizIdHistory: readRecentQuizIds(),
 
   activeSetup: null,
   activeReport: null,
@@ -146,6 +219,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   reducedMotion: false,
   toasts: [],
   celebrateBadge: null,
+  levelUpInfo: null,
+  xpToast: null,
 
   async checkServerHealth() {
     try {
@@ -268,6 +343,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         notes: me.notes || [],
         assignedQuizzes: me.assignedQuizzes || [],
         settings: { ...DEFAULT_SETTINGS, ...(me.settings || {}) },
+        learnedWords: me.learnedWords || [],
+        savedWords: me.savedWords || [],
+        wordStreak: me.wordStreak ?? 0,
+        prefs: me.prefs || {},
+        medals: me.medals || [],
         celebrateBadge: newBadge || get().celebrateBadge,
         route: nextRoute,
         authError: null,
@@ -399,6 +479,36 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   dismissBadge: () => set({ celebrateBadge: null }),
+  dismissLevelUp: () => set({ levelUpInfo: null }),
+  dismissXpToast: () => set({ xpToast: null }),
+
+  applyXpResult: (res) => {
+    const prevBadges = new Set(get().user?.badges || []);
+    const earnedId =
+      res.newBadges?.find((b) => !prevBadges.has(b)) ||
+      res.user?.badges.find((b) => !prevBadges.has(b));
+    const badgeObj = earnedId ? BADGES.find((b) => b.id === earnedId) || null : null;
+    const leveledUp =
+      typeof res.oldLevel === 'number' &&
+      typeof res.newLevel === 'number' &&
+      res.newLevel > res.oldLevel;
+
+    const toastId = res.xpGain && res.xpGain > 0 ? uid('xpt') : null;
+    set((s) => ({
+      user: res.user || s.user,
+      celebrateBadge: badgeObj || s.celebrateBadge,
+      levelUpInfo: leveledUp ? { oldLevel: res.oldLevel!, newLevel: res.newLevel! } : s.levelUpInfo,
+      xpToast:
+        toastId && res.breakdown && res.breakdown.length > 0
+          ? { id: toastId, total: res.xpGain || 0, breakdown: res.breakdown }
+          : s.xpToast,
+    }));
+    if (toastId) {
+      window.setTimeout(() => {
+        set((s) => (s.xpToast?.id === toastId ? { xpToast: null } : {}));
+      }, 4800);
+    }
+  },
 
   setUser: (user) => set({ user }),
   setActiveSetup: (activeSetup) => set({ activeSetup }),
@@ -407,6 +517,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   setGrammarFixTopic: (grammarFixTopic) => set({ grammarFixTopic }),
   setResumableInterview: (resumableInterview) => set({ resumableInterview }),
   setSettings: (settings) => set({ settings }),
+  setLearnedWords: (learnedWords) => set({ learnedWords }),
+  setSavedWords: (savedWords) => set({ savedWords }),
+  setWordStreak: (wordStreak) => set({ wordStreak }),
+  setPrefs: (prefs) => set({ prefs }),
+  setMedals: (medals) => set({ medals }),
+  recordQuizAttemptIds: (ids) =>
+    set((s) => {
+      const next = [...s.recentQuizIdHistory, ids].slice(-3);
+      saveRecentQuizIds(next);
+      return { recentQuizIdHistory: next };
+    }),
 
   addReport: (r, updatedUser) => {
     const prevBadges = new Set(get().user?.badges || []);
@@ -458,6 +579,13 @@ export const useAppStore = create<AppState>((set, get) => ({
       grammarProgress: [],
       notes: [],
       assignedQuizzes: [],
+      learnedWords: [],
+      savedWords: [],
+      wordStreak: 0,
+      prefs: {},
+      medals: [],
+      levelUpInfo: null,
+      xpToast: null,
       activeReport: null,
       activeSetup: null,
       activeQuiz: null,

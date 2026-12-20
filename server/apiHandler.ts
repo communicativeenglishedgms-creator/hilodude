@@ -339,29 +339,160 @@ function mapCustomQuestionRow(q: Record<string, unknown>) {
   };
 }
 
-async function applyStreakAndXp(env: ReadyEnv, userId: string, xpGain: number, badgeIds: string[]) {
+// Exact Level 1-60 XP curve matching src/constants/progression.ts
+const SERVER_MAX_LEVEL = 60;
+const SERVER_LEVEL_THRESHOLDS: number[] = (() => {
+  const arr = [0, 0];
+  let sum = 0;
+  for (let lv = 1; lv < SERVER_MAX_LEVEL; lv++) {
+    sum += Math.round(100 * Math.pow(lv, 1.5));
+    arr.push(sum);
+  }
+  return arr;
+})();
+
+function calcServerLevelFromXp(xp: number): number {
+  const safe = Math.max(0, Math.floor(xp || 0));
+  let lv = 1;
+  for (let i = 2; i <= SERVER_MAX_LEVEL; i++) {
+    if (safe >= SERVER_LEVEL_THRESHOLDS[i]) lv = i;
+    else break;
+  }
+  return lv;
+}
+
+function serverXpMultiplier(level: number): number {
+  if (level >= 58) return 1.2;
+  if (level >= 55) return 1.19;
+  if (level >= 52) return 1.18;
+  if (level >= 49) return 1.17;
+  if (level >= 46) return 1.16;
+  if (level >= 43) return 1.15;
+  if (level >= 37) return 1.14;
+  if (level >= 31) return 1.12;
+  if (level >= 25) return 1.1;
+  if (level >= 21) return 1.08;
+  if (level >= 17) return 1.06;
+  if (level >= 15) return 1.05;
+  if (level >= 11) return 1.04;
+  if (level >= 7) return 1.02;
+  return 1.0;
+}
+
+function computeWordStreak(dateKeys: string[]): number {
+  const set = new Set(dateKeys);
+  if (set.size === 0) return 0;
+  let streak = 0;
+  const startOffset = set.has(todayISO(0)) ? 0 : set.has(todayISO(-1)) ? -1 : null;
+  if (startOffset === null) return 0;
+  for (let i = startOffset; i >= -365; i--) {
+    if (set.has(todayISO(i))) streak += 1;
+    else break;
+  }
+  return streak;
+}
+
+async function getUserPrefs(env: ReadyEnv, userId: string) {
+  const row = await env.DB.prepare('SELECT buddy_accessory, profile_bg FROM user_prefs WHERE user_id = ?')
+    .bind(userId)
+    .first<{ buddy_accessory: string; profile_bg: string }>();
+  return {
+    buddyAccessory: String(row?.buddy_accessory || 'none'),
+    profileBg: String(row?.profile_bg || 'indigo_desk'),
+  };
+}
+
+async function computeAndPersistMedals(env: ReadyEnv, userId: string) {
+  const now = new Date();
+  const weekNum = Math.ceil(((now.getTime() - new Date(Date.UTC(now.getUTCFullYear(), 0, 1)).getTime()) / 86400000 + 1) / 7);
+  const weekPeriod = `${now.getUTCFullYear()}-W${String(weekNum).padStart(2, '0')}`;
+  const monthPeriod = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+
+  // Rank active students by XP for weekly top 3 medal
+  const { results: students } = await env.DB.prepare("SELECT id, xp FROM users WHERE role = 'student' ORDER BY xp DESC LIMIT 10")
+    .all<{ id: string; xp: number }>();
+  const myRankIdx = students.findIndex((s) => String(s.id) === userId);
+  if (myRankIdx >= 0 && myRankIdx < 3 && Number(students[myRankIdx]?.xp || 0) > 0) {
+    const rank = myRankIdx + 1;
+    await env.DB.prepare(
+      'INSERT OR IGNORE INTO medals (id, user_id, title, period, kind, rank, awarded_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )
+      .bind(uid('mdl'), userId, `Top ${rank} this week`, weekPeriod, 'weekly_top3', rank, now.toISOString())
+      .run();
+  }
+
+  // Most Improved check (latest report beat previous by >= 10)
+  const { results: myReps } = await env.DB.prepare(
+    'SELECT overall_score, previous_score FROM reports WHERE user_id = ? ORDER BY created_at DESC LIMIT 5'
+  )
+    .bind(userId)
+    .all<{ overall_score: number; previous_score: number | null }>();
+  const improved = myReps.some(
+    (r) => r.previous_score !== null && Number(r.overall_score) - Number(r.previous_score) >= 10
+  );
+  if (improved) {
+    await env.DB.prepare(
+      'INSERT OR IGNORE INTO medals (id, user_id, title, period, kind, rank, awarded_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )
+      .bind(uid('mdl'), userId, 'Most Improved', monthPeriod, 'most_improved', 1, now.toISOString())
+      .run();
+  }
+
+  const { results: rows } = await env.DB.prepare('SELECT * FROM medals WHERE user_id = ? ORDER BY awarded_at DESC LIMIT 20')
+    .bind(userId)
+    .all<Record<string, unknown>>();
+  return rows.map((m) => ({
+    id: String(m.id),
+    title: String(m.title),
+    period: String(m.period),
+    kind: String(m.kind),
+    rank: Number(m.rank) || 1,
+    awardedAt: String(m.awarded_at),
+  }));
+}
+
+async function applyStreakAndXp(
+  env: ReadyEnv,
+  userId: string,
+  baseXpGain: number,
+  badgeIds: string[],
+  breakdownItems: Array<{ label: string; xp: number }> = []
+) {
   const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first<Record<string, unknown>>();
-  if (!row) return;
+  if (!row) return { xpGain: 0, oldLevel: 1, newLevel: 1, newBadges: [] as string[], breakdown: breakdownItems };
   const today = todayISO();
   const yesterday = todayISO(-1);
   let streak = Number(row.streak) || 0;
   let freeze = Number(row.streak_freeze) || 0;
+  const oldLevel = calcServerLevelFromXp(Number(row.xp) || 0);
   const lastActive = String(row.last_active_date || '');
+  const isFirstActionToday = lastActive !== today;
 
-  if (lastActive !== today) {
+  if (isFirstActionToday) {
     if (lastActive === yesterday) streak += 1;
-    else if (lastActive === todayISO(-2) && freeze) {
+    else if (lastActive === todayISO(-2) && (freeze || oldLevel >= 10)) {
       streak += 1;
       freeze = 0;
     } else {
       streak = 1;
     }
   }
-  if (streak > 0 && streak % 7 === 0) freeze = 1;
+  if (streak > 0 && (streak % 7 === 0 || oldLevel >= 10)) freeze = 1;
+
+  const mult = serverXpMultiplier(oldLevel);
+  const totalBase = Math.max(0, Math.round(baseXpGain));
+  const dailyBonus = isFirstActionToday && totalBase > 0 ? 10 : 0;
+  const subTotal = totalBase + dailyBonus;
+  const multipliedTotal = Math.round(subTotal * mult);
+  const rankBonus = Math.max(0, multipliedTotal - subTotal);
+
+  const finalBreakdown = [...breakdownItems];
+  if (dailyBonus > 0) finalBreakdown.push({ label: 'Daily streak bonus', xp: dailyBonus });
+  if (rankBonus > 0) finalBreakdown.push({ label: `Rank multiplier (+${Math.round((mult - 1) * 100)}%)`, xp: rankBonus });
 
   const activeDates = Array.from(new Set([...safeParse<string[]>(row.active_dates_json, []), today])).slice(-90);
-  const newXp = (Number(row.xp) || 0) + xpGain;
-  const newLv = Math.max(1, Math.floor(newXp / 150) + 1);
+  const newXp = (Number(row.xp) || 0) + multipliedTotal;
+  const newLv = calcServerLevelFromXp(newXp);
   const now = new Date().toISOString();
 
   await env.DB.prepare(
@@ -370,13 +501,38 @@ async function applyStreakAndXp(env: ReadyEnv, userId: string, xpGain: number, b
     .bind(newXp, newLv, streak, freeze, today, JSON.stringify(activeDates), now, now, userId)
     .run();
 
+  const { results: existingBadgeRows } = await env.DB.prepare('SELECT badge_id FROM badges WHERE user_id = ?')
+    .bind(userId)
+    .all<{ badge_id: string }>();
+  const alreadyHave = new Set(existingBadgeRows.map((b) => String(b.badge_id)));
+
   const toAward = [...badgeIds];
+  if (streak >= 3) toAward.push('streak_3');
   if (streak >= 7) toAward.push('streak_7');
-  for (const bid of toAward) {
-    await env.DB.prepare('INSERT OR IGNORE INTO badges (id, user_id, badge_id, earned_at) VALUES (?, ?, ?, ?)')
-      .bind(uid('bdg'), userId, bid, now)
-      .run();
+  if (streak >= 14) toAward.push('streak_14');
+  if (streak >= 30) toAward.push('streak_30');
+  if (streak >= 100) toAward.push('streak_100');
+
+  for (const ml of [5, 10, 15, 20, 25, 30, 40, 50, 60]) {
+    if (newLv >= ml) toAward.push(`level_${ml}`);
   }
+
+  // Time-of-day secret badges (UTC fallback approximated safely)
+  const utcHr = new Date().getUTCHours();
+  const istHr = (utcHr + 5.5) % 24;
+  if (istHr >= 21 || istHr < 4) toAward.push('secret_night_owl');
+  if (istHr >= 4.5 && istHr < 7.5) toAward.push('secret_early_bird');
+
+  const newBadges: string[] = [];
+  for (const bid of new Set(toAward)) {
+    if (!alreadyHave.has(bid)) {
+      await env.DB.prepare('INSERT OR IGNORE INTO badges (id, user_id, badge_id, earned_at) VALUES (?, ?, ?, ?)')
+        .bind(uid('bdg'), userId, bid, now)
+        .run();
+      newBadges.push(bid);
+    }
+  }
+  return { xpGain: multipliedTotal, oldLevel, newLevel: newLv, newBadges, breakdown: finalBreakdown };
 }
 
 export async function handleApiRequest(
@@ -700,6 +856,28 @@ export async function handleApiRequest(
             (q.audienceType === 'selected' && q.assignedStudentIds.includes(user.id))
         );
 
+      const { results: learnedRows } = await env.DB.prepare('SELECT * FROM word_progress WHERE user_id = ? ORDER BY date_key DESC LIMIT 90')
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      const { results: savedWordRows } = await env.DB.prepare('SELECT * FROM saved_words WHERE user_id = ? ORDER BY saved_at DESC LIMIT 200')
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      const learnedWords = learnedRows.map((w) => ({
+        dateKey: String(w.date_key),
+        word: String(w.word),
+        level: String(w.level),
+        miniQuizDone: Boolean(w.mini_quiz_done),
+        learnedAt: String(w.learned_at),
+      }));
+      const savedWords = savedWordRows.map((w) => ({
+        word: String(w.word),
+        level: String(w.level),
+        savedAt: String(w.saved_at),
+      }));
+      const wordStreak = computeWordStreak(learnedWords.map((w) => w.dateKey));
+      const prefs = await getUserPrefs(env, session.uid);
+      const medals = await computeAndPersistMedals(env, session.uid);
+
       return json({
         authenticated: true,
         role: 'student',
@@ -724,6 +902,11 @@ export async function handleApiRequest(
           read: Boolean(n.read),
         })),
         assignedQuizzes,
+        learnedWords,
+        savedWords,
+        wordStreak,
+        prefs,
+        medals,
         settings,
       });
     }
@@ -751,7 +934,7 @@ export async function handleApiRequest(
 
       try {
         if (action === 'web-coach') {
-          const cacheKey = await sha256Hex(`wc:${payload?.institute}:${payload?.level}:${payload?.topicType}`);
+          const cacheKey = await sha256Hex(`wc:${payload?.institute}:${payload?.level}:english`);
           const hit = await env.DB.prepare('SELECT value_json, created_at FROM ai_cache WHERE cache_key = ?')
             .bind(cacheKey)
             .first<{ value_json: string; created_at: number }>();
@@ -759,7 +942,7 @@ export async function handleApiRequest(
             return json(JSON.parse(String(hit.value_json)));
           }
           const res = await callGeminiRest(env, textModel, {
-            input: `Give 3 concise, practical sentences of current advice for a ${payload?.level} candidate preparing for ${payload?.institute} (${payload?.topicType}) interviews, noting what real panels focus on. Focus areas: ${((payload?.weaknesses as string[]) || []).join(', ')}.`,
+            input: `Give 3 concise, practical sentences of current advice for a ${payload?.level} candidate preparing for formal English communication interviews (${payload?.institute}), noting what real panels focus on. Focus areas: ${((payload?.weaknesses as string[]) || []).join(', ')}.`,
             tools: payload?.level === 'junior' ? undefined : [{ type: 'google_search' }],
           });
           const out = { advice: extractOutputText(res).trim(), sources: extractSources(res) };
@@ -778,7 +961,7 @@ export async function handleApiRequest(
         }
 
         if (action === 'turn') {
-          const sys = `You are a formal, courteous senior interviewer at a premier institution, interviewing a candidate at ${payload?.level} for ${payload?.goal} on ${payload?.topicType}. Ask exactly ONE question at a time, clear and concise. Use formal, respectful language: 'Good morning', 'Thank you', 'Could you elaborate?'. React in at most one short sentence. Never reveal scores or mistakes during the interview. Keep spoken output under 35 words.`;
+          const sys = `You are a formal, courteous senior English communication interviewer interviewing a candidate at ${payload?.level} level. Ask ONLY English communication, personal story, opinion, situation, teamwork, or goal questions — never physics, maths, or science textbook questions. Ask exactly ONE question at a time, clear and concise. React politely in at most one short sentence referring to the candidate's real answer. Never reveal scores or mistakes during the interview. Keep spoken output under 35 words.`;
           const res = await callGeminiRest(env, fastModel, {
             system_instruction: sys,
             input: `Question ${payload?.questionIndex} (limit: ${payload?.limit || 'Unlimited'}). Allow follow-up: ${payload?.allowFollowUp}. Difficulty 1-5: ${payload?.difficulty}. Rolling summary: ${payload?.summary}. Student answered: "${String(payload?.studentAnswer || '').slice(0, 900)}". Next bank question: "${payload?.nextBankQuestion}". Return JSON {reaction,nextAction:"followup"|"next",spokenText,questionOnly,emotion:"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned",qualityEstimate,summaryUpdate}.`,
@@ -962,6 +1145,13 @@ export async function handleApiRequest(
     // Return readable 404 for unknown routes instead of 401 when unauthenticated
     const isKnownAuthRoute =
       ((sub === 'profile' && (method === 'GET' || method === 'PUT')) ||
+        (sub === 'profile/prefs' && method === 'PUT') ||
+        (sub === 'words' && method === 'GET') ||
+        (sub === 'words/learn' && method === 'POST') ||
+        (sub === 'words/save' && method === 'POST') ||
+        (sub.startsWith('words/save/') && method === 'DELETE') ||
+        (sub === 'medals' && method === 'GET') ||
+        (sub === 'badges/secret' && method === 'POST') ||
         (sub === 'interviews' && method === 'POST') ||
         (sub.startsWith('interviews/') && !sub.endsWith('/turns') && method === 'PUT') ||
         (sub.startsWith('interviews/') && sub.endsWith('/turns') && method === 'POST') ||
@@ -1016,6 +1206,207 @@ export async function handleApiRequest(
       return json({ user: updated ? await mapUserRow(env, updated) : null });
     }
 
+    if (sub === 'profile/prefs' && method === 'PUT') {
+      if (session.role !== 'student') return json({ error: 'FORBIDDEN' }, 403);
+      const { buddyAccessory, profileBg } = (await request.json()) as Record<string, unknown>;
+      const now = new Date().toISOString();
+      const cur = await getUserPrefs(env, session.uid);
+      const nextAcc = String(buddyAccessory || cur.buddyAccessory || 'none').slice(0, 32);
+      const nextBg = String(profileBg || cur.profileBg || 'indigo_desk').slice(0, 40);
+      await env.DB.prepare(
+        `INSERT INTO user_prefs (user_id, buddy_accessory, profile_bg, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET buddy_accessory = excluded.buddy_accessory, profile_bg = excluded.profile_bg, updated_at = excluded.updated_at`
+      )
+        .bind(session.uid, nextAcc, nextBg, now)
+        .run();
+      return json({ ok: true, prefs: { buddyAccessory: nextAcc, profileBg: nextBg } });
+    }
+
+    if (sub === 'words' && method === 'GET') {
+      const { results: learnedRows } = await env.DB.prepare('SELECT * FROM word_progress WHERE user_id = ? ORDER BY date_key DESC LIMIT 90')
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      const { results: savedRows } = await env.DB.prepare('SELECT * FROM saved_words WHERE user_id = ? ORDER BY saved_at DESC LIMIT 200')
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      const learnedWords = learnedRows.map((w) => ({
+        dateKey: String(w.date_key),
+        word: String(w.word),
+        level: String(w.level),
+        miniQuizDone: Boolean(w.mini_quiz_done),
+        learnedAt: String(w.learned_at),
+      }));
+      return json({
+        learnedWords,
+        savedWords: savedRows.map((w) => ({
+          word: String(w.word),
+          level: String(w.level),
+          savedAt: String(w.saved_at),
+        })),
+        wordStreak: computeWordStreak(learnedWords.map((w) => w.dateKey)),
+      });
+    }
+
+    if (sub === 'words/learn' && method === 'POST') {
+      if (session.role !== 'student') return json({ error: 'FORBIDDEN' }, 403);
+      const body = (await request.json()) as {
+        word?: string;
+        level?: string;
+        dateKey?: string;
+        miniQuizDone?: boolean;
+        miniQuizScore?: number;
+      };
+      const word = String(body.word || '').trim().slice(0, 60);
+      if (!word) return json({ error: 'MISSING_WORD' }, 400);
+      const dateKey = String(body.dateKey || todayISO()).slice(0, 12);
+      const level = String(body.level || 'school');
+      const quizDone = Boolean(body.miniQuizDone || body.miniQuizScore !== undefined);
+      const now = new Date().toISOString();
+
+      const existing = await env.DB.prepare('SELECT * FROM word_progress WHERE user_id = ? AND date_key = ?')
+        .bind(session.uid, dateKey)
+        .first<{ mini_quiz_done: number }>();
+
+      let baseXp = 0;
+      const breakdown: Array<{ label: string; xp: number }> = [];
+      if (!existing) {
+        await env.DB.prepare(
+          'INSERT INTO word_progress (id, user_id, date_key, word, level, mini_quiz_done, learned_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        )
+          .bind(uid('wp'), session.uid, dateKey, word, level, quizDone ? 1 : 0, now)
+          .run();
+        baseXp += 10;
+        breakdown.push({ label: 'Word of the Day', xp: 10 });
+        if (quizDone) {
+          baseXp += 10;
+          breakdown.push({ label: 'Word mini quiz bonus', xp: 10 });
+        }
+      } else if (quizDone && !existing.mini_quiz_done) {
+        await env.DB.prepare('UPDATE word_progress SET mini_quiz_done = 1 WHERE user_id = ? AND date_key = ?')
+          .bind(session.uid, dateKey)
+          .run();
+        baseXp += 10;
+        breakdown.push({ label: 'Word mini quiz bonus', xp: 10 });
+      }
+
+      const { results: learnedRows } = await env.DB.prepare(
+        'SELECT date_key, word, level, mini_quiz_done, learned_at FROM word_progress WHERE user_id = ? ORDER BY date_key DESC LIMIT 120'
+      )
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      const { results: savedCountRow } = await env.DB.prepare('SELECT word FROM saved_words WHERE user_id = ?')
+        .bind(session.uid)
+        .all<{ word: string }>();
+
+      const learnedWords = learnedRows.map((w) => ({
+        dateKey: String(w.date_key),
+        word: String(w.word),
+        level: String(w.level),
+        miniQuizDone: Boolean(w.mini_quiz_done),
+        learnedAt: String(w.learned_at),
+      }));
+      const wordStreak = computeWordStreak(learnedWords.map((r) => r.dateKey));
+      const uniqueWords = new Set([
+        ...learnedWords.map((r) => r.word.toLowerCase()),
+        ...savedCountRow.map((s) => String(s.word).toLowerCase()),
+      ]).size;
+
+      const badgeIds: string[] = ['word_collector_1'];
+      if (uniqueWords >= 10) badgeIds.push('word_collector_10');
+      if (uniqueWords >= 50) badgeIds.push('word_collector_50');
+      if (uniqueWords >= 100) badgeIds.push('word_collector_100');
+      if (wordStreak >= 7) badgeIds.push('word_streak_7');
+
+      const result = await applyStreakAndXp(env, session.uid, baseXp, badgeIds, breakdown);
+      const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
+      return json({
+        ok: true,
+        alreadyLearned: Boolean(existing),
+        learnedWords,
+        wordStreak,
+        ...result,
+        user: updatedUser ? await mapUserRow(env, updatedUser) : null,
+      });
+    }
+
+    if (sub === 'words/save' && method === 'POST') {
+      if (session.role !== 'student') return json({ error: 'FORBIDDEN' }, 403);
+      const body = (await request.json()) as { word?: string; level?: string };
+      const word = String(body.word || '').trim().slice(0, 60);
+      if (!word) return json({ error: 'MISSING_WORD' }, 400);
+      const now = new Date().toISOString();
+      await env.DB.prepare(
+        'INSERT OR IGNORE INTO saved_words (id, user_id, word, level, saved_at) VALUES (?, ?, ?, ?, ?)'
+      )
+        .bind(uid('sw'), session.uid, word, String(body.level || 'school'), now)
+        .run();
+      const { results: swRows } = await env.DB.prepare(
+        'SELECT word, level, saved_at FROM saved_words WHERE user_id = ? ORDER BY saved_at DESC LIMIT 200'
+      )
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      return json({
+        ok: true,
+        word,
+        savedAt: now,
+        savedWords: swRows.map((w) => ({
+          word: String(w.word),
+          level: String(w.level),
+          savedAt: String(w.saved_at),
+        })),
+      });
+    }
+
+    if (sub.startsWith('words/save/') && method === 'DELETE') {
+      if (session.role !== 'student') return json({ error: 'FORBIDDEN' }, 403);
+      const word = decodeURIComponent(sub.slice('words/save/'.length)).trim();
+      await env.DB.prepare('DELETE FROM saved_words WHERE user_id = ? AND lower(word) = lower(?)')
+        .bind(session.uid, word)
+        .run();
+      const { results: swRows } = await env.DB.prepare(
+        'SELECT word, level, saved_at FROM saved_words WHERE user_id = ? ORDER BY saved_at DESC LIMIT 200'
+      )
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      return json({
+        ok: true,
+        savedWords: swRows.map((w) => ({
+          word: String(w.word),
+          level: String(w.level),
+          savedAt: String(w.saved_at),
+        })),
+      });
+    }
+
+    if (sub === 'medals' && method === 'GET') {
+      return json({ ok: true, medals: await computeAndPersistMedals(env, session.uid) });
+    }
+
+    if (sub === 'badges/secret' && method === 'POST') {
+      if (session.role !== 'student') return json({ error: 'FORBIDDEN' }, 403);
+      const { badgeId } = (await request.json()) as { badgeId?: string };
+      const allowed = new Set(['secret_buddy_fan', 'secret_all_rounder']);
+      if (!badgeId || !allowed.has(badgeId)) return json({ error: 'INVALID_BADGE' }, 400);
+      const existing = await env.DB.prepare('SELECT id FROM badges WHERE user_id = ? AND badge_id = ?')
+        .bind(session.uid, badgeId)
+        .first<{ id: string }>();
+      let unlocked = false;
+      if (!existing) {
+        await env.DB.prepare('INSERT OR IGNORE INTO badges (id, user_id, badge_id, earned_at) VALUES (?, ?, ?, ?)')
+          .bind(uid('bdg'), session.uid, badgeId, new Date().toISOString())
+          .run();
+        unlocked = true;
+      }
+      const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
+      return json({
+        ok: true,
+        unlocked,
+        newBadges: unlocked ? [badgeId] : [],
+        user: updatedUser ? await mapUserRow(env, updatedUser) : null,
+      });
+    }
+
     if (sub === 'interviews' && method === 'POST') {
       if (session.role !== 'student') return json({ error: 'FORBIDDEN' }, 403);
       const b = (await request.json()) as Record<string, unknown>;
@@ -1027,7 +1418,7 @@ export async function handleApiRequest(
         `INSERT INTO interviews (id, user_id, user_name, level, goal, topic_type, subject, judge_id, question_limit, current_index, status, summary, camera_notes_json, duration_sec, started_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'in_progress', '', '[]', 0, ?)`
       )
-        .bind(id, session.uid, String(u?.display_name || ''), String(u?.level || 'college'), String(u?.goal || 'IIT'), String(b.topicType || 'general'), String(b.subject || ''), String(b.judgeId || 'judge_male'), b.questionLimit ?? null, now)
+        .bind(id, session.uid, String(u?.display_name || ''), String(u?.level || 'college'), String(u?.goal || 'IIT'), String(b.topicType || 'english'), String(b.subject || ''), String(b.judgeId || 'judge_male'), b.questionLimit ?? null, now)
         .run();
       return json({ id, startedAt: now });
     }
@@ -1124,33 +1515,55 @@ export async function handleApiRequest(
         .bind(id, now, String(r.interviewId), session.uid)
         .run();
 
-      const turnCount = await env.DB.prepare('SELECT COUNT(*) as c FROM turns WHERE interview_id = ?')
+      const turnCountRow = await env.DB.prepare('SELECT COUNT(*) as c FROM turns WHERE interview_id = ?')
         .bind(String(r.interviewId))
         .first<{ c: number }>();
+      const totalReportsRow = await env.DB.prepare('SELECT COUNT(*) as c FROM reports WHERE user_id = ?')
+        .bind(session.uid)
+        .first<{ c: number }>();
+      const tCount = Number(turnCountRow?.c || 0);
+      const totalReps = Number(totalReportsRow?.c || 1);
+      const fillersObj = (r.fillerWords as Record<string, number>) || {};
+      const totalFillers = Object.values(fillersObj).reduce((s, n) => s + Number(n || 0), 0);
       const sc = (r.scores as Record<string, number>) || {};
       const badges = ['first_interview'];
-      if (Number(sc.grammar) >= 8) badges.push('grammar_hero');
-      if (Number(sc.fluency) >= 8) badges.push('fluent_speaker');
-      if (Number(sc.confidence) >= 8) badges.push('confidence_star');
-      if (Number(r.overallScore) >= 85) badges.push('interview_ready');
-      if (r.previousScore !== undefined && Number(r.overallScore) - Number(r.previousScore) >= 10) badges.push('comeback_kid');
-      if (Number(turnCount?.c || 0) >= 20) badges.push('marathon');
+      if (totalReps >= 5) badges.push('five_interviews');
+      if (totalReps >= 25) badges.push('twentyfive_interviews');
+      if (tCount >= 20) badges.push('marathon_20');
+      if (Number(sc.confidence) >= 8) badges.push('calm_under_pressure');
+      if (Number(sc.clarity) >= 8) badges.push('clear_speaker');
+      if (tCount >= 3 && totalFillers <= 1) badges.push('filler_free');
+      if (Number(r.overallScore) >= 85) badges.push('storyteller_badge');
+      if (r.previousScore !== undefined && Number(r.overallScore) - Number(r.previousScore) >= 15) badges.push('comeback_kid');
+      if (r.previousScore !== undefined && Number(r.overallScore) - Number(r.previousScore) >= 20) badges.push('secret_big_leap');
 
-      const xpGain = 60 + (Number(r.overallScore) >= 80 ? 25 : 0);
-      await applyStreakAndXp(env, session.uid, xpGain, badges);
+      const lenXp = tCount >= 12 ? 95 : tCount >= 8 ? 65 : 40;
+      const answerXp = Math.min(120, tCount * 8);
+      const scoreBonus = Number(r.overallScore) >= 85 ? 35 : Number(r.overallScore) >= 70 ? 20 : 0;
+      const breakdown = [
+        { label: `Interview complete (${tCount} Qs)`, xp: lenXp },
+        { label: 'Spoken answers', xp: answerXp },
+      ];
+      if (scoreBonus > 0) breakdown.push({ label: `Score bonus (${r.overallScore}/100)`, xp: scoreBonus });
+      const resXp = await applyStreakAndXp(env, session.uid, lenXp + answerXp + scoreBonus, badges, breakdown);
+      const medals = await computeAndPersistMedals(env, session.uid);
 
       const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
       const savedRep = await env.DB.prepare('SELECT * FROM reports WHERE id = ?').bind(id).first<Record<string, unknown>>();
       return json({
         report: savedRep ? mapReportRow(savedRep) : null,
         user: updatedUser ? await mapUserRow(env, updatedUser) : null,
-        xpGain,
+        medals,
+        ...resXp,
       });
     }
 
     if (sub.startsWith('reports/') && sub.endsWith('/share') && method === 'PUT') {
       const repId = sub.split('/')[1];
       await env.DB.prepare('UPDATE reports SET shared_with_teacher = 1 WHERE id = ? AND user_id = ?').bind(repId, session.uid).run();
+      await env.DB.prepare('INSERT OR IGNORE INTO badges (id, user_id, badge_id, earned_at) VALUES (?, ?, ?, ?)')
+        .bind(uid('bdg'), session.uid, 'secret_teacher_pride', new Date().toISOString())
+        .run();
       return json({ ok: true });
     }
 
@@ -1160,24 +1573,58 @@ export async function handleApiRequest(
       const u = await env.DB.prepare('SELECT display_name, level FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
       const id = uid('qa');
       const now = new Date().toISOString();
+      const todayKey = todayISO();
       const score = Number(a.score) || 0;
-      const total = Number(a.total) || 1;
+      const total = Math.max(1, Number(a.total) || 1);
       const accuracy = Math.round((score / total) * 100);
+
+      const todayCountRow = await env.DB.prepare('SELECT COUNT(*) as c FROM quiz_attempts WHERE user_id = ? AND completed_at LIKE ?')
+        .bind(session.uid, `${todayKey}%`)
+        .first<{ c: number }>();
+      const totalAttemptsRow = await env.DB.prepare('SELECT COUNT(*) as c FROM quiz_attempts WHERE user_id = ?')
+        .bind(session.uid)
+        .first<{ c: number }>();
+      const prevAttempt = await env.DB.prepare('SELECT accuracy FROM quiz_attempts WHERE user_id = ? ORDER BY completed_at DESC LIMIT 1')
+        .bind(session.uid)
+        .first<{ accuracy: number }>();
+
       await env.DB.prepare(
         `INSERT INTO quiz_attempts (id, quiz_id, quiz_title, user_id, user_name, level, is_daily, score, total, accuracy, answers_json, completed_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-        .bind(id, String(a.quizId), String(a.quizTitle || 'Quiz'), session.uid, String(u?.display_name || ''), String(u?.level || 'college'), a.isDaily ? 1 : 0, score, total, accuracy, JSON.stringify(a.answers || []), now)
+        .bind(id, String(a.quizId), String(a.quizTitle || 'Daily Quiz'), session.uid, String(u?.display_name || ''), String(u?.level || 'college'), a.isDaily ? 1 : 0, score, total, accuracy, JSON.stringify(a.answers || []), now)
         .run();
-      const xpGain = (a.isDaily ? 40 : 35) + (accuracy === 100 ? 20 : 0);
-      await applyStreakAndXp(env, session.uid, xpGain, accuracy >= 90 ? ['quiz_master'] : []);
+
+      const isFirstToday = Number(todayCountRow?.c || 0) === 0;
+      const totalQuizzes = Number(totalAttemptsRow?.c || 0) + 1;
+      const ansXp = score * 4;
+      const firstBonus = isFirstToday ? 20 : 0;
+      const perfectBonus = accuracy === 100 ? 25 : 0;
+      const breakdown = [{ label: `Quiz answers (${score}/${total})`, xp: ansXp }];
+      if (firstBonus > 0) breakdown.push({ label: 'First quiz today', xp: firstBonus });
+      if (perfectBonus > 0) breakdown.push({ label: 'Perfect score bonus', xp: perfectBonus });
+
+      const qBadges = ['quiz_starter'];
+      if (totalQuizzes >= 10) qBadges.push('quiz_master');
+      if (totalQuizzes >= 30) qBadges.push('quiz_champion');
+      if (accuracy === 100) qBadges.push('perfect_10');
+      if (Number(todayCountRow?.c || 0) >= 1) qBadges.push('speed_thinker');
+      if (prevAttempt && accuracy - Number(prevAttempt.accuracy) >= 15) qBadges.push('comeback_kid');
+
+      const resXp = await applyStreakAndXp(env, session.uid, ansXp + firstBonus + perfectBonus, qBadges, breakdown);
       const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
-      return json({ id, accuracy, xpGain, user: updatedUser ? await mapUserRow(env, updatedUser) : null });
+      return json({ id, accuracy, ...resXp, user: updatedUser ? await mapUserRow(env, updatedUser) : null });
     }
 
     if (sub === 'grammar-progress' && method === 'PUT') {
       if (session.role !== 'student') return json({ error: 'FORBIDDEN' }, 403);
       const { topic, fixedCount, attemptCount, masteryPct, pendingMistakes, nextReviewDate } = (await request.json()) as Record<string, unknown>;
+      const topicStr = String(topic || 'grammar');
+      const nextFixed = Number(fixedCount) || 0;
+      const prevRow = await env.DB.prepare('SELECT fixed_count FROM grammar_progress WHERE user_id = ? AND topic = ?')
+        .bind(session.uid, topicStr)
+        .first<{ fixed_count: number }>();
+      const newlyFixed = Math.max(0, nextFixed - Number(prevRow?.fixed_count || 0));
       const now = new Date().toISOString();
       await env.DB.prepare(
         `INSERT INTO grammar_progress (id, user_id, topic, fixed_count, attempt_count, mastery_pct, pending_mistakes_json, next_review_date, updated_at)
@@ -1193,8 +1640,8 @@ export async function handleApiRequest(
         .bind(
           uid('gp'),
           session.uid,
-          String(topic || 'grammar'),
-          Number(fixedCount) || 0,
+          topicStr,
+          nextFixed,
           Number(attemptCount) || 0,
           Math.min(100, Math.max(0, Number(masteryPct) || 0)),
           JSON.stringify(pendingMistakes || []),
@@ -1202,6 +1649,31 @@ export async function handleApiRequest(
           now
         )
         .run();
+
+      const { results: allGp } = await env.DB.prepare(
+        'SELECT topic, fixed_count, mastery_pct FROM grammar_progress WHERE user_id = ?'
+      )
+        .bind(session.uid)
+        .all<{ topic: string; fixed_count: number; mastery_pct: number }>();
+
+      const totalFixed = allGp.reduce((sum, r) => sum + Number(r.fixed_count || 0), 0);
+      const grammarBadges: string[] = [];
+      if (totalFixed >= 5) grammarBadges.push('grammar_fixer');
+      const masteryFor = (t: string) => Number(allGp.find((r) => r.topic === t)?.mastery_pct || 0);
+      if (masteryFor('tenses') >= 80) grammarBadges.push('tense_tamer');
+      if (masteryFor('articles') >= 80) grammarBadges.push('article_ace');
+      if (masteryFor('prepositions') >= 80) grammarBadges.push('preposition_pro');
+      if (allGp.length >= 4 && allGp.every((r) => Number(r.mastery_pct || 0) >= 80)) {
+        grammarBadges.push('grammar_guardian');
+      }
+
+      if (newlyFixed > 0 || grammarBadges.length > 0) {
+        const xpAdd = Math.min(25, newlyFixed * 5);
+        const breakdown = xpAdd > 0 ? [{ label: 'Grammar fix', xp: xpAdd }] : [];
+        const resXp = await applyStreakAndXp(env, session.uid, xpAdd, grammarBadges, breakdown);
+        const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
+        return json({ ok: true, ...resXp, user: updatedUser ? await mapUserRow(env, updatedUser) : null });
+      }
       return json({ ok: true });
     }
 

@@ -1,7 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { AvatarActivity, AvatarEmotion, JudgeId, Viseme } from '@/src/types';
 import { JUDGES } from '@/src/constants/config';
 import { JudgeAvatar } from '@/src/components/Avatar/JudgeAvatar';
+import { computeJudgeFrameSize } from '@/src/components/Avatar/judgeRigData';
+import type { SoundCueType } from '@/src/components/Avatar/GestureScheduler';
+import { CeilingFan3D } from './CeilingFan3D';
 
 interface RoomSceneProps {
   judgeId: JudgeId;
@@ -10,10 +13,34 @@ interface RoomSceneProps {
   viseme: Viseme;
   micLevel: number;
   micPeak: boolean;
-  reducedMotion?: boolean;
+  reducedMotion: boolean;
   subtitleText: string;
+  onSoundCue?: (cue: SoundCueType) => void;
   children?: ReactNode;
 }
+
+type DayPhase = 'morning' | 'afternoon' | 'evening' | 'night';
+
+function getDayPhase(hour: number): DayPhase {
+  if (hour >= 6 && hour < 12) return 'morning';
+  if (hour >= 12 && hour < 17) return 'afternoon';
+  if (hour >= 17 && hour < 20) return 'evening';
+  return 'night';
+}
+
+const SKY_GRADIENTS: Record<DayPhase, [string, string]> = {
+  morning: ['#8FC4EE', '#FCE8C5'],
+  afternoon: ['#6FA8DF', '#D9ECFB'],
+  evening: ['#4F5D8A', '#F1A66E'],
+  night: ['#0F1932', '#1F2F52'],
+};
+
+const LIGHT_WASH: Record<DayPhase, string> = {
+  morning: 'rgba(255, 232, 185, 0.20)',
+  afternoon: 'rgba(225, 242, 255, 0.16)',
+  evening: 'rgba(255, 178, 112, 0.22)',
+  night: 'rgba(255, 200, 128, 0.13)',
+};
 
 export function RoomScene({
   judgeId,
@@ -22,284 +49,444 @@ export function RoomScene({
   viseme,
   micLevel,
   micPeak,
-  reducedMotion = false,
+  reducedMotion,
   subtitleText,
+  onSoundCue,
   children,
 }: RoomSceneProps) {
-  const judge = JUDGES[judgeId];
-  const [clock, setClock] = useState(() => new Date());
+  const judge = JUDGES[judgeId] || JUDGES.judge_male;
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [drinkProgress, setDrinkProgress] = useState(0);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
 
   useEffect(() => {
-    const t = window.setInterval(() => setClock(new Date()), 1000);
-    return () => window.clearInterval(t);
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const secDeg = clock.getSeconds() * 6;
-  const minDeg = clock.getMinutes() * 6 + clock.getSeconds() * 0.1;
-  const hrDeg = (clock.getHours() % 12) * 30 + clock.getMinutes() * 0.5;
+  // Smooth sweeping second hand for wall clock (pauses when tab hidden)
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (!document.hidden) setNowMs(Date.now());
+    }, reducedMotion ? 1000 : 120);
+    return () => window.clearInterval(id);
+  }, [reducedMotion]);
 
+  const handleDrinkChange = useCallback((p: number) => {
+    setDrinkProgress(p);
+  }, []);
+
+  const now = new Date(nowMs);
+  const phase = getDayPhase(now.getHours());
+  const sky = SKY_GRADIENTS[phase];
+  const hours = now.getHours() % 12;
+  const minutes = now.getMinutes();
+  const seconds = now.getSeconds() + now.getMilliseconds() / 1000;
+  const secAngle = seconds * 6;
+  const minAngle = minutes * 6 + seconds * 0.1;
+  const hourAngle = hours * 30 + minutes * 0.5;
+
+  const isListening = activity === 'listening';
+  const showDeskGlass = drinkProgress < 0.12;
+  const frameSize = computeJudgeFrameSize(viewport.w, viewport.h);
+  const deskHeightPct = viewport.w < 640 ? 18 : 19;
+
+  // One-point perspective vanishing point behind judge's head at ~40% frame height
+  // (y=360 on 900 height viewBox)
   return (
-    <div className="relative w-full h-full overflow-hidden room-enter bg-[#231B16] select-none">
-      {/* Upper cream plaster wall */}
-      <div
-        className="absolute inset-x-0 top-0 h-[58%]"
-        style={{
-          background:
-            'linear-gradient(180deg, #D9CFC0 0%, #E7DFD2 58%, #CFC2B0 100%)',
-        }}
-      />
-
-      {/* Lower rich walnut wood panelling (wainscoting) */}
-      <div
-        className="absolute inset-x-0 top-[54%] bottom-[22%]"
-        style={{
-          background:
-            'repeating-linear-gradient(90deg, #4A2F20 0px, #4A2F20 96px, #3A2317 96px, #3A2317 100px)',
-          boxShadow: 'inset 0 12px 24px rgba(0,0,0,0.4)',
-        }}
+    <div className="relative w-full h-full overflow-hidden bg-[#1B1410] room-enter select-none">
+      {/* 1. Background Room Layer (subtle 2.5px depth-of-field blur on wall objects) */}
+      <svg
+        viewBox="0 0 1440 900"
+        preserveAspectRatio="xMidYMid slice"
+        className="absolute inset-0 w-full h-full"
+        style={{ filter: 'blur(2.2px)' }}
+        aria-hidden="true"
       >
-        <div className="w-full h-2.5 bg-[#6E4831] shadow-md" />
-      </div>
+        <defs>
+          <linearGradient id="rmCeiling" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#E1D6C8" />
+            <stop offset="70%" stopColor="#CFC0AC" />
+            <stop offset="100%" stopColor="#BCA891" />
+          </linearGradient>
 
-      {/* Subtle room perspective corner walls */}
-      <div
-        className="absolute inset-y-0 left-0 w-[12%] pointer-events-none"
-        style={{ background: 'linear-gradient(90deg, rgba(20,13,9,0.52) 0%, rgba(20,13,9,0) 100%)' }}
-      />
-      <div
-        className="absolute inset-y-0 right-0 w-[12%] pointer-events-none"
-        style={{ background: 'linear-gradient(270deg, rgba(20,13,9,0.52) 0%, rgba(20,13,9,0) 100%)' }}
-      />
+          <linearGradient id="rmBackWall" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#C8B49B" />
+            <stop offset="56%" stopColor="#B89D80" />
+            <stop offset="100%" stopColor="#94785B" />
+          </linearGradient>
 
-      {/* Frosted office window (left side) with moving sunlight beam */}
-      <div className="hidden sm:block absolute left-[5%] top-[14%] w-36 h-48 md:w-44 md:h-56 rounded-t-sm border-[7px] border-[#5C3A26] bg-gradient-to-br from-[#F8FAFC] via-[#E0F2FE] to-[#BAE6FD] shadow-[0_8px_20px_rgba(0,0,0,0.22)] overflow-hidden">
-        <div className="w-full h-full grid grid-cols-2 grid-rows-3 gap-1.5 p-1.5 bg-[#5C3A26]/70">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="bg-gradient-to-br from-white/90 to-sky-100/75" />
-          ))}
-        </div>
-        <div className="absolute inset-0 window-light bg-gradient-to-r from-amber-100/40 via-white/30 to-transparent pointer-events-none" />
-      </div>
+          <linearGradient id="rmLeftWall" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#8A7157" />
+            <stop offset="100%" stopColor="#B2987C" />
+          </linearGradient>
 
-      {/* Soft diagonal sunbeam cast across wall */}
-      <div
-        className="hidden sm:block absolute left-[10%] top-[14%] w-[45%] h-[65%] pointer-events-none window-light"
-        style={{
-          background: 'linear-gradient(125deg, rgba(255,248,220,0.22) 0%, rgba(255,248,220,0) 70%)',
-          clipPath: 'polygon(0 0, 42% 0, 100% 100%, 10% 100%)',
-        }}
-      />
+          <linearGradient id="rmRightWall" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#9E8266" />
+            <stop offset="100%" stopColor="#745C45" />
+          </linearGradient>
 
-      {/* Framed university certificates (left-centre) */}
-      <div className="hidden md:flex absolute left-[24%] top-[21%] gap-4 pointer-events-none">
-        {[0, 1].map((i) => (
-          <div
-            key={i}
-            className="w-20 h-26 bg-[#FAF6EE] border-[4px] border-[#3F281A] shadow-[0_6px_14px_rgba(0,0,0,0.28)] p-2 flex flex-col justify-between items-center"
+          <linearGradient id="rmWainscot" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#5C3E2A" />
+            <stop offset="100%" stopColor="#352216" />
+          </linearGradient>
+
+          <linearGradient id="rmWindowSky" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor={sky[0]} />
+            <stop offset="100%" stopColor={sky[1]} />
+          </linearGradient>
+
+          <radialGradient id="rmWallAo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#1D120A" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="#1D120A" stopOpacity="0" />
+          </radialGradient>
+
+          <radialGradient id="rmKeyWash" cx="28%" cy="22%" r="68%">
+            <stop offset="0%" stopColor="#FFF0D2" stopOpacity={phase === 'night' ? '0.24' : '0.20'} />
+            <stop offset="56%" stopColor="#EBC592" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0.34" />
+          </radialGradient>
+        </defs>
+
+        {/* Ceiling band across top 10–12% with crown molding */}
+        <polygon points="0,0 1440,0 1245,112 195,112" fill="url(#rmCeiling)" />
+        <polygon points="195,104 1245,104 1245,114 195,114" fill="#EFE7DB" opacity="0.7" />
+        <polygon points="0,0 195,112 195,102 18,0" fill="#B5A18A" opacity="0.6" />
+        <polygon points="1440,0 1245,112 1245,102 1422,0" fill="#9A856D" opacity="0.6" />
+
+        {/* Back / side walls & floor (one-point perspective converging behind judge head at y=360) */}
+        <rect x="195" y="112" width="1050" height="538" fill="url(#rmBackWall)" />
+        <polygon points="0,0 195,112 195,650 0,790" fill="url(#rmLeftWall)" />
+        <polygon points="1440,0 1245,112 1245,650 1440,790" fill="url(#rmRightWall)" />
+        <polygon points="0,790 195,650 1245,650 1440,790 1440,900 0,900" fill="#322015" />
+
+        {/* Subtle lower-third wood paneling / wainscoting */}
+        <rect x="195" y="504" width="1050" height="146" fill="url(#rmWainscot)" />
+        <rect x="195" y="498" width="1050" height="8" fill="#7C573C" />
+        {[240, 410, 580, 750, 920, 1090].map((px) => (
+          <rect key={px} x={px} y="522" width="128" height="106" rx="2" fill="none" stroke="#2B1A10" strokeWidth="3" opacity="0.55" />
+        ))}
+
+        {/* Left Window with frame, mullions & gentle outdoor daylight */}
+        <g>
+          <polygon points="36,188 164,232 164,534 36,568" fill="#463122" />
+          <polygon points="48,202 152,240 152,522 48,552" fill="url(#rmWindowSky)" />
+          {phase !== 'night' ? (
+            <circle cx="96" cy={phase === 'evening' ? 405 : 295} r="28" fill="#FFF7DC" opacity="0.58" />
+          ) : (
+            <circle cx="104" cy="285" r="14" fill="#F2F6FF" opacity="0.72" />
+          )}
+          <line x1="100" y1="220" x2="100" y2="537" stroke="#3E2B1E" strokeWidth="6" />
+          <line x1="48" y1="368" x2="152" y2="380" stroke="#3E2B1E" strokeWidth="6" />
+          <polygon points="164,240 580,475 500,650 164,522" fill={LIGHT_WASH[phase]} className={reducedMotion ? '' : 'window-light'} />
+        </g>
+
+        {/* Small framed HILODUDE plaque on back wall (no floating circle) */}
+        <g transform="translate(652, 168)">
+          <rect x="-2" y="4" width="140" height="58" rx="4" fill="#2A1C12" opacity="0.28" />
+          <rect x="0" y="0" width="136" height="54" rx="3" fill="#473021" stroke="#B68B4C" strokeWidth="2.5" />
+          <rect x="6" y="6" width="124" height="42" rx="1.5" fill="#1F2937" />
+          <rect x="10" y="10" width="116" height="34" fill="none" stroke="#D1B27A" strokeWidth="0.9" opacity="0.65" />
+          <text
+            x="68"
+            y="26"
+            textAnchor="middle"
+            fill="#E8D2A6"
+            fontSize="12"
+            fontWeight="700"
+            letterSpacing="2.4"
+            fontFamily="Bricolage Grotesque, sans-serif"
           >
-            <div className="w-full h-1 bg-[#B45309]/70" />
-            <div className="space-y-1.5 w-full">
-              <div className="h-1 bg-slate-400/70 w-3/4 mx-auto" />
-              <div className="h-1 bg-slate-300 w-full" />
-              <div className="h-1 bg-slate-300 w-5/6 mx-auto" />
-            </div>
-            <div className="w-4 h-4 rounded-full bg-[#B45309]/80" />
-          </div>
-        ))}
-      </div>
+            HILODUDE
+          </text>
+          <text
+            x="68"
+            y="38"
+            textAnchor="middle"
+            fill="#9BA6B6"
+            fontSize="6.6"
+            letterSpacing="1.6"
+            fontFamily="Plus Jakarta Sans, sans-serif"
+          >
+            ENGLISH INTERVIEW
+          </text>
+        </g>
 
-      {/* Institution crest behind chair */}
-      <div className="hidden lg:flex absolute left-1/2 -translate-x-1/2 top-[19%] w-16 h-16 rounded-full border-2 border-[#B45309]/50 bg-[#EFE6D5]/70 items-center justify-center shadow-inner pointer-events-none">
-        <div className="w-11 h-11 rounded-full border border-[#5C3A26]/40 flex items-center justify-center text-[9px] font-bold tracking-widest text-[#5C3A26]/70">
-          ACADEMY
-        </div>
-      </div>
+        {/* Framed Certificates */}
+        <g transform="translate(296, 232)">
+          <rect x="2" y="5" width="96" height="74" rx="2" fill="#2A1C12" opacity="0.24" />
+          <rect x="0" y="0" width="96" height="74" rx="2" fill="#3D281A" stroke="#8F6D45" strokeWidth="2" />
+          <rect x="7" y="7" width="82" height="60" fill="#F2ECE1" />
+          <rect x="13" y="13" width="70" height="48" fill="none" stroke="#BFA270" strokeWidth="1" />
+          <line x1="25" y1="26" x2="71" y2="26" stroke="#7A6B5D" strokeWidth="2.2" />
+          <line x1="21" y1="35" x2="75" y2="35" stroke="#9B8E82" strokeWidth="1.4" />
+          <line x1="26" y1="42" x2="70" y2="42" stroke="#9B8E82" strokeWidth="1.4" />
+          <circle cx="68" cy="52" r="5" fill="#B5413E" opacity="0.82" />
+        </g>
+        <g transform="translate(410, 244)">
+          <rect x="2" y="5" width="68" height="84" rx="2" fill="#2A1C12" opacity="0.24" />
+          <rect x="0" y="0" width="68" height="84" rx="2" fill="#3D281A" stroke="#8F6D45" strokeWidth="2" />
+          <rect x="6" y="6" width="56" height="72" fill="#EFE9DE" />
+          <line x1="16" y1="26" x2="52" y2="26" stroke="#7A6B5D" strokeWidth="2" />
+          <line x1="14" y1="36" x2="54" y2="36" stroke="#9B8E82" strokeWidth="1.3" />
+          <line x1="16" y1="44" x2="52" y2="44" stroke="#9B8E82" strokeWidth="1.3" />
+          <circle cx="34" cy="60" r="6" fill="#C49A45" opacity="0.75" />
+        </g>
 
-      {/* Live Ticking Wall Clock (top right-centre) */}
-      <div className="absolute right-[18%] sm:right-[24%] top-[14%] w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#FAF8F2] border-[5px] border-[#3B2418] shadow-[0_8px_18px_rgba(0,0,0,0.3)] pointer-events-none">
-        <svg viewBox="0 0 100 100" className="w-full h-full">
-          {[...Array(12)].map((_, i) => (
-            <line
-              key={i}
-              x1="50"
-              y1="9"
-              x2="50"
-              y2={i % 3 === 0 ? '17' : '13'}
-              stroke="#1E293B"
-              strokeWidth={i % 3 === 0 ? '3.5' : '1.8'}
-              transform={`rotate(${i * 30} 50 50)`}
-            />
-          ))}
-          <line x1="50" y1="50" x2="50" y2="27" stroke="#0F172A" strokeWidth="4.2" strokeLinecap="round" transform={`rotate(${hrDeg} 50 50)`} />
-          <line x1="50" y1="50" x2="50" y2="19" stroke="#1E293B" strokeWidth="2.8" strokeLinecap="round" transform={`rotate(${minDeg} 50 50)`} />
-          <line x1="50" y1="56" x2="50" y2="15" stroke="#B91C1C" strokeWidth="1.4" strokeLinecap="round" transform={`rotate(${secDeg} 50 50)`} />
-          <circle cx="50" cy="50" r="3.4" fill="#B91C1C" />
-        </svg>
-      </div>
-
-      {/* Wooden bookshelf (right side) */}
-      <div className="hidden sm:flex flex-col justify-between absolute right-[4%] top-[15%] w-32 md:w-40 h-56 md:h-64 bg-[#3D261A] border-[6px] border-[#2A1910] p-2 shadow-[0_12px_24px_rgba(0,0,0,0.35)] pointer-events-none">
-        {[
-          ['#7F1D1D', '#1E3A8A', '#065F46', '#78350F', '#334155', '#4C1D95'],
-          ['#334155', '#881337', '#1E40AF', '#713F12', '#0F766E'],
-          ['#1E293B', '#7C2D12', '#1D4ED8', '#14532D', '#581C87', '#991B1B'],
-        ].map((row, ri) => (
-          <div key={ri} className="flex items-end gap-1 h-[29%] border-b-4 border-[#5C3A26] px-1">
-            {row.map((col, bi) => (
-              <div
-                key={bi}
-                className="flex-1 rounded-t-[2px] shadow-sm"
-                style={{
-                  backgroundColor: col,
-                  height: `${62 + ((ri * 17 + bi * 19) % 34)}%`,
-                  borderRight: '1px solid rgba(255,255,255,0.16)',
-                }}
+        {/* Analog Wall Clock with Ambient Occlusion Shadow & Smooth Sweeping Second Hand */}
+        <g transform="translate(932, 244)">
+          <ellipse cx="4" cy="10" rx="50" ry="50" fill="url(#rmWallAo)" />
+          <circle cx="0" cy="0" r="46" fill="#3D281A" stroke="#9C7B50" strokeWidth="2.5" />
+          <circle cx="0" cy="0" r="39" fill="#F7F3EA" />
+          {Array.from({ length: 12 }).map((_, i) => {
+            const a = (i * 30 * Math.PI) / 180;
+            const r1 = i % 3 === 0 ? 30 : 33;
+            const r2 = 36;
+            return (
+              <line
+                key={i}
+                x1={Math.sin(a) * r1}
+                y1={-Math.cos(a) * r1}
+                x2={Math.sin(a) * r2}
+                y2={-Math.cos(a) * r2}
+                stroke="#2A2420"
+                strokeWidth={i % 3 === 0 ? '2.4' : '1.2'}
+                strokeLinecap="round"
               />
-            ))}
-          </div>
-        ))}
-      </div>
+            );
+          })}
+          <line x1="0" y1="4" x2="0" y2="-20" stroke="#1E1A17" strokeWidth="3.2" strokeLinecap="round" transform={`rotate(${hourAngle})`} />
+          <line x1="0" y1="5" x2="0" y2="-28" stroke="#1E1A17" strokeWidth="2.2" strokeLinecap="round" transform={`rotate(${minAngle})`} />
+          <line x1="0" y1="8" x2="0" y2="-31" stroke="#B43B37" strokeWidth="1.2" strokeLinecap="round" transform={`rotate(${secAngle})`} />
+          <circle cx="0" cy="0" r="3.2" fill="#B43B37" />
+        </g>
 
-      {/* Subtle brass flag stand (right of judge) */}
-      <div className="hidden lg:flex flex-col items-center absolute right-[18%] bottom-[26%] pointer-events-none">
-        <div className="w-8 h-14 flex flex-col shadow-md rounded-br-sm overflow-hidden -rotate-6 origin-top-left border border-black/20">
-          <div className="flex-1 bg-[#1E3A8A]" />
-          <div className="h-1 bg-[#F59E0B]" />
-          <div className="flex-1 bg-[#1E3A8A]" />
-        </div>
-        <div className="w-1.5 h-32 bg-gradient-to-b from-[#EAB308] to-[#854D0E] -mt-14" />
-        <div className="w-8 h-2 rounded-t-md bg-[#A16207]" />
-      </div>
+        {/* Walnut Bookshelf with AO Shadow, Varied Books & Small Decorative Objects */}
+        <g transform="translate(1030, 198)">
+          <rect x="-6" y="10" width="198" height="404" fill="#1E120A" opacity="0.28" />
+          <rect x="0" y="0" width="184" height="398" rx="2" fill="#462F20" />
+          {[14, 104, 194, 284].map((sy, rowIdx) => (
+            <g key={sy}>
+              <rect x="12" y={sy} width="160" height="76" fill="#2E1D13" />
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((bi) => {
+                if (rowIdx === 0 && bi === 7) {
+                  return <circle key={bi} cx={18 + bi * 16 + 6} cy={sy + 58} r={10} fill="#B88E4D" opacity="0.85" />;
+                }
+                const bx = 18 + bi * 16 + (rowIdx % 2) * 2;
+                const bh = 44 + ((bi * 13 + rowIdx * 7) % 24);
+                const colors = ['#7D302E', '#2D4863', '#495C3F', '#8F6A35', '#5C445C', '#3A535C', '#9A573B', '#4A4E5A'];
+                const bw = 11 + ((bi + rowIdx) % 4);
+                const tilt = bi === 8 ? -10 : 0;
+                return (
+                  <rect
+                    key={bi}
+                    x={bx}
+                    y={sy + 74 - bh}
+                    width={bw}
+                    height={bh}
+                    rx="1"
+                    fill={colors[(bi + rowIdx * 3) % colors.length]}
+                    transform={tilt ? `rotate(${tilt} ${bx} ${sy + 74})` : undefined}
+                  />
+                );
+              })}
+              <rect x="10" y={sy + 74} width="164" height="10" fill="#5E402B" />
+            </g>
+          ))}
+        </g>
 
-      {/* Rotating Ceiling Fan Shadow on upper wall */}
-      {!reducedMotion && (
-        <div className="absolute top-[11%] left-1/2 -translate-x-1/2 w-[380px] h-[95px] pointer-events-none opacity-20">
-          <div className="w-full h-full fan-shadow flex items-center justify-center">
-            <div className="absolute w-80 h-5 rounded-full bg-black blur-[6px]" />
-            <div className="absolute w-80 h-5 rounded-full bg-black blur-[6px] rotate-[120deg]" />
-            <div className="absolute w-80 h-5 rounded-full bg-black blur-[6px] rotate-[240deg]" />
-          </div>
-        </div>
-      )}
+        {/* Potted Plant on Left */}
+        <g transform="translate(238, 458)">
+          <ellipse cx="0" cy="186" rx="34" ry="8" fill="#1E130B" opacity="0.34" />
+          <path d="M -24 128 L 24 128 L 19 186 L -19 186 Z" fill="#9D5436" />
+          <rect x="-27" y="122" width="54" height="10" rx="2" fill="#B56544" />
+          <path d="M 0 124 Q -28 82 -44 52 Q -12 72 0 124 Z" fill="#3F6B46" />
+          <path d="M 0 124 Q 26 78 42 46 Q 14 70 0 124 Z" fill="#2F5536" />
+          <path d="M 0 124 Q -8 66 -22 24 Q 4 58 0 124 Z" fill="#4D7E52" />
+          <path d="M 0 124 Q 14 58 26 18 Q 2 52 0 124 Z" fill="#3C6B43" />
+          <path d="M 0 124 Q -42 98 -56 82 Q -22 96 0 124 Z" fill="#365D3B" />
+        </g>
 
-      {/* Continuously Rotating Realistic Ceiling Fan */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none z-20">
-        {/* Canopy & downrod */}
-        <div className="w-16 h-4 rounded-b-full bg-[#3A281E] shadow-md" />
-        <div className="w-2.5 h-9 bg-gradient-to-r from-[#5C4030] via-[#A1785B] to-[#3A281E]" />
-        {/* Hub + spinning blurred blades */}
-        <div className="relative -mt-2 w-[360px] sm:w-[440px] h-16 flex items-center justify-center">
-          <div className={`w-full h-full flex items-center justify-center ${reducedMotion ? '' : 'fan-spin'}`}>
-            {[0, 120, 240].map((deg) => (
-              <div
-                key={deg}
-                className="absolute origin-center"
-                style={{ transform: `rotate(${deg}deg)` }}
-              >
-                <div
-                  className="w-[155px] sm:w-[195px] h-7 rounded-full -translate-y-1/2 translate-x-[48px] sm:translate-x-[62px]"
-                  style={{
-                    background: 'linear-gradient(90deg, #4A3222 0%, #6E4A32 60%, #4A3222 100%)',
-                    boxShadow: '0 6px 14px rgba(0,0,0,0.35)',
-                    filter: reducedMotion ? 'none' : 'blur(0.9px)',
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-          {/* Motor housing */}
-          <div className="absolute w-16 h-7 rounded-full bg-gradient-to-b from-[#6E4A32] to-[#2B1B12] border border-[#9C7250]/40 shadow-lg" />
-          <div className="absolute w-6 h-2.5 rounded-full bg-[#D9B88F]/70 top-[29px]" />
-        </div>
-      </div>
+        {/* Subtle wall brightness flicker (4Hz, ~2% amplitude as blades pass window light) */}
+        <rect
+          x="0"
+          y="0"
+          width="1440"
+          height="900"
+          fill="url(#rmKeyWash)"
+          className={reducedMotion ? '' : 'lamp-glow'}
+        />
+      </svg>
 
-      {/* Central Formal Judge seated behind desk */}
-      <div className="absolute inset-x-0 bottom-[18%] sm:bottom-[19%] flex justify-center z-10 pointer-events-none">
-        <JudgeAvatar
-          judgeId={judgeId}
-          activity={activity}
-          emotion={emotion}
-          viseme={viseme}
-          micLevel={micLevel}
-          micPeak={micPeak}
+      {/* 2. Real 3D-Projected Canvas 2D Ceiling Fan (fully visible top-left, 30 fps) */}
+      <div className="pointer-events-none absolute inset-0 z-10 flex items-start justify-center overflow-hidden">
+        <CeilingFan3D
           reducedMotion={reducedMotion}
+          width={1440}
+          height={900}
+          className="w-full h-full object-cover object-[24%_top] sm:object-center"
         />
       </div>
 
-      {/* Subtle caption strip right above desk line (only when judge speaks) */}
-      {subtitleText && (
-        <div className="absolute inset-x-4 bottom-[28%] sm:bottom-[29%] z-20 flex justify-center pointer-events-none">
-          <div className="max-w-2xl px-5 py-2.5 rounded-xl bg-slate-950/72 backdrop-blur-md border border-white/15 text-white text-center text-sm sm:text-base font-medium shadow-xl leading-snug">
-            {subtitleText}
+      {/* 3. High-Back Leather Chair behind Judge with visible vertical stitching */}
+      <div className="pointer-events-none absolute inset-x-0 flex justify-center z-10" style={{ bottom: `${deskHeightPct - 2}%` }}>
+        <div
+          className="relative w-[360px] sm:w-[440px] md:w-[520px] h-[300px] sm:h-[360px] rounded-t-[84px] border-t border-white/10 shadow-2xl"
+          style={{
+            background: 'linear-gradient(180deg, #32231B 0%, #1E140F 72%, #130D09 100%)',
+          }}
+        >
+          {/* Tufted leather seams */}
+          <div className="absolute inset-x-10 top-10 bottom-0 border-x border-black/35 flex justify-evenly opacity-45">
+            <div className="w-px h-full bg-white/10" />
+            <div className="w-px h-full bg-white/10" />
+            <div className="w-px h-full bg-white/10" />
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Medium Close-Up Foreground Human Judge (scaled to meet exact Section 1 framing rules!) */}
+      <div
+        className="pointer-events-none absolute inset-x-0 flex justify-center z-20"
+        style={{ bottom: `${deskHeightPct - 18}%` }}
+      >
+        <div style={{ width: `${Math.round(frameSize.svgWidthPx)}px` }} className="shrink-0">
+          <JudgeAvatar
+            judgeId={judgeId}
+            activity={activity}
+            emotion={emotion}
+            viseme={viseme}
+            micLevel={micLevel}
+            reducedMotion={reducedMotion}
+            onSoundCue={onSoundCue}
+            onDrinkChange={handleDrinkChange}
+            className="w-full h-auto drop-shadow-[0_24px_38px_rgba(0,0,0,0.48)]"
+          />
+        </div>
+      </div>
+
+      {/* 5. Wooden Interview Desk Foreground (polished top reflection, beveled edge, props & contact shadows) */}
+      <div
+        className="absolute inset-x-0 bottom-0 z-25 pointer-events-none"
+        style={{ height: `${deskHeightPct}%` }}
+      >
+        {/* Polished top surface with subtle soft reflection */}
+        <div
+          className="absolute inset-x-0 top-0 h-[20px] border-t border-[#A97B53]/65 shadow-[0_-10px_30px_rgba(0,0,0,0.42)]"
+          style={{
+            background: 'linear-gradient(180deg, #744D31 0%, #573822 52%, #472D1C 100%)',
+          }}
+        >
+          <div className="absolute inset-x-12 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-100/30 to-transparent" />
+          {/* Gentle daylight patch from left window onto desk surface */}
+          <div className="absolute left-[8%] top-0 w-[26%] h-full bg-gradient-to-r from-amber-100/18 via-amber-100/10 to-transparent" />
+        </div>
+        {/* Visible wooden desk front */}
+        <div
+          className="absolute inset-x-0 top-[20px] bottom-0"
+          style={{
+            background: 'linear-gradient(180deg, #3D2719 0%, #24160E 65%, #160D09 100%)',
+          }}
+        >
+          <div className="absolute inset-x-8 top-4 bottom-3 border border-[#6E492F]/25 rounded-sm" />
+        </div>
+
+        {/* Desk Props with soft contact shadows */}
+        <div className="relative mx-auto max-w-6xl h-full px-4 sm:px-8">
+          {/* Desktop Flag Stand */}
+          <div className="hidden sm:flex flex-col items-center absolute left-8 -top-[58px]">
+            <div className="w-[26px] h-[16px] rounded-[2px] overflow-hidden shadow-md border border-white/10">
+              <div className="h-1/3 bg-[#E07A2E]" />
+              <div className="h-1/3 bg-[#F6F5F0]" />
+              <div className="h-1/3 bg-[#2E7D4F]" />
+            </div>
+            <div className="w-[2px] h-[44px] bg-[#C9A66B]" />
+            <div className="w-7 h-2 rounded-full bg-[#8D6E3F] shadow" />
+          </div>
+
+          {/* Stack of Papers + Notepad + Pen */}
+          <div className="hidden md:block absolute left-28 -top-[10px] -rotate-2">
+            <div className="w-28 h-8 rounded-[2px] bg-[#E2DAC7] border border-[#BEB39A] shadow-[0_6px_12px_rgba(0,0,0,0.45)] translate-x-1.5 translate-y-1" />
+            <div className="w-28 h-8 rounded-[3px] bg-[#F4EFE0] border border-[#C6BBA2] shadow-lg absolute inset-0" />
+            <div className="w-16 h-1.5 rounded-full bg-[#1E293B] absolute -top-1 right-2 rotate-12" />
+          </div>
+
+          {/* Desk Lamp (warm glow edge on far right) */}
+          <div className="hidden lg:flex flex-col items-center absolute right-10 -top-[72px]">
+            <div className="w-14 h-7 rounded-t-full bg-[#24322B] border border-[#C9A66B]/50 shadow-lg" />
+            <div className="w-2 h-11 bg-[#B38E52]" />
+            <div className="w-11 h-2.5 rounded-full bg-[#24322B] shadow-[0_4px_10px_rgba(0,0,0,0.5)]" />
+          </div>
+
+          {/* Transparent Water Glass (hides seamlessly when judge lifts it to sip!) */}
+          {showDeskGlass && (
+            <div
+              className="hidden sm:block absolute right-28 -top-[36px] w-7 h-10 rounded-b-md rounded-t-[3px] border border-sky-100/60 shadow-[0_6px_14px_rgba(0,0,0,0.45)] transition-opacity duration-300"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(220,242,255,0.22) 0%, rgba(162,216,248,0.42) 55%, rgba(205,235,255,0.62) 100%)',
+              }}
+            />
+          )}
+
+          {/* Small Judge Name Plate mounted neatly on Desk Front */}
+          <div className="inline-flex flex-col items-start absolute left-4 sm:left-8 top-[30px] px-3 py-1 rounded-[4px] border border-[#D4AF6A]/60 shadow-lg bg-gradient-to-b from-[#3E2A1A] to-[#23170F]">
+            <span className="text-[11px] font-display font-bold tracking-wide text-[#F3DFB4] leading-tight whitespace-nowrap">
+              {judge.name}
+            </span>
+            <span className="text-[9px] text-[#CBB28A]/85 leading-tight whitespace-nowrap">
+              {judge.title}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 6. Subtle Vignette */}
+      <div
+        className="pointer-events-none absolute inset-0 z-20"
+        style={{
+          background: 'radial-gradient(ellipse at center, transparent 52%, rgba(8, 5, 3, 0.46) 100%)',
+        }}
+      />
+
+      {/* Quiet Listening Meter beside desk */}
+      {isListening && (
+        <div className="absolute right-4 sm:right-6 bottom-[22%] z-30 flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/55 backdrop-blur-sm border border-white/15">
+          <span
+            className={`w-2 h-2 rounded-full transition-colors ${
+              micPeak ? 'bg-amber-300' : 'bg-emerald-400'
+            }`}
+          />
+          <div className="w-16 h-1.5 rounded-full bg-white/15 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-75 ${
+                micPeak ? 'bg-amber-300' : 'bg-emerald-400'
+              }`}
+              style={{ width: `${Math.max(8, Math.round(micLevel * 100))}%` }}
+            />
           </div>
         </div>
       )}
 
-      {/* Polished Foreground Interviewer Desk */}
-      <div
-        className="absolute inset-x-0 bottom-0 h-[25%] sm:h-[26%] z-20 shadow-[0_-12px_32px_rgba(0,0,0,0.5)]"
-        style={{
-          background:
-            'linear-gradient(180deg, #6E4429 0%, #4E2E1A 20%, #341D10 100%)',
-          borderTop: '4px solid #8D5C3B',
-        }}
-      >
-        {/* Subtle glossy reflection */}
-        <div className="absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-amber-100/18 to-transparent pointer-events-none" />
-
-        {/* Desk lamp (left) with warm gentle flicker */}
-        <div className="hidden sm:block absolute left-[6%] -top-16 pointer-events-none">
-          <div className="w-24 h-24 rounded-full bg-amber-300/45 blur-2xl absolute -top-6 left-4 lamp-glow" />
-          <svg viewBox="0 0 80 85" className="w-20 h-20 relative">
-            <ellipse cx="32" cy="76" rx="18" ry="6" fill="#291B12" stroke="#B45309" strokeWidth="1.2" />
-            <path d="M 30 72 L 26 30 L 48 16" stroke="#B45309" strokeWidth="4" fill="none" strokeLinecap="round" />
-            <polygon points="36,12 64,12 72,26 28,26" fill="#065F46" stroke="#B45309" strokeWidth="1.5" />
-            <ellipse cx="50" cy="26" rx="20" ry="4" fill="#FEF3C7" opacity="0.88" />
-          </svg>
-        </div>
-
-        {/* Legal notepad & pen (centre-left) */}
-        <div className="hidden md:block absolute left-[28%] top-2 w-28 h-16 bg-[#FEFCE8] border border-amber-200/80 shadow-md -rotate-3 rounded-[2px] p-2 pointer-events-none">
-          <div className="space-y-1.5">
-            <div className="h-[1px] bg-sky-300/60" />
-            <div className="h-[1px] bg-sky-300/60" />
-            <div className="h-[1px] bg-sky-300/60" />
-            <div className="h-[1px] bg-sky-300/60" />
-          </div>
-          <div className="absolute -right-2 top-3 w-16 h-1.5 rounded-full bg-[#1E3A8A] rotate-12 shadow-sm" />
-        </div>
-
-        {/* Engraved Brass Nameplate (centre) */}
-        <div className="absolute left-1/2 -translate-x-1/2 top-2.5 bg-gradient-to-b from-[#291C13] to-[#170F0A] px-5 py-1.5 rounded-sm border border-[#B45309]/70 shadow-lg text-center pointer-events-none">
-          <p className="text-[11px] sm:text-xs font-semibold tracking-wide text-amber-200 whitespace-nowrap">
-            {judge.name}
-          </p>
-          <p className="text-[9px] sm:text-[10px] tracking-wider uppercase text-amber-100/65 whitespace-nowrap">
-            {judge.title}
+      {/* Slim Semi-Transparent Caption Strip (max 2 lines, 16–18px, pinned above control bar — NEVER over judge face/shoulders) */}
+      {subtitleText && (
+        <div className="pointer-events-none absolute inset-x-4 bottom-[80px] sm:bottom-[84px] z-30 flex justify-center">
+          <p className="max-w-3xl px-4 py-1.5 rounded-lg bg-black/58 backdrop-blur-sm border border-white/12 text-white/95 text-[16px] sm:text-[17px] text-center leading-snug line-clamp-2 shadow-lg">
+            {subtitleText}
           </p>
         </div>
+      )}
 
-        {/* Water Glass & Coaster (right of nameplate) */}
-        <div className="hidden sm:flex flex-col items-center absolute right-[28%] -top-7 pointer-events-none">
-          <div className="w-8 h-12 rounded-b-md border-x-2 border-b-2 border-white/55 bg-gradient-to-b from-white/15 to-sky-200/35 relative overflow-hidden">
-            <div className="absolute inset-x-0 bottom-0 h-[55%] bg-sky-200/35 border-t border-white/50" />
-          </div>
-          <div className="w-11 h-1.5 rounded-full bg-[#24160E]" />
-        </div>
-
-        {/* Bottom slot for minimal formal control bar */}
-        <div className="absolute inset-x-0 bottom-0 pb-3 sm:pb-4 pt-2 px-4 flex justify-center items-end">
+      {/* Bottom control slot */}
+      {children && (
+        <div className="absolute inset-x-0 bottom-3.5 z-30 flex justify-center px-3">
           {children}
         </div>
-      </div>
-
-      {/* Subtle cinematic vignette */}
-      <div
-        className="absolute inset-0 pointer-events-none z-10"
-        style={{
-          background: 'radial-gradient(ellipse at 50% 45%, transparent 56%, rgba(12,8,5,0.48) 100%)',
-        }}
-      />
+      )}
     </div>
   );
 }

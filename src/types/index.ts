@@ -24,22 +24,14 @@ export type BuddyId =
 
 export type JudgeId = 'judge_male' | 'judge_female' | 'judge_prof';
 
-export type TopicType = 'general' | 'subject' | 'pyq';
-
-export type SubjectName =
-  | 'Maths'
-  | 'Physics'
-  | 'Chemistry'
-  | 'Biology'
-  | 'English'
-  | 'Computer Science'
-  | 'Commerce & Economics'
-  | 'General Awareness';
+// New interviews always save 'english'. Old saved DB rows stay typed cleanly as string for read compatibility.
+export type TopicType = 'english' | (string & {});
 
 export type QuestionLimit = 5 | 8 | 12 | null; // null = Unlimited
 
 export type AvatarEmotion =
   | 'neutral'
+  | 'interested'
   | 'pleased'
   | 'thoughtful'
   | 'encouraging'
@@ -70,9 +62,11 @@ export type HandGesture =
   | 'steepled'
   | 'chin_touch'
   | 'write_note'
-  | 'raise_pause';
+  | 'raise_pause'
+  | 'adjust_cuff'
+  | 'turn_page';
 
-export type Viseme = 'closed' | 'aa' | 'ee' | 'oo' | 'fv' | 'mbp';
+export type Viseme = 'closed' | 'rest' | 'closed-smile' | 'aa' | 'ee' | 'oo' | 'uu' | 'fv' | 'mbp' | 'th';
 
 export type GrammarTopic =
   | 'tenses'
@@ -105,6 +99,7 @@ export interface BuddyMeta {
   id: BuddyId;
   name: string;
   tagline: string;
+  personality: string;
   catchphrase: string;
   primaryColor: string;
   secondaryColor: string;
@@ -194,7 +189,7 @@ export interface ResumableInterview {
 
 export interface InterviewSetupConfig {
   topicType: TopicType;
-  subject?: SubjectName;
+  subject?: string;
   questionLimit: QuestionLimit;
   cameraEnabled: boolean;
   audioOnly: boolean;
@@ -363,13 +358,91 @@ export interface TeacherNote {
   read: boolean;
 }
 
+export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'platinum';
+
+export type BadgeCategory =
+  | 'interview'
+  | 'quiz'
+  | 'words'
+  | 'streak'
+  | 'grammar'
+  | 'level'
+  | 'secret';
+
 export interface Badge {
   id: string;
   name: string;
   description: string;
   kidsDescription: string;
+  hint: string;
+  category: BadgeCategory;
+  tier: BadgeTier;
   color: string;
-  icon: 'mic' | 'flame' | 'book' | 'sparkles' | 'star' | 'trophy' | 'award' | 'trending' | 'zap';
+  accent: string;
+  secret?: boolean;
+  shape: 'shield' | 'hex' | 'star' | 'diamond' | 'medal' | 'ribbon' | 'crest' | 'octagon';
+  icon:
+    | 'mic'
+    | 'flame'
+    | 'book'
+    | 'sparkles'
+    | 'star'
+    | 'trophy'
+    | 'award'
+    | 'trending'
+    | 'zap'
+    | 'clock'
+    | 'heart'
+    | 'crown'
+    | 'target'
+    | 'feather'
+    | 'compass'
+    | 'shield'
+    | 'check'
+    | 'gem'
+    | 'moon'
+    | 'sun'
+    | 'bolt';
+}
+
+export interface WordEntry {
+  word: string;
+  partOfSpeech: string;
+  meaning: string;
+  pronunciation: string;
+  synonyms: [string, string, string];
+  antonyms: [string, string, string];
+  examples: [string, string];
+  interviewTip?: string;
+  level: StudentLevel;
+}
+
+export interface SavedWordRecord {
+  word: string;
+  level: StudentLevel;
+  savedAt: string;
+}
+
+export interface LearnedWordRecord {
+  dateKey: string;
+  word: string;
+  level: StudentLevel;
+  miniQuizDone: boolean;
+  learnedAt: string;
+}
+
+export interface MedalRecord {
+  id: string;
+  title: string;
+  period: string; // e.g. '2026-W51' or '2026-12'
+  kind: 'weekly_top3' | 'most_improved' | 'monthly_champion' | 'word_leader';
+  rank: number;
+  awardedAt: string;
+}
+
+export interface XpBreakdownItem {
+  label: string;
+  xp: number;
 }
 
 export interface AppSettings {
@@ -400,6 +473,7 @@ export type AppRoute =
   | 'practice'
   | 'grammar-fix'
   | 'progress'
+  | 'profile'
   | 'admin';
 
 export type AdminTab =

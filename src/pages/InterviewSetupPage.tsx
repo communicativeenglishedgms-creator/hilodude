@@ -1,21 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  BookOpen,
   Camera,
   CheckCircle2,
   ExternalLink,
-  History,
   Infinity as InfinityIcon,
   Keyboard,
   Lock,
   Mic,
   RefreshCw,
-  UserCheck,
   Volume2,
 } from 'lucide-react';
-import type { QuestionLimit, SubjectName, TopicType } from '@/src/types';
-import { JUDGE_ROTATION, SUBJECTS } from '@/src/constants/config';
+import type { QuestionLimit } from '@/src/types';
+import { JUDGE_ROTATION } from '@/src/constants/config';
 import { useAppStore } from '@/src/store/useAppStore';
 import {
   isInIframe,
@@ -30,8 +27,6 @@ export function InterviewSetupPage() {
   const { user, reports, setActiveSetup, setRoute } = useAppStore();
   const [phase, setPhase] = useState<'setup' | 'check'>('setup');
 
-  const [topicType, setTopicType] = useState<TopicType>('general');
-  const [subject, setSubject] = useState<SubjectName>('Physics');
   const [limit, setLimit] = useState<QuestionLimit>(5);
 
   // Permission check state (NEVER calls getUserMedia on mount!)
@@ -100,8 +95,8 @@ export function InterviewSetupPage() {
     setStream(null);
 
     setActiveSetup({
-      topicType,
-      subject: topicType === 'subject' ? subject : undefined,
+      topicType: 'english',
+      subject: undefined,
       questionLimit: limit,
       cameraEnabled: mode === 'video',
       audioOnly: mode === 'audio',
@@ -276,106 +271,37 @@ export function InterviewSetupPage() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-8">
-      <div className="text-center">
-        <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight mb-2">
-          Start Interview
+      <div className="text-center space-y-2">
+        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
+          English Interview
+        </p>
+        <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight">
+          Ready for your conversation?
         </h1>
-        <p className="text-slate-600 dark:text-slate-400">
-          Three quick taps and you are seated across from your formal interviewer.
+        <p className="text-slate-600 dark:text-slate-400 max-w-xl mx-auto">
+          Speak naturally about your story, goals, opinions, and everyday situations. Pick how many questions you want, then step inside.
         </p>
       </div>
 
-      {/* Tap 1: Choose Interview Focus */}
+      {/* Choose Number of Questions */}
       <section className="space-y-3">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          1. Choose interview type
+        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">
+          Choose number of questions
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          {[
-            {
-              id: 'general' as TopicType,
-              title: 'General Interview',
-              desc: 'Intro, strengths, stories & goals.',
-              icon: UserCheck,
-            },
-            {
-              id: 'subject' as TopicType,
-              title: 'Subject Interview',
-              desc: 'Core concepts in one subject.',
-              icon: BookOpen,
-            },
-            {
-              id: 'pyq' as TopicType,
-              title: 'PYQ-Style Questions',
-              desc: `${user?.goal || 'Premier'} panel patterns.`,
-              icon: History,
-            },
-          ].map((opt) => {
-            const Icon = opt.icon;
-            const active = topicType === opt.id;
-            return (
-              <button
-                key={opt.id}
-                onClick={() => setTopicType(opt.id)}
-                className={`p-5 rounded-3xl border-2 text-left transition-all ${
-                  active
-                    ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 shadow-sm'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
-                }`}
-              >
-                <div
-                  className={`w-11 h-11 rounded-2xl flex items-center justify-center mb-3 ${
-                    active ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  <Icon className="w-5 h-5" />
-                </div>
-                <h3 className="font-display font-bold text-lg">{opt.title}</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{opt.desc}</p>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Inline subject picker only when Subject is tapped */}
-        {topicType === 'subject' && (
-          <div className="pt-2 flex flex-wrap gap-2">
-            {SUBJECTS.map((s) => (
-              <button
-                key={s}
-                onClick={() => setSubject(s)}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold border transition-colors ${
-                  subject === s
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Tap 2: Choose Length */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          2. Choose length
-        </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
           {([5, 8, 12, null] as QuestionLimit[]).map((val) => {
             const active = limit === val;
             return (
               <button
                 key={String(val)}
                 onClick={() => setLimit(val)}
-                className={`p-4 rounded-2xl border-2 text-center transition-all ${
+                className={`p-5 rounded-2xl border-2 text-center transition-all ${
                   active
-                    ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50'
+                    ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 shadow-sm'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
                 }`}
               >
-                <span className="font-display font-bold text-2xl flex items-center justify-center gap-1">
+                <span className="font-display font-bold text-2xl flex items-center justify-center gap-1.5">
                   {val === null ? (
                     <>
                       <InfinityIcon className="w-6 h-6" /> Unlimited
@@ -384,7 +310,7 @@ export function InterviewSetupPage() {
                     `${val} Qs`
                   )}
                 </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 block mt-0.5">
+                <span className="text-xs text-slate-500 dark:text-slate-400 block mt-1">
                   {val === null ? 'Check-in every 10' : val === 5 ? '~4 mins' : val === 8 ? '~7 mins' : '~11 mins'}
                 </span>
               </button>
@@ -393,11 +319,11 @@ export function InterviewSetupPage() {
         </div>
       </section>
 
-      {/* Tap 3: Enter Interview Room */}
+      {/* Enter Interview Room */}
       <div className="pt-2 flex justify-center">
         <button
           onClick={() => setPhase('check')}
-          className={`inline-flex items-center justify-center gap-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xl shadow-indigo-500/25 transition-all active:scale-[0.98] ${
+          className={`inline-flex items-center justify-center gap-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xl shadow-indigo-500/25 transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
             isKids ? 'px-10 py-5 text-xl' : 'px-9 py-4 text-lg'
           }`}
         >

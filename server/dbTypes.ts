@@ -41,12 +41,19 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, to_user_id TEXT NOT NULL, from_name TEXT NOT NULL, message TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, FOREIGN KEY (to_user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ai_cache (cache_key TEXT PRIMARY KEY, value_json TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS word_progress (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, date_key TEXT NOT NULL, word TEXT NOT NULL, level TEXT NOT NULL DEFAULT 'school', mini_quiz_done INTEGER NOT NULL DEFAULT 0, learned_at TEXT NOT NULL, UNIQUE(user_id, date_key), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS saved_words (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, word TEXT NOT NULL, level TEXT NOT NULL DEFAULT 'school', saved_at TEXT NOT NULL, UNIQUE(user_id, word), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS medals (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, period TEXT NOT NULL, kind TEXT NOT NULL, rank INTEGER NOT NULL DEFAULT 1, awarded_at TEXT NOT NULL, UNIQUE(user_id, period, kind), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS user_prefs (user_id TEXT PRIMARY KEY, buddy_accessory TEXT NOT NULL DEFAULT 'none', profile_bg TEXT NOT NULL DEFAULT 'indigo_desk', updated_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE INDEX IF NOT EXISTS idx_interviews_user ON interviews(user_id, started_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_turns_interview ON turns(interview_id, turn_index ASC)`,
   `CREATE INDEX IF NOT EXISTS idx_reports_user ON reports(user_id, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_attempts_user ON quiz_attempts(user_id, completed_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_notes_user ON notes(to_user_id, read, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_grammar_user ON grammar_progress(user_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_word_progress_user ON word_progress(user_id, date_key DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_saved_words_user ON saved_words(user_id, saved_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_medals_user ON medals(user_id, awarded_at DESC)`,
 ];
 
 const initializedDbs = new WeakSet<DbClient>();
