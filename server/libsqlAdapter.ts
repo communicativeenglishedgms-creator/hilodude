@@ -1,8 +1,8 @@
 // @libsql/client adapter implementing the shared DbClient interface.
 // Works identically on Vercel serverless (Turso libsql:// / https://) and local dev (file:./data/dev.db).
 
-import { createClient, type Client, type InArgs, type InValue } from '@libsql/client';
-import type { DbClient, DbPreparedStatement } from './dbTypes';
+import type { Client, InArgs, InValue } from '@libsql/client';
+import type { DbClient, DbPreparedStatement } from './dbTypes.js';
 
 interface InternalStmt extends DbPreparedStatement {
   _sql: string;
@@ -61,13 +61,17 @@ let cachedUrl = '';
 let cachedToken = '';
 let cachedDb: DbClient | null = null;
 
-export function getLibsqlDb(url: string, authToken?: string): DbClient {
+export async function getLibsqlDb(url: string, authToken?: string): Promise<DbClient> {
   const cleanUrl = url.trim();
   const cleanToken = (authToken || '').trim();
   if (cachedDb && cachedUrl === cleanUrl && cachedToken === cleanToken) {
     return cachedDb;
   }
-  const client = createClient({
+  const mod = await import('@libsql/client');
+  if (typeof mod.createClient !== 'function') {
+    throw new Error('@libsql/client createClient export is unavailable');
+  }
+  const client = mod.createClient({
     url: cleanUrl,
     authToken: cleanToken || undefined,
   });

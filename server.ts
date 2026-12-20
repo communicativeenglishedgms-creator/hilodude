@@ -19,10 +19,8 @@ const TURSO_AUTH_TOKEN = process.env.TURSO_AUTH_TOKEN || '';
 const AUTH_SECRET = process.env.AUTH_SECRET || 'local-dev-hilodude-hmac-secret-change-in-prod';
 const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || 'Prithiv1705';
 
-const db = getLibsqlDb(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN);
-
 const serverEnv: ApiEnv = {
-  DB: db,
+  DB: undefined,
   TURSO_DATABASE_URL,
   TURSO_AUTH_TOKEN: TURSO_AUTH_TOKEN || 'local-file-mode',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
@@ -59,6 +57,12 @@ function expressToWebRequest(req: Request): globalThis.Request {
 }
 
 async function createServer() {
+  try {
+    serverEnv.DB = await getLibsqlDb(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN);
+  } catch (dbErr) {
+    console.error('[HILODUDE][db] Local libSQL init failed:', dbErr instanceof Error ? dbErr.message : dbErr);
+  }
+
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '10mb' }));
@@ -66,6 +70,9 @@ async function createServer() {
   // Forward all /api/* requests through the exact same shared handler as Vercel & Cloudflare
   app.all('/api/*', async (req: Request, res: Response) => {
     try {
+      if (!serverEnv.DB) {
+        serverEnv.DB = await getLibsqlDb(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN);
+      }
       const webReq = expressToWebRequest(req);
       const webRes = await handleApiRequest(webReq, serverEnv, {
         platform: 'local',

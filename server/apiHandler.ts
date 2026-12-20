@@ -17,8 +17,8 @@ import {
   signSessionToken,
   verifyPin,
   verifySessionToken,
-} from './crypto';
-import { APP_VERSION, ensureSchema, listTables, type ApiEnv, type DbClient } from './dbTypes';
+} from './crypto.js';
+import { APP_VERSION, ensureSchema, listTables, type ApiEnv, type DbClient } from './dbTypes.js';
 
 export type ApiPlatform = 'vercel' | 'cloudflare' | 'local';
 
@@ -380,7 +380,7 @@ export async function handleApiRequest(
     const dbBound = Boolean(rawEnv.DB);
     const dbConfigured =
       platform === 'vercel'
-        ? Boolean(rawEnv.DB && secretsStatus.TURSO_DATABASE_URL && (isFileLibsql || secretsStatus.TURSO_AUTH_TOKEN))
+        ? Boolean(secretsStatus.TURSO_DATABASE_URL && (isFileLibsql || secretsStatus.TURSO_AUTH_TOKEN))
         : dbBound;
 
     if (sub === 'health' && method === 'GET') {
@@ -392,7 +392,7 @@ export async function handleApiRequest(
           tables = await listTables(rawEnv.DB);
           dbReachable = true;
         } catch (err) {
-          console.error('[Health DB Error]', err);
+          console.error('[HILODUDE][health-db]', err instanceof Error ? err.message : 'DB connectivity check failed');
         }
       }
       const coreSecretsOk =
@@ -400,7 +400,7 @@ export async function handleApiRequest(
       const tursoSecretsOk =
         platform !== 'vercel' ||
         (secretsStatus.TURSO_DATABASE_URL && (isFileLibsql || secretsStatus.TURSO_AUTH_TOKEN));
-      const ok = dbConfigured && dbReachable && tables.length > 0 && coreSecretsOk && tursoSecretsOk;
+      const ok = dbConfigured && dbBound && dbReachable && tables.length > 0 && coreSecretsOk && tursoSecretsOk;
       return json({
         ok,
         platform,

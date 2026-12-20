@@ -81,7 +81,9 @@ export async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
-async function importHmacKey(secret: string): Promise<CryptoKey> {
+type WebCryptoKey = Awaited<ReturnType<typeof crypto.subtle.importKey>>;
+
+async function importHmacKey(secret: string): Promise<WebCryptoKey> {
   return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [
     'sign',
     'verify',

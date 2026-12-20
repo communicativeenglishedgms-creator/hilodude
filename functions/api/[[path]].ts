@@ -1,8 +1,8 @@
 // Cloudflare Pages Function: /functions/api/[[path]].ts
 // Thin wrapper forwarding to the shared Web-standard handler so Cloudflare and Vercel never diverge.
 
-import { handleApiRequest } from '../../server/apiHandler';
-import type { ApiEnv } from '../../server/dbTypes';
+import { handleApiRequest } from '../../server/apiHandler.js';
+import type { ApiEnv } from '../../server/dbTypes.js';
 
 export async function onRequest(context: {
   request: Request;
