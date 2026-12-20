@@ -50,6 +50,9 @@ export interface AuthContinueResponse {
   isNewUser: boolean;
   profileComplete: boolean;
   user: User;
+  stage?: string;
+  error?: string;
+  message?: string;
 }
 
 export interface AdminOverviewResponse {
@@ -158,10 +161,12 @@ async function apiFetch<T>(
       data = {};
     }
     if (!res.ok) {
-      const errObj = data as { error?: string; message?: string };
-      const err = new Error(errObj.message || errObj.error || `Request failed (${res.status})`);
-      (err as { code?: string; status?: number }).code = errObj.error;
-      (err as { code?: string; status?: number }).status = res.status;
+      const errObj = data as { error?: string; message?: string; stage?: string };
+      const errMsg = errObj.message || errObj.error || `Request failed (${res.status})`;
+      const err = new Error(errMsg) as Error & { code?: string; status?: number; stage?: string };
+      err.code = errObj.error;
+      err.status = res.status;
+      err.stage = errObj.stage;
       throw err;
     }
     return data as T;

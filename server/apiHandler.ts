@@ -49,6 +49,30 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
+function safeErrMsg(err: unknown): string {
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : 'Unexpected error';
+  const redacted = raw
+    .replace(/libsql:\/\/[^\s'"]+/gi, 'libsql://[redacted]')
+    .replace(/https?:\/\/[^\s'"]*turso[^\s'"]*/gi, 'https://[redacted-db]')
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+    .replace(/eyJ[A-Za-z0-9._-]{10,}/g, '[redacted-token]');
+  return redacted.slice(0, 180) || 'Unexpected error';
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 function safeParse<T>(s: unknown, fallback: T): T {
   if (typeof s !== 'string' || !s) return fallback;
   try {
@@ -457,69 +481,121 @@ export async function handleApiRequest(
     const env = rawEnv as ReadyEnv;
 
     // Auto-create schema once per runtime instance before any DB route runs
-    await ensureSchema(env.DB);
+    try {
+      await ensureSchema(env.DB);
+    } catch (schemaErr) {
+      const msg = safeErrMsg(schemaErr);
+      const schemaStage = sub === 'auth/continue' || sub === 'auth/login' ? 'login:schema' : 'db:schema';
+      console.error(`[HILODUDE][${schemaStage}]`, msg);
+      return json({ ok: false, stage: schemaStage, error: msg, message: msg }, 500);
+    }
 
     if (sub === 'public-settings' && method === 'GET') {
       return json(await getSettingsMap(env));
     }
 
-    if (sub === 'auth/continue' && method === 'POST') {
-      if (!env.AUTH_SECRET) {
-        return json({ error: 'AUTH_SECRET_MISSING', message: 'Server setup incomplete: AUTH_SECRET missing.' }, 503);
-      }
-      const { username, pin } = (await request.json()) as { username?: string; pin?: string };
-      const { key, display } = normalizeUsername(username || '');
-      const pinStr = String(pin || '').trim();
-      if (key.length < 2) {
-        return json({ error: 'INVALID_USERNAME', message: 'Please enter your name (at least 2 letters).' }, 400);
-      }
-      if (!/^\d{4}$/.test(pinStr)) {
-        return json({ error: 'INVALID_PIN', message: 'Please enter a 4-digit PIN.' }, 400);
-      }
+    if ((sub === 'auth/continue' || sub === 'auth/login') && method === 'POST') {
+      let loginStage = 'login:config';
+      try {
+        if (!env.AUTH_SECRET || !env.AUTH_SECRET.trim()) {
+          const msg = 'Server setup incomplete: AUTH_SECRET missing.';
+          console.error(`[HILODUDE][${loginStage}]`, msg);
+          return json({ ok: false, stage: loginStage, error: 'AUTH_SECRET_MISSING', message: msg }, 503);
+        }
 
-      const existing = await env.DB.prepare('SELECT * FROM users WHERE username_key = ?')
-        .bind(key)
-        .first<Record<string, unknown>>();
-      const now = new Date().toISOString();
-      let userId: string;
-      let isNewUser = false;
+        loginStage = 'login:body';
+        const rawText = await request.text();
+        if (!rawText || !rawText.trim()) {
+          const msg = 'Empty request body received.';
+          console.error(`[HILODUDE][${loginStage}]`, msg);
+          return json({ ok: false, stage: loginStage, error: 'EMPTY_BODY', message: msg }, 400);
+        }
+        let parsedBody: { username?: unknown; pin?: unknown };
+        try {
+          parsedBody = JSON.parse(rawText) as { username?: unknown; pin?: unknown };
+        } catch (parseErr) {
+          const msg = `Invalid JSON body: ${safeErrMsg(parseErr)}`;
+          console.error(`[HILODUDE][${loginStage}]`, msg);
+          return json({ ok: false, stage: loginStage, error: 'INVALID_JSON', message: msg }, 400);
+        }
 
-      if (existing) {
-        const ok = await verifyPin(pinStr, String(existing.pin_salt), String(existing.pin_hash));
-        if (!ok) return json({ error: 'WRONG_PIN', message: 'Wrong PIN, try again.' }, 401);
-        userId = String(existing.id);
-      } else {
-        isNewUser = true;
-        userId = uid('usr');
-        const salt = generateSalt();
-        const hash = await hashPin(pinStr, salt);
-        await env.DB.prepare(
-          `INSERT INTO users (id, username_key, display_name, pin_hash, pin_salt, role, level, goal, buddy_id, weekly_goal, xp, level_number, streak, streak_freeze, last_active_date, active_dates_json, last_practice_at, onboarding_done, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'student', 'college', 'IIT', 'balu', 3, 0, 1, 0, 0, '', '[]', '', 0, ?, ?)`
-        )
-          .bind(userId, key, display, hash, salt, now, now)
+        loginStage = 'login:validate';
+        const { key, display } = normalizeUsername(String(parsedBody?.username ?? ''));
+        const pinStr = String(parsedBody?.pin ?? '').trim();
+        if (key.length < 2) {
+          return json({ ok: false, stage: loginStage, error: 'INVALID_USERNAME', message: 'Please enter your name (at least 2 letters).' }, 400);
+        }
+        if (!/^\d{4}$/.test(pinStr)) {
+          return json({ ok: false, stage: loginStage, error: 'INVALID_PIN', message: 'Please enter a 4-digit PIN.' }, 400);
+        }
+
+        loginStage = 'login:lookup';
+        const existing = await env.DB.prepare('SELECT * FROM users WHERE username_key = ?')
+          .bind(key)
+          .first<Record<string, unknown>>();
+        const now = new Date().toISOString();
+        let userId: string;
+        let isNewUser = false;
+
+        if (existing) {
+          loginStage = 'login:verify';
+          const ok = await withTimeout(
+            verifyPin(pinStr, String(existing.pin_salt), String(existing.pin_hash)),
+            3000,
+            'PIN verification'
+          );
+          if (!ok) {
+            return json({ ok: false, stage: loginStage, error: 'WRONG_PIN', message: 'Wrong PIN, try again.' }, 401);
+          }
+          userId = String(existing.id);
+        } else {
+          isNewUser = true;
+          userId = uid('usr');
+          loginStage = 'login:hash';
+          const salt = generateSalt();
+          const hash = await withTimeout(hashPin(pinStr, salt), 3000, 'PIN hashing');
+
+          loginStage = 'login:insert-user';
+          await env.DB.prepare(
+            `INSERT INTO users (id, username_key, display_name, pin_hash, pin_salt, role, level, goal, buddy_id, weekly_goal, xp, level_number, streak, streak_freeze, last_active_date, active_dates_json, last_practice_at, onboarding_done, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'student', 'college', 'IIT', 'balu', 3, 0, 1, 0, 0, '', '[]', '', 0, ?, ?)`
+          )
+            .bind(userId, key, display, hash, salt, now, now)
+            .run();
+        }
+
+        loginStage = 'login:sign-token';
+        const exp = Date.now() + 30 * 24 * 60 * 60 * 1000;
+        const token = await signSessionToken({ uid: userId, role: 'student', exp, jti: randomToken(12) }, env.AUTH_SECRET);
+        const tokenHash = await sha256Hex(token);
+
+        loginStage = 'login:insert-session';
+        await env.DB.prepare('INSERT INTO sessions_auth (token_hash, user_id, role, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
+          .bind(tokenHash, userId, 'student', exp, now)
           .run();
+
+        loginStage = 'login:load-user';
+        const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first<Record<string, unknown>>();
+        const mapped = u ? await mapUserRow(env, u) : null;
+
+        loginStage = 'login:cookie';
+        const setCookie = buildSessionCookie(token, isSecure);
+        return json(
+          {
+            ok: true,
+            token,
+            isNewUser,
+            profileComplete: Boolean(mapped?.onboardingDone),
+            user: mapped,
+          },
+          200,
+          { 'Set-Cookie': setCookie }
+        );
+      } catch (loginErr) {
+        const msg = safeErrMsg(loginErr);
+        console.error(`[HILODUDE][${loginStage}]`, msg);
+        return json({ ok: false, stage: loginStage, error: msg, message: msg }, 500);
       }
-
-      const exp = Date.now() + 30 * 24 * 60 * 60 * 1000;
-      const token = await signSessionToken({ uid: userId, role: 'student', exp, jti: randomToken(12) }, env.AUTH_SECRET);
-      await env.DB.prepare('INSERT INTO sessions_auth (token_hash, user_id, role, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
-        .bind(await sha256Hex(token), userId, 'student', exp, now)
-        .run();
-
-      const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first<Record<string, unknown>>();
-      const mapped = u ? await mapUserRow(env, u) : null;
-      return json(
-        {
-          ok: true,
-          token,
-          isNewUser,
-          profileComplete: Boolean(mapped?.onboardingDone),
-          user: mapped,
-        },
-        200,
-        { 'Set-Cookie': buildSessionCookie(token, isSecure) }
-      );
     }
 
     if (sub === 'auth/admin' && method === 'POST') {
@@ -1179,7 +1255,8 @@ export async function handleApiRequest(
 
     return json({ error: 'NOT_FOUND' }, 404);
   } catch (err) {
-    console.error('[HILODUDE API Error]', err);
-    return json({ error: 'SERVER_ERROR', message: "Can't reach the server, retrying..." }, 500);
+    const msg = safeErrMsg(err);
+    console.error(`[HILODUDE][api:${sub || 'root'}]`, msg);
+    return json({ ok: false, stage: `api:${sub || 'root'}`, error: msg, message: msg }, 500);
   }
 }

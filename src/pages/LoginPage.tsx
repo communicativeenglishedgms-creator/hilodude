@@ -62,7 +62,16 @@ export function LoginPage() {
       }
 
       if (!res.ok || !res.token || !res.user) {
-        setError('Something went wrong, tap Continue again');
+        const detail = res.message || res.error || '';
+        if (res.stage && detail) {
+          setError(`${res.stage}: ${detail}`);
+        } else if (res.stage) {
+          setError(`${res.stage}: Login response was incomplete`);
+        } else if (detail) {
+          setError(detail);
+        } else {
+          setError('Something went wrong, tap Continue again');
+        }
         return;
       }
 
@@ -75,21 +84,26 @@ export function LoginPage() {
         profileComplete: res.profileComplete,
       });
     } catch (err) {
-      const typedErr = err as Error & { code?: string; status?: number };
-      const msg = String(typedErr?.message || '');
+      const typedErr = err as Error & { code?: string; status?: number; stage?: string };
+      const msg = String(typedErr?.message || '').trim();
+      const stage = String(typedErr?.stage || '').trim();
       const isWrongPin =
         typedErr?.status === 401 ||
         typedErr?.code === 'WRONG_PIN' ||
         /wrong pin/i.test(msg);
       const isNetwork =
-        err instanceof TypeError ||
-        /failed to fetch|can't reach|network/i.test(msg);
+        !stage &&
+        (err instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(msg));
 
       if (isWrongPin) {
         setError('Wrong PIN, try again');
         setPin('');
+      } else if (stage) {
+        setError(`${stage}: ${msg || typedErr?.code || 'Server error'}`);
       } else if (isNetwork) {
         setError("Can't reach the server, retrying...");
+      } else if (msg) {
+        setError(msg);
       } else {
         setError('Something went wrong, tap Continue again');
       }
