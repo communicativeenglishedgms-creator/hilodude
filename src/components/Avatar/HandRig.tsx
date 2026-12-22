@@ -1,327 +1,320 @@
-import { HAND_METRICS, type FingerJointAngles, type HandPoseAngles, type JudgePalette } from './judgeRigData';
+import {
+  pointsToSmoothClosedPath,
+  type MorphedHandGeometry,
+} from './handShapeKeys';
+import type { JudgePalette } from './judgeRigData';
 
 interface HandRigProps {
   side: 'left' | 'right';
-  pose: HandPoseAngles;
+  geometry: MorphedHandGeometry;
   palette: JudgePalette;
   uid: string;
   showPen?: boolean;
   showGlass?: boolean;
+  showPage?: boolean;
   isFemale?: boolean;
+  handArtUrl?: string | null;
 }
 
-function clampJoint(deg: number): number {
-  return Math.max(HAND_METRICS.jointMinDeg, Math.min(HAND_METRICS.jointMaxDeg, deg));
-}
-
-// Renders one anatomically proportioned 3-segment finger with rounded tip, subtle nail, and shadow side
-function FingerChain({
-  name,
-  x,
-  y,
-  scale,
-  baseW,
-  tipW,
-  angles,
+/**
+ * Shape-key morphed hand renderer.
+ * Draws ONE smooth Catmull-Rom bezier silhouette (palm + 4 fingers) plus a separate
+ * smooth thumb path, 3-tone skin shading, inter-finger ambient shadows, lit-edge rim,
+ * knuckle creases, tendon/vein hints, and subtle translucent nails.
+ * Zero rigid segment circles, zero sausage joints.
+ */
+export function HandRig({
+  side,
+  geometry,
   palette,
-  mirror,
-}: {
-  name: 'index' | 'middle' | 'ring' | 'little';
-  x: number;
-  y: number;
-  scale: number;
-  baseW: number;
-  tipW: number;
-  angles: FingerJointAngles;
-  palette: JudgePalette;
-  mirror: number;
-}) {
-  const l1 = HAND_METRICS.proximalLen * scale;
-  const l2 = HAND_METRICS.middleLen * scale;
-  const l3 = HAND_METRICS.distalLen * scale;
+  uid,
+  showPen = false,
+  showGlass = false,
+  showPage = false,
+  isFemale = false,
+  handArtUrl = null,
+}: HandRigProps) {
+  const isRight = side === 'right';
+  const mirrorX = isRight ? -1 : 1; // thumb faces inward toward torso centerline
+  const scale = geometry.scale;
+  const gradId = `shSkin-${side}-${uid}`;
+  const thumbGradId = `shThumb-${side}-${uid}`;
+  const shadeGradId = `shShade-${side}-${uid}`;
 
-  const mcp = clampJoint(angles.mcp);
-  const pip = clampJoint(angles.pip);
-  const dip = clampJoint(angles.dip);
+  const bodyPath = pointsToSmoothClosedPath(geometry.body);
+  const thumbPath = pointsToSmoothClosedPath(geometry.thumb);
 
-  // Subtle foreshortening when finger curls toward the viewer
-  const f1 = Math.max(0.55, Math.cos((mcp * Math.PI) / 180));
-  const f2 = Math.max(0.45, Math.cos((pip * Math.PI) / 180));
-  const f3 = Math.max(0.4, Math.cos((dip * Math.PI) / 180));
+  // Extract fingertip / knuckle reference coords directly from vertex layout
+  const littleTip = geometry.body[7];
+  const ringTip = geometry.body[13];
+  const middleTip = geometry.body[19];
+  const indexTip = geometry.body[25];
 
-  const splayDeg = angles.splay * mirror;
-  const curlShift = (mcp + pip * 0.4) * 0.04;
-  const w1 = baseW;
-  const w2 = (baseW + tipW) * 0.5;
-  const w3 = tipW;
+  const littleBase = geometry.body[4];
+  const ringBase = geometry.body[10];
+  const middleBase = geometry.body[16];
+  const indexBase = geometry.body[22];
 
-  const h1 = l1 * f1;
-  const h2 = l2 * f2;
-  const h3 = l3 * f3;
+  const fingerTips = [
+    { tip: littleTip, base: littleBase, rx: 6.5, ry: 8.5 },
+    { tip: ringTip, base: ringBase, rx: 7.5, ry: 10 },
+    { tip: middleTip, base: middleBase, rx: 8.2, ry: 11 },
+    { tip: indexTip, base: indexBase, rx: 7.8, ry: 10.2 },
+  ];
 
-  return (
-    <g
-      data-finger={name}
-      transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) rotate(${splayDeg.toFixed(1)})`}
-    >
-      {/* Inter-finger ambient shadow cast onto adjacent palm */}
-      <ellipse cx={mirror * 2.5} cy={-h1 * 0.35} rx={w1 * 0.65} ry={h1 * 0.55} fill={palette.skinDeepShadow} opacity="0.16" />
+  // Subtle inter-finger shadow valleys
+  const valleys = [
+    geometry.body[9], // little-ring
+    geometry.body[15], // ring-middle
+    geometry.body[21], // middle-index
+  ];
 
-      {/* Proximal segment (joint pivot at 0,0) */}
-      <g transform={`translate(0, 0)`}>
-        <path
-          d={`M ${-w1 / 2} 2 L ${-w2 / 2} ${-h1} A ${w2 / 2} ${w2 * 0.45} 0 0 1 ${w2 / 2} ${-h1} L ${w1 / 2} 2 Z`}
-          fill={`url(#skinHand-${mirror < 0 ? 'L' : 'R'})`}
-        />
-        {/* Shadow-side 2u contour */}
-        <path
-          d={`M ${mirror > 0 ? w1 / 2 : -w1 / 2} 1 L ${mirror > 0 ? w2 / 2 : -w2 / 2} ${-h1}`}
-          fill="none"
-          stroke={palette.skinDeepShadow}
-          strokeWidth="2"
-          strokeOpacity="0.48"
-        />
-        {/* Knuckle crease */}
-        <path
-          d={`M ${-w2 * 0.35} ${-h1 * 0.92} Q 0 ${-h1 * 0.85} ${w2 * 0.35} ${-h1 * 0.92}`}
-          fill="none"
-          stroke={palette.skinShadow}
-          strokeWidth="1.2"
-          strokeOpacity="0.4"
-        />
+  const shouldDrawPen = showPen || geometry.prop === 'pen';
+  const shouldDrawGlass = showGlass || geometry.prop === 'glass';
+  const shouldDrawPage = showPage || geometry.prop === 'page';
 
-        {/* Middle segment (joint pivot at 0, -h1) */}
-        <g transform={`translate(${(curlShift * mirror * 0.4).toFixed(1)}, ${(-h1).toFixed(1)}) rotate(${(pip * 0.08 * mirror).toFixed(1)})`}>
-          <path
-            d={`M ${-w2 / 2} 2 L ${-w3 / 2} ${-h2} A ${w3 / 2} ${w3 * 0.45} 0 0 1 ${w3 / 2} ${-h2} L ${w2 / 2} 2 Z`}
-            fill={palette.skinBase}
-          />
-          <path
-            d={`M ${mirror > 0 ? w2 / 2 : -w2 / 2} 1 L ${mirror > 0 ? w3 / 2 : -w3 / 2} ${-h2}`}
-            fill="none"
-            stroke={palette.skinDeepShadow}
-            strokeWidth="2"
-            strokeOpacity="0.45"
-          />
-
-          {/* Distal segment + subtle rounded fingernail hint */}
-          <g transform={`translate(0, ${(-h2).toFixed(1)}) rotate(${(dip * 0.06 * mirror).toFixed(1)})`}>
-            <path
-              d={`M ${-w3 / 2} 2 L ${-w3 * 0.44} ${-h3 * 0.72} Q 0 ${-h3 - 2} ${w3 * 0.44} ${-h3 * 0.72} L ${w3 / 2} 2 Z`}
-              fill={palette.skinMid}
-            />
-            <path
-              d={`M ${mirror > 0 ? w3 / 2 : -w3 / 2} 1 L ${mirror > 0 ? w3 * 0.44 : -w3 * 0.44} ${-h3 * 0.72}`}
-              fill="none"
-              stroke={palette.skinDeepShadow}
-              strokeWidth="1.8"
-              strokeOpacity="0.42"
-            />
-            {/* Faint translucent fingernail */}
-            <rect
-              x={-w3 * 0.30}
-              y={-h3 * 0.92}
-              width={w3 * 0.60}
-              height={Math.max(4, h3 * 0.45)}
-              rx={w3 * 0.25}
-              fill="#F5E5DA"
-              opacity="0.32"
-            />
-          </g>
-        </g>
+  // Optional custom raster art pack override (Section 1: /public/judges/<id>/hands/*.webp)
+  if (handArtUrl) {
+    return (
+      <g
+        data-part={`${side}-hand`}
+        data-pose={geometry.targetId}
+        transform={`scale(${(mirrorX * scale).toFixed(3)}, ${scale.toFixed(3)}) rotate(${geometry.wristRollDeg.toFixed(1)})`}
+      >
+        <image href={handArtUrl} x="-140" y="-340" width="280" height="360" />
       </g>
-    </g>
-  );
-}
-
-export function HandRig({ side, pose, palette, uid, showPen = false, showGlass = false, isFemale = false }: HandRigProps) {
-  const mirror = side === 'right' ? -1 : 1; // thumb points inward toward chest center
-  const pw = HAND_METRICS.palmWidth; // 70
-  const ph = HAND_METRICS.palmHeight; // 78
-  const ww = HAND_METRICS.wristWidth; // 52
-
-  const thumbCmc = clampJoint(pose.thumb.cmc);
-  const thumbIp = clampJoint(pose.thumb.ip);
-  const thumbAbduct = clampJoint(pose.thumb.abduct);
-  const thumbRot = (28 + thumbAbduct * 0.45 - thumbCmc * 0.25) * -mirror;
-  const thumbF1 = Math.max(0.62, Math.cos((thumbCmc * Math.PI) / 180));
-  const thumbF2 = Math.max(0.58, Math.cos((thumbIp * Math.PI) / 180));
-  const t1 = HAND_METRICS.thumbProximal * thumbF1;
-  const t2 = HAND_METRICS.thumbDistal * thumbF2;
-  const tw = HAND_METRICS.thumbWidth;
+    );
+  }
 
   return (
     <g
       data-part={`${side}-hand`}
-      transform={`rotate(${pose.wristRot.toFixed(1)})`}
+      data-pose={geometry.targetId}
+      transform={`scale(${(mirrorX * scale).toFixed(3)}, ${scale.toFixed(3)}) rotate(${geometry.wristRollDeg.toFixed(1)})`}
     >
       <defs>
-        <linearGradient id={`skinHand-${mirror < 0 ? 'L' : 'R'}`} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor={side === 'left' ? palette.skinHighlight : palette.skinShadow} />
-          <stop offset="50%" stopColor={palette.skinBase} />
-          <stop offset="100%" stopColor={side === 'left' ? palette.skinShadow : palette.skinHighlight} />
+        {/* 3-tone directional skin gradient (warm key light upper-left) */}
+        <linearGradient id={gradId} x1="12%" y1="0%" x2="88%" y2="100%">
+          <stop offset="0%" stopColor={palette.skinHighlight} />
+          <stop offset="48%" stopColor={palette.skinBase} />
+          <stop offset="100%" stopColor={palette.skinShadow} />
         </linearGradient>
+        <linearGradient id={thumbGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={palette.skinHighlight} />
+          <stop offset="56%" stopColor={palette.skinBase} />
+          <stop offset="100%" stopColor={palette.skinDeepShadow} />
+        </linearGradient>
+        <radialGradient id={shadeGradId} cx="50%" cy="62%" r="55%">
+          <stop offset="0%" stopColor={palette.skinHighlight} stopOpacity="0.26" />
+          <stop offset="70%" stopColor={palette.skinBase} stopOpacity="0" />
+          <stop offset="100%" stopColor={palette.skinDeepShadow} stopOpacity="0.24" />
+        </radialGradient>
       </defs>
 
-      {/* Wrist (52u wide) tucked cleanly into cuff */}
-      <rect x={-ww / 2} y={-8} width={ww} height={30} rx={8} fill={palette.skinMid} />
-
-      {/* Water glass tightly wrapped behind fingers when drinking */}
-      {showGlass && (
-        <g data-prop="water-glass" transform={`translate(${(-mirror * 20).toFixed(1)}, -68)`}>
+      {/* Water glass held cleanly behind fingers & wrapped by opposing thumb */}
+      {shouldDrawGlass && (
+        <g data-prop="water-glass" transform="translate(26, -158)">
           <path
-            d="M -26 -42 L 26 -42 L 21 44 L -21 44 Z"
+            d="M -52 -84 L 52 -84 L 42 86 L -42 86 Z"
             fill="#CFE8F8"
-            fillOpacity="0.46"
+            fillOpacity="0.44"
             stroke="#EEF7FC"
-            strokeWidth="2"
-            strokeOpacity="0.72"
+            strokeWidth="3.5"
+            strokeOpacity="0.78"
           />
-          <path d="M -22 2 L 22 2 L 19.5 40 L -19.5 40 Z" fill="#89C4E8" fillOpacity="0.45" />
-          <ellipse cx="0" cy="-42" rx="26" ry="6.5" fill="#E6F4FC" fillOpacity="0.32" stroke="#FFFFFF" strokeOpacity="0.7" strokeWidth="1.4" />
-          <line x1="-15" y1="-34" x2="-12" y2="34" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M -45 -8 L 45 -8 L 38 78 L -38 78 Z" fill="#82C2E8" fillOpacity="0.46" />
+          <ellipse cx="0" cy="-84" rx="52" ry="12" fill="#E6F4FC" fillOpacity="0.34" stroke="#FFFFFF" strokeOpacity="0.75" strokeWidth="2.5" />
+          <line x1="-28" y1="-66" x2="-22" y2="66" stroke="#FFFFFF" strokeOpacity="0.48" strokeWidth="5.5" strokeLinecap="round" />
         </g>
       )}
 
-      {/* Rounded palm quad (70u x 78u) */}
+      {/* Corner of paper gently pinched during page turn */}
+      {shouldDrawPage && (
+        <g data-prop="paper-corner" transform="translate(66, -242) rotate(-18)">
+          <path
+            d="M -18 -34 Q 34 -42 86 -16 L 96 76 Q 30 62 -24 72 Z"
+            fill="#F6F1E4"
+            stroke="#C7BAA2"
+            strokeWidth="2.4"
+          />
+          <line x1="2" y1="-6" x2="64" y2="6" stroke="#9B8E7A" strokeWidth="2.2" opacity="0.5" />
+          <line x1="4" y1="16" x2="66" y2="28" stroke="#9B8E7A" strokeWidth="2.2" opacity="0.42" />
+        </g>
+      )}
+
+      {/* 1. Unified Smooth Silhouette (Back/Palm + 4 Fingers) */}
+      <path d={bodyPath} fill={`url(#${gradId})`} />
+      <path d={bodyPath} fill={`url(#${shadeGradId})`} />
+
+      {/* Subtle lit-edge rim light along left contour */}
       <path
-        d={`M ${-ww / 2} 0
-            Q ${-pw / 2 - 4} ${-ph * 0.25} ${-pw / 2} ${-ph * 0.78}
-            Q 0 ${-ph - 4} ${pw / 2} ${-ph * 0.78}
-            Q ${pw / 2 + 4} ${-ph * 0.25} ${ww / 2} 0 Z`}
-        fill={`url(#skinHand-${mirror < 0 ? 'L' : 'R'})`}
+        d={bodyPath}
+        fill="none"
+        stroke={palette.skinHighlight}
+        strokeWidth="2.4"
+        strokeOpacity="0.32"
       />
-      {/* Shadow-side palm contour */}
+      {/* Shadow contour on outer ulnar edge */}
       <path
-        d={`M ${mirror > 0 ? ww / 2 : -ww / 2} 0 Q ${mirror > 0 ? pw / 2 + 4 : -pw / 2 - 4} ${-ph * 0.25} ${mirror > 0 ? pw / 2 : -pw / 2} ${-ph * 0.78}`}
+        d={bodyPath}
         fill="none"
         stroke={palette.skinDeepShadow}
-        strokeWidth="2.2"
-        strokeOpacity="0.45"
+        strokeWidth="1.8"
+        strokeOpacity="0.28"
       />
 
-      {/* Thenar bulge at thumb base */}
-      <ellipse
-        cx={mirror * 18}
-        cy={-24}
-        rx={16}
-        ry={22}
-        fill={palette.skinHighlight}
-        opacity="0.24"
-      />
+      {/* Soft inter-finger ambient shadow valleys */}
+      {valleys.map((v, i) => (
+        <ellipse
+          key={`val-${i}`}
+          cx={v.x}
+          cy={v.y + 18}
+          rx={5.5}
+          ry={34}
+          fill={palette.skinDeepShadow}
+          opacity="0.20"
+        />
+      ))}
 
-      {/* Subtle knuckle arch line */}
-      <path
-        d={`M ${-pw * 0.38} ${-ph * 0.76} Q 0 ${-ph * 0.85} ${pw * 0.38} ${-ph * 0.76}`}
-        fill="none"
-        stroke={palette.skinShadow}
-        strokeWidth="2"
-        strokeOpacity="0.32"
-        strokeLinecap="round"
-      />
-
-      {/* 4 articulated fingers (each 3 segments: proximal 34, middle 24, distal 20 scaled) */}
-      <FingerChain
-        name="little"
-        x={mirror * -25}
-        y={-ph * 0.76}
-        scale={HAND_METRICS.fingerLengthScale.little}
-        baseW={HAND_METRICS.fingerBaseWidth.little}
-        tipW={HAND_METRICS.fingerTipWidth.little}
-        angles={pose.little}
-        palette={palette}
-        mirror={-mirror}
-      />
-      <FingerChain
-        name="ring"
-        x={mirror * -9}
-        y={-ph * 0.82}
-        scale={HAND_METRICS.fingerLengthScale.ring}
-        baseW={HAND_METRICS.fingerBaseWidth.ring}
-        tipW={HAND_METRICS.fingerTipWidth.ring}
-        angles={pose.ring}
-        palette={palette}
-        mirror={-mirror}
-      />
-      <FingerChain
-        name="middle"
-        x={mirror * 8}
-        y={-ph * 0.85}
-        scale={HAND_METRICS.fingerLengthScale.middle}
-        baseW={HAND_METRICS.fingerBaseWidth.middle}
-        tipW={HAND_METRICS.fingerTipWidth.middle}
-        angles={pose.middle}
-        palette={palette}
-        mirror={-mirror}
-      />
-      <FingerChain
-        name="index"
-        x={mirror * 24}
-        y={-ph * 0.80}
-        scale={HAND_METRICS.fingerLengthScale.index}
-        baseW={HAND_METRICS.fingerBaseWidth.index}
-        tipW={HAND_METRICS.fingerTipWidth.index}
-        angles={pose.index}
-        palette={palette}
-        mirror={-mirror}
-      />
-
-      {/* Pen positioned cleanly between thumb & index when note-taking */}
-      {showPen && (
-        <g data-prop="pen" transform={`translate(${(mirror * 18).toFixed(1)}, -88) rotate(${(mirror * 32).toFixed(1)})`}>
-          <rect x="-4" y="-44" width="8" height="86" rx="3" fill="#1E293B" />
-          <rect x="-4" y="18" width="8" height="7" fill={palette.metal} />
-          <polygon points="-4,42 4,42 0,58" fill="#D4B26A" />
-          <polygon points="-1.5,52 1.5,52 0,58" fill="#111827" />
+      {/* Back-of-hand anatomy: subtle metacarpal tendons & knuckle wrinkles */}
+      {geometry.showVeinHints && (
+        <g opacity="0.22" strokeLinecap="round" fill="none">
+          <path
+            d={`M -28 -26 Q -38 -96 ${littleBase.x + 8} ${littleBase.y + 16}`}
+            stroke={palette.skinHighlight}
+            strokeWidth="4.2"
+          />
+          <path
+            d={`M -8 -22 Q -14 -102 ${ringBase.x + 12} ${ringBase.y + 14}`}
+            stroke={palette.skinHighlight}
+            strokeWidth="4.8"
+          />
+          <path
+            d={`M 10 -20 Q 12 -106 ${middleBase.x + 14} ${middleBase.y + 12}`}
+            stroke={palette.skinHighlight}
+            strokeWidth="5.2"
+          />
+          <path
+            d={`M 28 -24 Q 36 -104 ${indexBase.x + 14} ${indexBase.y + 14}`}
+            stroke={palette.skinHighlight}
+            strokeWidth="4.5"
+          />
+          {/* Faint blue-grey dorsal vein hint */}
+          <path
+            d="M -2 -34 Q 16 -84 26 -134"
+            stroke="#5D6F7A"
+            strokeWidth="2.8"
+            opacity="0.45"
+          />
         </g>
       )}
 
-      {/* 2-segment Thumb (36u + 28u) with opposition */}
-      <g
-        data-finger="thumb"
-        transform={`translate(${(mirror * 28).toFixed(1)}, -28) rotate(${thumbRot.toFixed(1)})`}
-      >
-        <path
-          d={`M ${-tw / 2} 4 L ${-tw * 0.44} ${-t1} A ${tw * 0.44} ${tw * 0.4} 0 0 1 ${tw * 0.44} ${-t1} L ${tw / 2} 4 Z`}
-          fill={`url(#skinHand-${mirror < 0 ? 'L' : 'R'})`}
-        />
-        <g transform={`translate(0, ${(-t1).toFixed(1)}) rotate(${(thumbIp * 0.14 * -mirror).toFixed(1)})`}>
-          <path
-            d={`M ${-tw * 0.44} 2 L ${-tw * 0.36} ${-t2 * 0.72} Q 0 ${-t2 - 2} ${tw * 0.36} ${-t2 * 0.72} L ${tw * 0.44} 2 Z`}
-            fill={palette.skinMid}
-          />
-          <rect
-            x={-tw * 0.24}
-            y={-t2 * 0.88}
-            width={tw * 0.48}
-            height={Math.max(5, t2 * 0.44)}
-            rx={tw * 0.2}
-            fill="#F5E5DA"
-            opacity="0.32"
-          />
+      {/* Subtle knuckle wrinkle arcs */}
+      {geometry.view === 'back' && (
+        <g stroke={palette.skinShadow} strokeWidth="2.2" strokeOpacity="0.34" fill="none" strokeLinecap="round">
+          {fingerTips.map((f, i) => {
+            const mx = (f.base.x + f.tip.x) * 0.52;
+            const my = (f.base.y + f.tip.y) * 0.52;
+            return (
+              <path
+                key={`kn-${i}`}
+                d={`M ${(mx - 9).toFixed(1)} ${(my + 2).toFixed(1)} Q ${mx.toFixed(1)} ${(my - 4).toFixed(1)} ${(mx + 9).toFixed(1)} ${(my + 2).toFixed(1)}`}
+              />
+            );
+          })}
         </g>
-      </g>
+      )}
 
-      {/* Crisp shirt cuff covering wrist (extends 8u past jacket sleeve) */}
+      {/* Palm creases for open-palm & side views */}
+      {geometry.showPalmCreases && (
+        <g stroke={palette.skinDeepShadow} strokeWidth="2.6" strokeOpacity="0.24" fill="none" strokeLinecap="round">
+          {/* Life line */}
+          <path d="M 48 -142 Q 10 -106 8 -34" />
+          {/* Heart & head lines */}
+          <path d="M -52 -128 Q -6 -138 38 -118" />
+          <path d="M -38 -96 Q 6 -104 42 -82" />
+        </g>
+      )}
+
+      {/* Subtle translucent nails when viewing back/side */}
+      {geometry.showNails &&
+        fingerTips.map((f, i) => {
+          const dx = f.tip.x - f.base.x;
+          const dy = f.tip.y - f.base.y;
+          const ang = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+          return (
+            <ellipse
+              key={`nail-${i}`}
+              cx={f.tip.x - dx * 0.08}
+              cy={f.tip.y - dy * 0.06}
+              rx={f.rx}
+              ry={f.ry}
+              fill="#F5E5DA"
+              stroke={palette.skinShadow}
+              strokeOpacity="0.22"
+              strokeWidth="1.2"
+              opacity={isFemale ? '0.48' : '0.32'}
+              transform={`rotate(${ang.toFixed(1)} ${f.tip.x.toFixed(1)} ${f.tip.y.toFixed(1)})`}
+            />
+          );
+        })}
+
+      {/* Pen placed cleanly inside tripod grip */}
+      {shouldDrawPen && (
+        <g data-prop="pen" transform="translate(68, -214) rotate(36)">
+          <rect x="-8" y="-128" width="16" height="196" rx="6" fill="#1E293B" />
+          <rect x="-8" y="34" width="16" height="12" fill={palette.metal} />
+          <polygon points="-8,68 8,68 0,104" fill="#D4B26A" />
+          <polygon points="-3,88 3,88 0,104" fill="#111827" />
+          <line x1="-3" y1="-116" x2="-3" y2="24" stroke="#94A3B8" strokeWidth="2.5" opacity="0.45" />
+        </g>
+      )}
+
+      {/* 2. Separate Smooth Thumb Path (opposing contour + thenar shading) */}
+      <path d={thumbPath} fill={`url(#${thumbGradId})`} />
+      <path
+        d={thumbPath}
+        fill="none"
+        stroke={palette.skinDeepShadow}
+        strokeWidth="2.0"
+        strokeOpacity="0.30"
+      />
+      {geometry.showNails && (
+        <ellipse
+          cx={geometry.thumb[4].x - 2}
+          cy={geometry.thumb[4].y + 8}
+          rx={8.5}
+          ry={10.5}
+          fill="#F5E5DA"
+          opacity={isFemale ? '0.44' : '0.28'}
+          transform={`rotate(${geometry.view === 'back' ? 18 : -16} ${geometry.thumb[4].x.toFixed(1)} ${(geometry.thumb[4].y + 8).toFixed(1)})`}
+        />
+      )}
+
+      {/* Thenar thumb-pad soft highlight */}
+      <ellipse
+        cx="46"
+        cy="-46"
+        rx="28"
+        ry="38"
+        fill={palette.skinHighlight}
+        opacity="0.18"
+      />
+
+      {/* Crisp shirt cuff edge tucked smoothly over wrist */}
       <g data-part={`${side}-cuff-${uid}`}>
         <rect
-          x={-ww / 2 - 4}
-          y={10}
-          width={ww + 8}
-          height={18}
-          rx={3}
+          x="-58"
+          y="4"
+          width="116"
+          height="28"
+          rx="6"
           fill={isFemale ? palette.shirt : '#F3F5F8'}
           stroke="#CBD5E1"
-          strokeWidth="1.2"
+          strokeWidth="2.2"
         />
-        <rect
-          x={-ww / 2 - 7}
-          y={20}
-          width={ww + 14}
-          height={16}
-          rx={4}
-          fill={palette.suitMid}
-        />
+        <circle cx="-38" cy="18" r="3.6" fill="#CBD5E1" />
+        <rect x="-64" y="20" width="128" height="24" rx="7" fill={palette.suitMid} />
       </g>
     </g>
   );

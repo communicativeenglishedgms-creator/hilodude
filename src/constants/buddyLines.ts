@@ -29,6 +29,10 @@ const BUDDY_VOICE: Record<
   sorcerer_mia: { prefix: 'Greetings,', cheer: 'Pure English magic', quirk: 'my spellbook is glowing', noun: 'scholar' },
   robo_buddy: { prefix: 'Beep-boop, hello,', cheer: 'Optimal performance', quirk: 'happy circuits spinning', noun: 'human pal' },
   dino_dash: { prefix: 'Rawr-hello,', cheer: 'Stomp-tastic job', quirk: 'my tail is wagging fast', noun: 'buddy' },
+  luna_fox: { prefix: 'Starlit hello,', cheer: 'Clever as a fox', quirk: 'my fluffy tail is sparkling', noun: 'storyteller' },
+  pixel_panda: { prefix: 'Zen hello,', cheer: 'Crisp bamboo flow', quirk: 'my rhythm bars are glowing green', noun: 'pal' },
+  rocket_rani: { prefix: 'Blast-off hello,', cheer: 'Out of this world', quirk: 'boosters firing at full cheer', noun: 'captain' },
+  turbo_tortoise: { prefix: 'Steady hello,', cheer: 'Slow-and-sure victory', quirk: 'my shell badge is gleaming', noun: 'champion' },
 };
 
 // 15 distinct warm templates per situation (150 lines × tailored voice per buddy = 1,200 unique lines!)

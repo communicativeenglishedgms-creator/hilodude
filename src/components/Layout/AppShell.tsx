@@ -6,13 +6,19 @@ import {
   LogOut,
   Mic,
   Moon,
+  Sparkles,
   Sun,
   TrendingUp,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type { AppRoute } from '@/src/types';
 import { useAppStore } from '@/src/store/useAppStore';
-import { xpIntoLevel } from '@/src/utils/helpers';
+import { todayISO, xpIntoLevel } from '@/src/utils/helpers';
+import { getWordForDate } from '@/src/constants/wordBank';
+import { UiSoundService } from '@/src/services/UiSoundService';
 import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
+import { RoamingHelper } from '@/src/components/Avatar/RoamingHelper';
 import { BadgeArtwork } from '@/src/components/Badges/BadgeArtwork';
 import { HilodudeLogo } from '@/src/components/Brand/HilodudeLogo';
 
@@ -37,15 +43,25 @@ export function AppShell({ children }: { children: ReactNode }) {
     dismissBadge,
   } = useAppStore();
 
-  const [_unused, _setUnused] = useState(false);
-  void _unused;
-  void _setUnused;
+  const [sfxMuted, setSfxMuted] = useState(() => UiSoundService.isMuted());
 
   const isKids = user?.level === 'junior';
+  const skin = user?.level || 'school';
   const xpInfo = xpIntoLevel(user?.xp || 0);
+  const wotd = getWordForDate(skin, todayISO());
+
+  function handleToggleSfx() {
+    const next = UiSoundService.toggleMute();
+    setSfxMuted(next);
+    if (!next) UiSoundService.play('pop');
+  }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F8FC] dark:bg-[#0B1120] text-slate-900 dark:text-slate-100">
+    <div
+      data-skin={skin}
+      data-world={route}
+      className="min-h-screen flex flex-col text-slate-900 dark:text-slate-100"
+    >
       {/* Clean top bar — ZERO demo banners */}
       <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 no-print">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
@@ -83,13 +99,25 @@ export function AppShell({ children }: { children: ReactNode }) {
             {user && (
               <>
                 <button
+                  type="button"
+                  onClick={() => {
+                    UiSoundService.play('pop');
+                    setRoute('practice');
+                  }}
+                  title={`Word of the Day: ${wotd.word}`}
+                  className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-200 text-xs font-extrabold hover:bg-teal-100 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                  <span>{wotd.word}</span>
+                </button>
+                <button
                   onClick={() => setRoute('profile')}
                   className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
                 >
                   <span className="text-indigo-600 dark:text-indigo-400 font-mono-num">Lv {user.levelNumber}</span>
                   <div className="w-16 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                     <div
-                      className="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-500"
+                      className="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-500 liquid-bar"
                       style={{ width: `${xpInfo.pct}%` }}
                     />
                   </div>
@@ -100,6 +128,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </div>
               </>
             )}
+
+            <button
+              type="button"
+              onClick={handleToggleSfx}
+              aria-label={sfxMuted ? 'Unmute UI sounds' : 'Mute UI sounds'}
+              title={sfxMuted ? 'Enable sound effects' : 'Mute sound effects'}
+              className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            >
+              {sfxMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
 
             <button
               onClick={toggleTheme}
@@ -200,6 +238,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
+      {/* Roaming Helper Avatar (active whenever logged in) */}
+      {user && <RoamingHelper onOpenTamilZone={() => setRoute('tamil-zone')} />}
     </div>
   );
 }

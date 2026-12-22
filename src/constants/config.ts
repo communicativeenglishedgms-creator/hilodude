@@ -129,11 +129,55 @@ export const BUDDIES: Record<BuddyId, BuddyMeta> = {
     accentColor: '#FACC15',
     voicePitch: 1.18,
   },
+  luna_fox: {
+    id: 'luna_fox',
+    name: 'Luna Fox',
+    tagline: 'Starlight Storyteller',
+    personality: 'Clever, cozy fox who loves vivid words and creative endings.',
+    catchphrase: 'Every great speaker carries a little spark of wonder!',
+    primaryColor: '#C2410C',
+    secondaryColor: '#FDBA74',
+    accentColor: '#6366F1',
+    voicePitch: 1.14,
+  },
+  pixel_panda: {
+    id: 'pixel_panda',
+    name: 'Pixel Panda',
+    tagline: 'Zen Rhythm Coach',
+    personality: 'Chill bamboo-loving buddy who keeps your pace calm and clear.',
+    catchphrase: 'Slow breaths, crisp words — smooth like bamboo!',
+    primaryColor: '#1E293B',
+    secondaryColor: '#E2E8F0',
+    accentColor: '#10B981',
+    voicePitch: 0.98,
+  },
+  rocket_rani: {
+    id: 'rocket_rani',
+    name: 'Rocket Rani',
+    tagline: 'Bold Sky Explorer',
+    personality: 'Fearless cheerleader who blasts nervous jitters into orbit.',
+    catchphrase: 'Three, two, one — let your confident voice launch!',
+    primaryColor: '#DB2777',
+    secondaryColor: '#FDE047',
+    accentColor: '#0EA5E9',
+    voicePitch: 1.17,
+  },
+  turbo_tortoise: {
+    id: 'turbo_tortoise',
+    name: 'Turbo Tortoise',
+    tagline: 'Steady Streak Master',
+    personality: 'Patient mentor who reminds you steady practice always wins.',
+    catchphrase: 'Small calm steps beat rushed leaps every single day!',
+    primaryColor: '#0F766E',
+    secondaryColor: '#99F6E4',
+    accentColor: '#F59E0B',
+    voicePitch: 0.94,
+  },
 };
 
 export const BUDDY_LIST: BuddyMeta[] = Object.values(BUDDIES);
 
-// 3 auto-rotating formal judges — NOT user-selectable
+// 8 auto-rotating formal judges — NOT user-selectable
 export const JUDGES: Record<JudgeId, JudgeMeta> = {
   judge_male: {
     id: 'judge_male',
@@ -159,9 +203,58 @@ export const JUDGES: Record<JudgeId, JudgeMeta> = {
     voicePitch: 0.86,
     voiceRate: 0.93,
   },
+  judge_meera: {
+    id: 'judge_meera',
+    name: 'Dr. Meera Nair',
+    title: 'Professor of Rhetoric',
+    department: 'Humanities Interview Board',
+    voicePitch: 1.05,
+    voiceRate: 0.95,
+  },
+  judge_imran: {
+    id: 'judge_imran',
+    name: 'Prof. Imran Qureshi',
+    title: 'Panel Lead & Mentor',
+    department: 'Executive Speaking Forum',
+    voicePitch: 0.84,
+    voiceRate: 0.94,
+  },
+  judge_priya: {
+    id: 'judge_priya',
+    name: 'Ms. Priya Deshmukh',
+    title: 'Director of People & Talent',
+    department: 'Career Readiness Panel',
+    voicePitch: 1.1,
+    voiceRate: 1.0,
+  },
+  judge_harpreet: {
+    id: 'judge_harpreet',
+    name: 'Dr. Harpreet Singh Gill',
+    title: 'Chair of Public Speaking',
+    department: 'Oral Fluency Committee',
+    voicePitch: 0.88,
+    voiceRate: 0.95,
+  },
+  judge_lakshmi: {
+    id: 'judge_lakshmi',
+    name: 'Dr. Lakshmi Venkatesh',
+    title: 'Associate Professor',
+    department: 'Young Scholars Panel',
+    voicePitch: 1.12,
+    voiceRate: 0.97,
+  },
 };
 
-export const JUDGE_ROTATION: JudgeId[] = ['judge_male', 'judge_female', 'judge_prof'];
+export const JUDGE_ROTATION: JudgeId[] = [
+  'judge_male',
+  'judge_female',
+  'judge_prof',
+  'judge_meera',
+  'judge_imran',
+  'judge_priya',
+  'judge_harpreet',
+  'judge_lakshmi',
+];
 
 export const FILLER_WORDS = [
   'um',

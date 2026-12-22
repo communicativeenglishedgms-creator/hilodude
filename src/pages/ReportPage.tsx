@@ -25,11 +25,14 @@ import { HilodudeLogo } from '@/src/components/Brand/HilodudeLogo';
 import { PdfService } from '@/src/services/PdfService';
 import { DataService } from '@/src/services/DataService';
 import { SpeechService } from '@/src/services/SpeechService';
+import { ResultLetterModal } from '@/src/components/Report/ResultLetterModal';
+import { VERDICT_DISCLAIMER } from '@/src/constants/rubrics';
 import { formatInterviewLabel, formatShortDate, highlightDiff, mistakeHeading } from '@/src/utils/helpers';
 
 export function ReportPage() {
   const { activeReport, user, settings, setRoute, pushToast, setActiveReport } = useAppStore();
   const [sharing, setSharing] = useState(false);
+  const [showLetter, setShowLetter] = useState(() => Boolean(activeReport?.verdict));
 
   if (!activeReport) {
     return (
@@ -46,6 +49,67 @@ export function ReportPage() {
   const isKids = r.level === 'junior';
   const buddy = BUDDIES[user?.buddyId || 'balu'] || BUDDIES.balu;
   const fillerData = Object.entries(r.fillerWords || {}).map(([word, count]) => ({ word, count }));
+
+  // Guard against any legacy/unattended report with zero real answers
+  const totalFeedback = (r.answerFeedback?.length || 0) + (r.modelAnswers?.length || 0);
+  const appearsUnattended =
+    (r.avgAnswerWords || 0) === 0 &&
+    (r.overallScore || 0) === 0 &&
+    totalFeedback === 0 &&
+    (r.mistakes?.length || 0) === 0;
+
+  if (appearsUnattended) {
+    return (
+      <div className="max-w-xl mx-auto py-16 px-4">
+        <div className="pop-card bg-white dark:bg-slate-900 p-8 text-center space-y-5">
+          <div className="text-5xl">🙈</div>
+          <h1 className="font-display font-bold text-3xl">Interview Not Attended Yet!</h1>
+          <p className="text-slate-600 dark:text-slate-300 text-sm leading-relaxed">
+            No spoken or typed answers were recorded for this session, so we skipped making a fake score card. Jump back in and answer even 1 or 2 questions to get a full, honest analyzed report!
+          </p>
+          <div className="flex flex-wrap gap-3 justify-center pt-2">
+            <button
+              onClick={() => setRoute('interview')}
+              className="pop-btn px-6 py-3 rounded-2xl bg-indigo-600 text-white font-extrabold text-sm"
+            >
+              Start Interview Now
+            </button>
+            <button
+              onClick={() => setRoute('home')}
+              className="px-5 py-3 rounded-2xl border-2 border-slate-300 dark:border-slate-700 font-bold text-sm"
+            >
+              Go Home
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const funnyReaction =
+    r.overallScore >= 82
+      ? {
+          emoji: '😎',
+          title: 'Panel Legend Alert!',
+          line: 'Whoa dude! Even the ceiling fan stopped spinning to clap for you! Absolute superstar energy!',
+        }
+      : r.overallScore >= 65
+      ? {
+          emoji: '🤙',
+          title: 'Almost Movie Hero!',
+          line: 'Nice talking! You gave solid answers — just polish two tiny slips and the panel will hand you a samosa and a trophy!',
+        }
+      : r.overallScore >= 40
+      ? {
+          emoji: '😜',
+          title: 'Warm-Up Round Complete!',
+          line: 'Haha, that interview was spicier than roadside bajji! No worries — every pro started right here. Let’s giggle and level up!',
+        }
+      : {
+          emoji: '🤭',
+          title: 'Oops — Ninja Escape?',
+          line: 'Hehe, we caught a shy round! Take a deep breath, grab a smile, and try answering with one full sentence next time. I’ve got your back!',
+        };
 
   const scoreItems: Array<[string, number | null]> = [
     ['Grammar', r.scores.grammar],
@@ -74,6 +138,16 @@ export function ReportPage() {
 
   return (
     <div className="space-y-6">
+      {showLetter && r.verdict && (
+        <ResultLetterModal
+          candidateName={r.userName}
+          level={r.level}
+          verdict={r.verdict}
+          onContinueToReport={() => setShowLetter(false)}
+          onNavigate={(route) => setRoute(route)}
+        />
+      )}
+
       {/* Live progressive finalizing banner */}
       {r.isPartial && (
         <div className="rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 px-4 py-3 flex items-center gap-3 text-sm font-semibold text-indigo-800 dark:text-indigo-200">
@@ -98,6 +172,21 @@ export function ReportPage() {
         </div>
         <div className="shrink-0">
           <BuddyAvatar buddyId={user?.buddyId || 'balu'} emotion="happy" size="lg" customBuddies={settings.customBuddies} />
+        </div>
+      </section>
+
+      {/* Funny Friendly Performance Reaction */}
+      <section className="pop-card bg-gradient-to-r from-amber-100 via-orange-50 to-pink-100 dark:from-amber-950/45 dark:via-slate-900 dark:to-pink-950/40 p-5 flex items-center gap-4">
+        <div className="text-4xl sm:text-5xl buddy-bounce shrink-0" aria-hidden="true">
+          {funnyReaction.emoji}
+        </div>
+        <div className="space-y-0.5">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-orange-700 dark:text-amber-300">
+            {buddy.name} says · {funnyReaction.title}
+          </p>
+          <p className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">
+            “{funnyReaction.line}”
+          </p>
         </div>
       </section>
 
@@ -139,6 +228,14 @@ export function ReportPage() {
           <Home className="w-4 h-4" />
           Home
         </button>
+        {r.verdict && (
+          <button
+            onClick={() => setShowLetter(true)}
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+          >
+            Result Letter ({r.verdict.verdictLabel})
+          </button>
+        )}
       </div>
 
       {/* Skill Breakdown Grid */}
@@ -337,6 +434,38 @@ export function ReportPage() {
           )}
         </section>
       )}
+      {/* Per-Answer Quote-Anchored Non-Template Feedback */}
+      {r.answerFeedback && r.answerFeedback.length > 0 && (
+        <section className="print-card rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm space-y-4">
+          <h2 className="font-display font-bold text-xl">Answer-by-Answer Coaching</h2>
+          <div className="space-y-3">
+            {r.answerFeedback.map((fb, idx) => (
+              <div key={idx} className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-4 space-y-2 border border-slate-200/60 dark:border-slate-700/60">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase text-indigo-700 dark:text-indigo-300">
+                    Q{idx + 1}: {fb.question}
+                  </p>
+                  <span className="text-xs font-mono-num font-bold text-slate-600 dark:text-slate-300">
+                    Relevance {fb.relevanceScore}/10 · Depth {fb.depthScore}/10
+                  </span>
+                </div>
+                <p className="text-xs italic text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900/70 rounded-lg px-3 py-1.5 border border-slate-200/60 dark:border-slate-700">
+                  Your quote: “{fb.quote}”
+                </p>
+                <p className="text-sm text-emerald-800 dark:text-emerald-300"><strong>Worked:</strong> {fb.whatWorked}</p>
+                <p className="text-sm text-amber-800 dark:text-amber-300"><strong>Fix:</strong> {fb.whatToFix}</p>
+                <p className="text-sm text-slate-700 dark:text-slate-200"><strong>Better version:</strong> {fb.betterVersion}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400"><strong>Micro-tip:</strong> {fb.microTip}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Mandatory AI Mock Panel Disclaimer */}
+      <p className="text-xs text-center text-slate-500 dark:text-slate-400 py-2">
+        {r.verdict?.disclaimer || VERDICT_DISCLAIMER}
+      </p>
     </div>
   );
 }

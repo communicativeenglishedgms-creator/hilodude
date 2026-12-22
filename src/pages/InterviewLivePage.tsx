@@ -7,6 +7,7 @@ import {
   PhoneOff,
   RotateCcw,
   Send,
+  SkipForward,
   Volume2,
   VolumeX,
   X,
@@ -19,7 +20,14 @@ import type {
   Viseme,
 } from '@/src/types';
 import { JUDGES } from '@/src/constants/config';
-import { pickBankQuestions } from '@/src/constants/questionBanks';
+import { WaitingHallScene } from '@/src/components/InterviewRoom/WaitingHallScene';
+import {
+  createInterviewEngineState,
+  interviewEngineReducer,
+  loadRecentQuestionHistory,
+  recordSessionQuestionHistory,
+  type InterviewEngineState,
+} from '@/src/services/InterviewEngine';
 import type { SoundCueType } from '@/src/components/Avatar/GestureScheduler';
 import { useAppStore } from '@/src/store/useAppStore';
 import { DataService } from '@/src/services/DataService';
@@ -65,13 +73,14 @@ export function InterviewLivePage() {
   const judge = JUDGES[judgeId] || JUDGES.judge_male;
   const isResuming = Boolean(setup?.resumeInterview);
 
+  const [showWaitingHall, setShowWaitingHall] = useState<boolean>(!isResuming);
   const [interviewId, setInterviewId] = useState<string | null>(setup?.resumeInterview?.id || null);
-  const [bank, setBank] = useState<string[]>([]);
   const [turns, setTurns] = useState<InterviewTurnRecord[]>(setup?.resumeInterview?.turns || []);
   const [qIndex, setQIndex] = useState<number>(setup?.resumeInterview?.currentIndex || 0);
   const [currentQuestion, setCurrentQuestion] = useState<string>('');
   const [spokenSubtitle, setSpokenSubtitle] = useState<string>('');
   const [summary, setSummary] = useState<string>(setup?.resumeInterview?.summary || '');
+  const [reactionBanner, setReactionBanner] = useState<string>('');
 
   const [activity, setActivity] = useState<AvatarActivity>('idle');
   const [emotion, setEmotion] = useState<AvatarEmotion>('neutral');
@@ -103,6 +112,7 @@ export function InterviewLivePage() {
   const turnsRef = useRef<InterviewTurnRecord[]>(turns);
   const lastAudioRef = useRef<number>(Date.now());
   const startedRef = useRef(false);
+  const engineRef = useRef<InterviewEngineState | null>(null);
 
   turnsRef.current = turns;
 
@@ -220,7 +230,11 @@ export function InterviewLivePage() {
       SpeechService.speak(text, {
         pitch: judge.voicePitch,
         rate: judge.voiceRate,
-        preferFemale: judgeId === 'judge_female',
+        preferFemale:
+          judgeId === 'judge_female' ||
+          judgeId === 'judge_meera' ||
+          judgeId === 'judge_priya' ||
+          judgeId === 'judge_lakshmi',
         onViseme: setViseme,
         onEnd: () => {
           setViseme('closed');
@@ -232,30 +246,31 @@ export function InterviewLivePage() {
     [judge.voicePitch, judge.voiceRate, judgeId]
   );
 
-  // Initialize English interview question bank & DB row once
+  // Initialize structured InterviewEngine & DB row once WaitingHall completes
   useEffect(() => {
-    if (!setup || !user || startedRef.current) return;
+    if (!setup || !user || showWaitingHall || startedRef.current) return;
     startedRef.current = true;
 
     void (async () => {
-      let customQs: string[] = [];
-      try {
-        const list = await DataService.getCustomQuestions();
-        customQs = list
-          .filter((q) => q.active && (q.level === 'all' || q.level === user.level))
-          .map((q) => q.question);
-      } catch {
-        // ignore
-      }
+      const recentHistory = loadRecentQuestionHistory(5);
+      const localSessionId = setup.resumeInterview?.id || uid('sess');
 
-      const curated = pickBankQuestions(user.level).map((q) => q.question);
-      const merged = [...customQs, ...curated];
-      setBank(merged);
+      const initialEngine = createInterviewEngineState({
+        sessionId: localSessionId,
+        level: user.level,
+        questionLimit: setup.questionLimit,
+        sessionNumber: reports.length,
+        recentSessionTexts: recentHistory,
+        seed: Date.now() % 100000,
+      });
+      engineRef.current = initialEngine;
+
+      const openingQ = initialEngine.currentQuestion?.question || 'Please introduce yourself.';
+      recordSessionQuestionHistory(localSessionId, initialEngine.askedTexts, 5);
 
       if (isResuming && setup.resumeInterview) {
-        const nextQ = merged[setup.resumeInterview.currentIndex % merged.length] || merged[0];
-        setCurrentQuestion(nextQ);
-        speakLine(`Welcome back, ${user.displayName}. Let us continue. ${nextQ}`, 'pleased');
+        setCurrentQuestion(openingQ);
+        speakLine(`Welcome back, ${user.displayName}. Let us continue. ${openingQ}`, 'pleased');
         return;
       }
 
@@ -271,7 +286,6 @@ export function InterviewLivePage() {
         pushToast('Could not sync session start, continuing locally.', 'warning');
       }
 
-      const openingQ = merged[0] || 'Please introduce yourself.';
       setCurrentQuestion(openingQ);
       const opening = `${greetingForHour()}, ${user.displayName}. Please have a seat. We will begin your English interview now. ${openingQ}`;
       speakLine(opening, 'pleased');
@@ -281,7 +295,7 @@ export function InterviewLivePage() {
       SpeechService.stopSpeaking();
       SpeechService.stopListening();
     };
-  }, [setup, user, isResuming, judgeId, speakLine, pushToast]);
+  }, [setup, user, showWaitingHall, isResuming, judgeId, reports.length, speakLine, pushToast]);
 
   function startMic() {
     SpeechService.stopSpeaking();
@@ -336,13 +350,24 @@ export function InterviewLivePage() {
 
   async function finishInterview(finalTurns: InterviewTurnRecord[]) {
     if (!user || !setup || finishing) return;
-    setFinishing(true);
     SpeechService.stopListening();
     AmbienceService.dispose();
     setMicActive(false);
     volMonitorRef.current?.stop();
     stopStream(streamRef.current);
 
+    // Do NOT generate or display a report if the learner never answered a single question
+    const answeredTurns = finalTurns.filter(
+      (t) => !t.skipped && (t.studentAnswer || '').trim().length > 0
+    );
+    if (answeredTurns.length === 0) {
+      setResumableInterview(null);
+      pushToast('You haven’t answered any questions yet — answer at least one question to unlock your detailed report!', 'info');
+      setRoute('interview');
+      return;
+    }
+
+    setFinishing(true);
     const activeId = interviewId || uid('int');
     speakLine('Thank you for your time. That concludes our English interview. Preparing your feedback report now.', 'pleased');
 
@@ -410,7 +435,7 @@ export function InterviewLivePage() {
     });
   }
 
-  async function submitAnswer(answerText: string, typedFallback: boolean) {
+  async function submitAnswer(answerText: string, typedFallback: boolean, explicitSkip = false) {
     if (!user || !setup) return;
     const durationSec = Math.max(2, Math.round((Date.now() - turnStartRef.current) / 1000));
     const turnId = uid('trn');
@@ -418,15 +443,15 @@ export function InterviewLivePage() {
       id: turnId,
       turnIndex: qIndex,
       questionText: currentQuestion,
-      studentAnswer: answerText,
-      isFollowUp: false,
+      studentAnswer: explicitSkip ? 'I am not sure — skipped' : answerText,
+      isFollowUp: Boolean(engineRef.current?.isFollowUpTurn),
       usedHint: usedHintThisTurn,
       typedFallback,
-      skipped: false,
+      skipped: explicitSkip,
       durationSec,
-      wpm: calcWpm(answerText, durationSec),
+      wpm: explicitSkip ? 0 : calcWpm(answerText, durationSec),
       pauseCount: silenceSec >= 4 ? 1 : 0,
-      fillerCounts: detectFillers(answerText),
+      fillerCounts: explicitSkip ? {} : detectFillers(answerText),
       evalJson: null,
     };
 
@@ -442,17 +467,22 @@ export function InterviewLivePage() {
       void DataService.saveTurn(interviewId, { ...newTurn, totalElapsedSec: elapsedSec }).catch(() => {});
     }
 
-    void AIService.evalTurn(user.level, currentQuestion, answerText).then((ev) => {
-      if (!ev) return;
-      setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, evalJson: ev } : t)));
-      if (interviewId) {
-        void DataService.saveTurnEval(turnId, ev).catch(() => {});
-      }
-    });
+    if (!explicitSkip) {
+      void AIService.evalTurn(user.level, currentQuestion, answerText).then((ev) => {
+        if (!ev) return;
+        setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, evalJson: ev } : t)));
+        if (interviewId) {
+          void DataService.saveTurnEval(turnId, ev).catch(() => {});
+        }
+      });
+    }
 
     const nextIdx = qIndex + 1;
 
     if (setup.questionLimit !== null && nextIdx >= setup.questionLimit) {
+      if (engineRef.current) {
+        recordSessionQuestionHistory(engineRef.current.sessionId, engineRef.current.askedTexts, 5);
+      }
       await finishInterview(nextTurns);
       return;
     }
@@ -464,30 +494,101 @@ export function InterviewLivePage() {
       return;
     }
 
-    await askNextQuestion(nextIdx, answerText, nextTurns);
+    await askNextQuestion(nextIdx, answerText, nextTurns, explicitSkip, usedHintThisTurn, silenceSec);
   }
 
-  async function askNextQuestion(nextIdx: number, lastAnswer: string, _currentTurns: InterviewTurnRecord[]) {
+  async function askNextQuestion(
+    nextIdx: number,
+    lastAnswer: string,
+    _currentTurns: InterviewTurnRecord[],
+    explicitSkip = false,
+    usedHint = false,
+    silence = 0
+  ) {
     if (!user || !setup) return;
-    const bankQ = bank[nextIdx % Math.max(1, bank.length)] || 'Could you share one achievement you are proud of?';
-    const next = await AIService.nextTurn({
-      level: user.level,
-      goal: user.goal,
-      topicType: 'english',
-      questionIndex: nextIdx + 1,
-      limit: setup.questionLimit,
-      allowFollowUp: nextIdx % 2 === 1,
-      difficulty: Math.min(5, 2 + Math.floor(nextIdx / 3)),
-      summary,
-      studentAnswer: lastAnswer,
-      nextBankQuestion: bankQ,
+    const engine = engineRef.current;
+    if (!engine) return;
+
+    // Preview next candidate strictly through InterviewEngine (no repeats / similarity > 0.55)
+    const previewState = interviewEngineReducer(engine, {
+      type: 'ADVANCE_TURN',
+      turnIndex: nextIdx,
+      answer: lastAnswer,
+      usedHint,
+      silenceSec: silence,
+      explicitSkip,
+      seed: Date.now() % 100000,
     });
 
+    const bankQ = previewState.currentQuestion?.question || 'Could you share one achievement you are proud of?';
+    let aiFollowUp: string | null = null;
+    let spokenLead = '';
+    let nextEmotion: AvatarEmotion = explicitSkip ? 'pleased' : 'neutral';
+    let nextSummary = summary;
+
+    // Only request an AI follow-up when it is NOT a skip/knowledge gap
+    if (!explicitSkip && !previewState.lastReaction) {
+      const next = await AIService.nextTurn({
+        level: user.level,
+        goal: user.goal,
+        topicType: 'english',
+        questionIndex: nextIdx + 1,
+        limit: setup.questionLimit,
+        allowFollowUp: !engine.isFollowUpTurn && nextIdx % 2 === 1,
+        difficulty: previewState.difficulty,
+        summary,
+        studentAnswer: lastAnswer,
+        nextBankQuestion: bankQ,
+        askedQuestions: engine.askedTexts,
+        interviewerStyle: engine.style,
+      });
+      nextSummary = next.summaryUpdate || summary;
+      nextEmotion = next.emotion || 'neutral';
+      if (next.nextAction === 'followup' && next.questionOnly) {
+        aiFollowUp = next.questionOnly;
+      } else {
+        spokenLead = next.reaction || '';
+      }
+    }
+
+    // Commit final transition through the single pure reducer (idempotency locked by turnId)
+    const committed = interviewEngineReducer(engine, {
+      type: 'ADVANCE_TURN',
+      turnIndex: nextIdx,
+      answer: lastAnswer,
+      usedHint,
+      silenceSec: silence,
+      explicitSkip,
+      aiFollowUp,
+      seed: Date.now() % 100000,
+    });
+    engineRef.current = committed;
+    recordSessionQuestionHistory(committed.sessionId, committed.askedTexts, 5);
+
+    const finalQ = committed.currentQuestion?.question || bankQ;
+    const reaction = committed.lastReaction || spokenLead;
+    if (committed.lastReaction) {
+      setReactionBanner(committed.lastReaction);
+      window.setTimeout(() => setReactionBanner(''), 4500);
+    } else {
+      setReactionBanner('');
+    }
+
     setQIndex(nextIdx);
-    setSummary(next.summaryUpdate || summary);
-    setCurrentQuestion(next.questionOnly || bankQ);
+    setSummary(nextSummary);
+    setCurrentQuestion(finalQ);
     turnStartRef.current = Date.now();
-    speakLine(next.spokenText || bankQ, next.emotion || 'neutral');
+    const spoken = reaction ? `${reaction} ${finalQ}` : finalQ;
+    speakLine(spoken, nextEmotion);
+  }
+
+  function handleSkipQuestion() {
+    SpeechService.stopSpeaking();
+    SpeechService.stopListening();
+    setMicActive(false);
+    setTranscript('');
+    setInterim('');
+    void submitAnswer('I am not sure', false, true);
   }
 
   async function handleHint() {
@@ -509,6 +610,16 @@ export function InterviewLivePage() {
           </button>
         </div>
       </div>
+    );
+  }
+
+  if (showWaitingHall) {
+    return (
+      <WaitingHallScene
+        candidateName={user.displayName}
+        reducedMotion={reducedMotion}
+        onEnterRoom={() => setShowWaitingHall(false)}
+      />
     );
   }
 
@@ -548,15 +659,23 @@ export function InterviewLivePage() {
 
       {/* Candidate small corner camera tile (top right, never overlaps judge) */}
       {setup.cameraEnabled && (
-        <div className="absolute top-14 right-3 sm:right-4 z-30 w-24 sm:w-32 aspect-video rounded-xl overflow-hidden border border-amber-200/40 shadow-2xl bg-black">
+        <div className="absolute top-14 right-3 sm:right-4 z-30 w-28 sm:w-36 aspect-video rounded-xl overflow-hidden border border-amber-200/40 shadow-2xl bg-black">
           <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover -scale-x-100" />
+          <span className="absolute bottom-1 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/65 text-[10px] font-semibold text-emerald-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            Camera on
+          </span>
         </div>
       )}
 
-      {/* Gentle Hint or Silence Prompt */}
-      {(hintText || silenceSec >= 8) && (
-        <div className="absolute top-14 left-4 z-30 max-w-xs rounded-xl bg-slate-950/80 backdrop-blur-md border border-amber-300/35 text-amber-100 px-4 py-2.5 text-xs sm:text-sm shadow-xl">
-          {hintText ? `Hint: ${hintText}` : 'Take your time — you may begin whenever you are ready.'}
+      {/* Gentle Hint, Kind Reaction, or Silence Prompt */}
+      {(reactionBanner || hintText || silenceSec >= 8) && (
+        <div className="absolute top-14 left-4 z-30 max-w-xs rounded-xl bg-slate-950/82 backdrop-blur-md border border-amber-300/35 text-amber-100 px-4 py-2.5 text-xs sm:text-sm shadow-xl">
+          {reactionBanner
+            ? reactionBanner
+            : hintText
+            ? `Hint: ${hintText}`
+            : 'Take your time — you may begin whenever you are ready.'}
         </div>
       )}
 
@@ -579,6 +698,7 @@ export function InterviewLivePage() {
       >
         <RoomScene
           judgeId={judgeId}
+          outfitId={setup.outfitId}
           activity={activity}
           emotion={emotion}
           viseme={viseme}
@@ -641,6 +761,16 @@ export function InterviewLivePage() {
             >
               <Lightbulb className="w-4 h-4" />
               <span className="hidden sm:inline">{hintLoading ? '...' : 'Hint'}</span>
+            </button>
+
+            <button
+              onClick={handleSkipQuestion}
+              aria-label="Not sure, skip question"
+              title="Not sure / Skip to another topic"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-sky-200 hover:bg-white/10 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              <SkipForward className="w-4 h-4" />
+              <span className="hidden sm:inline">Skip</span>
             </button>
 
             <button

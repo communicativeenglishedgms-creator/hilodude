@@ -437,6 +437,106 @@ export function BuddyAvatar({
           </g>
         )}
 
+        {/* 9. LUNA FOX — Original Starlight Storyteller Fox */}
+        {buddyId === 'luna_fox' && (
+          <g>
+            {/* Fluffy starlight tail */}
+            <path d="M 76 96 Q 106 94 109 72 Q 92 78 78 88 Z" fill="#C2410C" />
+            <path d="M 101 80 Q 108 75 109 72 Q 100 74 96 81 Z" fill="#FFF7ED" />
+            <rect x="46" y="98" width="10" height="15" rx="5" fill="#9A3412" />
+            <rect x="64" y="98" width="10" height="15" rx="5" fill="#9A3412" />
+            <rect x="29" y="76" width="11" height="21" rx="5.5" fill="#EA580C" transform={waving ? 'rotate(-140 34 79)' : 'rotate(18 34 79)'} />
+            <rect x="80" y="76" width="11" height="21" rx="5.5" fill="#EA580C" transform="rotate(-18 85 79)" />
+            {/* Cozy indigo scarf-vest */}
+            <ellipse cx="60" cy="88" rx="20" ry="18" fill="#4338CA" />
+            <ellipse cx="60" cy="91" rx="11" ry="11" fill="#FFEDD5" />
+            <circle cx="60" cy="79" r="3.2" fill="#FDE047" />
+            {/* Pointy ears */}
+            <polygon points="35,44 39,14 54,35" fill="#C2410C" />
+            <polygon points="85,44 81,14 66,35" fill="#C2410C" />
+            <polygon points="39,40 42,22 50,35" fill="#FED7AA" />
+            <polygon points="81,40 78,22 70,35" fill="#FED7AA" />
+            {/* Head + white cheek fur */}
+            <ellipse cx="60" cy="54" rx="26" ry="22" fill="#EA580C" />
+            <path d="M 35 55 Q 46 74 60 72 Q 74 74 85 55 Q 72 58 60 62 Q 48 58 35 55 Z" fill="#FFF7ED" />
+            <polygon points="56,58 64,58 60,64" fill="#1E293B" />
+            {drawEyes('#1E293B', 49)}
+            <path d="M 52 66 Q 60 71 68 66" stroke="#7C2D12" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+          </g>
+        )}
+
+        {/* 10. PIXEL PANDA — Original Zen Rhythm Panda */}
+        {buddyId === 'pixel_panda' && (
+          <g>
+            <rect x="45" y="98" width="12" height="15" rx="6" fill="#1E293B" />
+            <rect x="63" y="98" width="12" height="15" rx="6" fill="#1E293B" />
+            <rect x="28" y="76" width="12" height="21" rx="6" fill="#1E293B" transform={waving ? 'rotate(-140 34 79)' : 'rotate(18 34 79)'} />
+            <rect x="80" y="76" width="12" height="21" rx="6" fill="#1E293B" transform="rotate(-18 86 79)" />
+            <ellipse cx="60" cy="88" rx="22" ry="18" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="2" />
+            {/* Emerald rhythm tee */}
+            <path d="M 41 79 Q 60 72 79 79 L 76 99 Q 60 104 44 99 Z" fill="#10B981" />
+            <path d="M 50 88 L 54 84 L 58 92 L 62 82 L 66 91 L 70 87" stroke="#ECFDF5" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            {/* Ears + head */}
+            <circle cx="38" cy="32" r="10" fill="#1E293B" />
+            <circle cx="82" cy="32" r="10" fill="#1E293B" />
+            <circle cx="60" cy="54" r="26" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="2" />
+            <ellipse cx="48" cy="52" rx="8.5" ry="7" fill="#1E293B" transform="rotate(-14 48 52)" />
+            <ellipse cx="72" cy="52" rx="8.5" ry="7" fill="#1E293B" transform="rotate(14 72 52)" />
+            {!showSleep && !blink ? (
+              <>
+                <circle cx={48 + eyeOffset.x * 0.6} cy={52 + eyeOffset.y * 0.6} r="2.7" fill="#F8FAFC" />
+                <circle cx={72 + eyeOffset.x * 0.6} cy={52 + eyeOffset.y * 0.6} r="2.7" fill="#F8FAFC" />
+              </>
+            ) : (
+              <path d="M 43 52 L 53 52 M 67 52 L 77 52" stroke="#F8FAFC" strokeWidth="2" strokeLinecap="round" />
+            )}
+            <ellipse cx="60" cy="60" rx="5" ry="3.2" fill="#1E293B" />
+            <path d="M 53 66 Q 60 71 67 66" stroke="#334155" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+          </g>
+        )}
+
+        {/* 11. ROCKET RANI — Original Sky-Explorer Aviator */}
+        {buddyId === 'rocket_rani' && (
+          <g>
+            {/* Tiny rocket backpack flames */}
+            <polygon points="48,104 42,119 54,108" fill="#FACC15" />
+            <polygon points="72,104 78,119 66,108" fill="#FACC15" />
+            <rect x="46" y="98" width="10" height="14" rx="5" fill="#BE185D" />
+            <rect x="64" y="98" width="10" height="14" rx="5" fill="#BE185D" />
+            <rect x="29" y="76" width="10" height="20" rx="5" fill="#DB2777" transform={waving ? 'rotate(-142 34 79)' : 'rotate(18 34 79)'} />
+            <rect x="81" y="76" width="10" height="20" rx="5" fill="#DB2777" transform="rotate(-18 86 79)" />
+            <ellipse cx="60" cy="88" rx="20" ry="18" fill="#DB2777" />
+            <circle cx="60" cy="86" r="7" fill="#FDE047" />
+            <polygon points="60,81 62,86 67,86 63,89 64,94 60,91 56,94 57,89 53,86 58,86" fill="#0EA5E9" />
+            {/* Helmet & visor */}
+            <circle cx="60" cy="52" r="26" fill="#F8FAFC" stroke="#0EA5E9" strokeWidth="3.5" />
+            <ellipse cx="60" cy="53" rx="20" ry="17" fill="#F3C9A5" />
+            <path d="M 38 40 Q 60 22 82 40 L 80 46 Q 60 36 40 46 Z" fill="#0EA5E9" opacity="0.82" />
+            <circle cx="60" cy="24" r="4" fill="#FDE047" />
+            {drawEyes('#1E293B', 54)}
+            <path d="M 52 64 Q 60 71 68 64" stroke="#9D174D" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+          </g>
+        )}
+
+        {/* 12. TURBO TORTOISE — Original Steady Streak Master */}
+        {buddyId === 'turbo_tortoise' && (
+          <g>
+            {/* Domed emerald shell peeking behind */}
+            <ellipse cx="60" cy="85" rx="29" ry="23" fill="#0F766E" stroke="#115E59" strokeWidth="2.5" />
+            <path d="M 42 74 L 60 66 L 78 74 L 74 96 L 46 96 Z" fill="#14B8A6" opacity="0.55" />
+            <rect x="44" y="99" width="12" height="14" rx="6" fill="#5EEAD4" />
+            <rect x="64" y="99" width="12" height="14" rx="6" fill="#5EEAD4" />
+            <rect x="26" y="79" width="12" height="19" rx="6" fill="#2DD4BF" transform={waving ? 'rotate(-140 32 82)' : 'rotate(20 32 82)'} />
+            <rect x="82" y="79" width="12" height="19" rx="6" fill="#2DD4BF" transform="rotate(-20 88 82)" />
+            <ellipse cx="60" cy="91" rx="16" ry="13" fill="#99F6E4" />
+            {/* Gold turbo headband */}
+            <circle cx="60" cy="54" r="23" fill="#2DD4BF" stroke="#0F766E" strokeWidth="2" />
+            <rect x="37" y="40" width="46" height="7" rx="3.5" fill="#F59E0B" />
+            {drawEyes('#134E4A', 54)}
+            <path d="M 51 64 Q 60 72 69 64" stroke="#134E4A" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+          </g>
+        )}
+
         {/* Foreground unlockable accessory (everything except cape) */}
         {!isCape && accessory && accessory !== 'none' && renderAccessory(accessory)}
 

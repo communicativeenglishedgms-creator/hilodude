@@ -68,6 +68,8 @@ export const AIService = {
     summary: string;
     studentAnswer: string;
     nextBankQuestion: string;
+    askedQuestions?: string[];
+    interviewerStyle?: string;
   }): Promise<TurnAIResult> {
     try {
       return await callProxy<TurnAIResult>('turn', params, 12000);

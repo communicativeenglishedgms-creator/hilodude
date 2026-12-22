@@ -20,9 +20,21 @@ export type BuddyId =
   | 'iron_spark'
   | 'sorcerer_mia'
   | 'robo_buddy'
-  | 'dino_dash';
+  | 'dino_dash'
+  | 'luna_fox'
+  | 'pixel_panda'
+  | 'rocket_rani'
+  | 'turbo_tortoise';
 
-export type JudgeId = 'judge_male' | 'judge_female' | 'judge_prof';
+export type JudgeId =
+  | 'judge_male'
+  | 'judge_female'
+  | 'judge_prof'
+  | 'judge_meera'
+  | 'judge_imran'
+  | 'judge_priya'
+  | 'judge_harpreet'
+  | 'judge_lakshmi';
 
 // New interviews always save 'english'. Old saved DB rows stay typed cleanly as string for read compatibility.
 export type TopicType = 'english' | (string & {});
@@ -178,6 +190,7 @@ export interface ResumableInterview {
   topicType: TopicType;
   subject: string;
   judgeId: JudgeId;
+  outfitId?: string;
   questionLimit: QuestionLimit;
   currentIndex: number;
   summary: string;
@@ -195,6 +208,7 @@ export interface InterviewSetupConfig {
   audioOnly: boolean;
   typedMode: boolean;
   judgeId: JudgeId;
+  outfitId?: string;
   resumeInterview?: ResumableInterview | null;
 }
 
@@ -263,6 +277,31 @@ export interface Report {
   previousScore?: number;
   createdAt: string;
   isPartial?: boolean;
+  answerFeedback?: Array<{
+    turnIndex: number;
+    question: string;
+    quote: string;
+    whatWorked: string;
+    whatToFix: string;
+    betterVersion: string;
+    microTip: string;
+    relevanceScore: number;
+    depthScore: number;
+  }>;
+  verdict?: {
+    compositeScore: number;
+    band: 'selected' | 'shortlisted' | 'not_selected_close' | 'not_selected_training' | 'too_short';
+    verdictLabel: string;
+    trainingStatus: 'trained' | 'almost_trained' | 'needs_training';
+    trainingLabel: string;
+    gateApplied?: string;
+    likedWithQuotes: string[];
+    concernsWithQuotes: string[];
+    threeExactFixes: string[];
+    sevenDayPlan: Array<{ day: number; focus: string; task: string; route: 'grammar-fix' | 'practice' | 'interview' }>;
+    spokenSummary: string;
+    disclaimer: string;
+  };
 }
 
 export type QuizFormat =
@@ -474,6 +513,7 @@ export type AppRoute =
   | 'grammar-fix'
   | 'progress'
   | 'profile'
+  | 'tamil-zone'
   | 'admin';
 
 export type AdminTab =

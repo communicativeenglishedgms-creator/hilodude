@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
 import { AppShell } from '@/src/components/Layout/AppShell';
@@ -17,6 +17,8 @@ import { JudgeTestPage } from '@/src/pages/JudgeTestPage';
 import { ServerSetupScreen } from '@/src/components/Setup/ServerSetupScreen';
 import { LevelUpModal } from '@/src/components/Progression/LevelUpModal';
 
+const TamilEnglishZone = lazy(() => import('@/src/components/TamilZone/TamilEnglishZone'));
+
 export default function App() {
   const {
     authReady,
@@ -32,6 +34,7 @@ export default function App() {
     xpToast,
     dismissToast,
     dismissXpToast,
+    setRoute,
   } = useAppStore();
 
   const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
@@ -104,6 +107,16 @@ export default function App() {
           <ProgressPage />
         ) : route === 'profile' ? (
           <ProfilePage />
+        ) : route === 'tamil-zone' ? (
+          <Suspense
+            fallback={
+              <div className="py-20 text-center text-sm font-semibold text-slate-500">
+                Loading English via Tamil Space...
+              </div>
+            }
+          >
+            <TamilEnglishZone embedded onClose={() => setRoute('home')} />
+          </Suspense>
         ) : (
           <HomePage />
         )}

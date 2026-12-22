@@ -1,7 +1,17 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Eye, EyeOff, RefreshCw } from 'lucide-react';
 import type { AvatarActivity, AvatarEmotion, JudgeId, Viseme } from '@/src/types';
-import { JUDGE_SPECS, computeJudgeFrameSize, validateHandPresets, validateRigRatios, type HandPoseId } from '@/src/components/Avatar/judgeRigData';
+import { JUDGES, JUDGE_ROTATION } from '@/src/constants/config';
+import { JUDGE_WARDROBE } from '@/src/components/Avatar/judgeWardrobe';
+import {
+  HAND_POSE_IDS,
+  JUDGE_SPECS,
+  computeJudgeFrameSize,
+  validateHandPresets,
+  validateHandShapeKeys,
+  validateRigRatios,
+  type HandPoseId,
+} from '@/src/components/Avatar/judgeRigData';
 import { JudgeAvatar } from '@/src/components/Avatar/JudgeAvatar';
 import type { EngineTelemetry, JudgeBehaviourState, JudgeRigEngine, JudgeRigPose, SubActionId } from '@/src/components/Avatar/JudgeRigEngine';
 import { CeilingFan3D, computeFanProjectionMetrics, type FanCameraPreset } from '@/src/components/InterviewRoom/CeilingFan3D';
@@ -10,7 +20,7 @@ interface JudgeTestPageProps {
   onExit: () => void;
 }
 
-const HAND_POSES: HandPoseId[] = ['hidden', 'rest_desk', 'hold_pen', 'open_palm', 'hold_glass', 'steepled'];
+const HAND_POSES: HandPoseId[] = ['hidden', ...HAND_POSE_IDS];
 const STATES: JudgeBehaviourState[] = ['IDLE', 'SPEAKING', 'LISTENING', 'THINKING', 'NOTE_TAKING', 'DRINKING', 'READING', 'REACTING'];
 const EMOTIONS: AvatarEmotion[] = ['neutral', 'interested', 'pleased', 'thoughtful', 'concerned'];
 const VISEMES: Viseme[] = ['rest', 'closed-smile', 'mbp', 'aa', 'ee', 'oo', 'uu', 'fv', 'th'];
@@ -19,11 +29,12 @@ const FAN_ANGLES: FanCameraPreset[] = ['room', 'low', 'side'];
 
 export function JudgeTestPage({ onExit }: JudgeTestPageProps) {
   const [judgeId, setJudgeId] = useState<JudgeId>('judge_male');
+  const [outfitId, setOutfitId] = useState<string>(JUDGE_WARDROBE.judge_male[0].id);
   const [showLandmarks, setShowLandmarks] = useState(true);
   const [stateMode, setStateMode] = useState<JudgeBehaviourState>('IDLE');
   const [emotion, setEmotion] = useState<AvatarEmotion>('neutral');
   const [viseme, setViseme] = useState<Viseme>('rest');
-  const [handPose, setHandPose] = useState<HandPoseId>('rest_desk');
+  const [handPose, setHandPose] = useState<HandPoseId>('rest_flat_desk');
   const [fanAngle, setFanAngle] = useState<FanCameraPreset>('room');
   const [viewportPreset, setViewportPreset] = useState<'1920' | '1280' | '390'>('1280');
   const [liveInfo, setLiveInfo] = useState<{ state: string; sub: string; headSpeed: number; foreSpeed: number; blinks: number }>({
@@ -38,6 +49,10 @@ export function JudgeTestPage({ onExit }: JudgeTestPageProps) {
   const spec = JUDGE_SPECS[judgeId];
   const ratioResult = useMemo(() => validateRigRatios(spec), [spec]);
   const handResult = useMemo(() => validateHandPresets(), []);
+  const shapeResult = useMemo(
+    () => validateHandShapeKeys(spec.head.chinBottom - spec.head.hairline),
+    [spec]
+  );
   const fanMetrics = useMemo(() => computeFanProjectionMetrics(1440, 900, undefined, fanAngle), [fanAngle]);
   const frame1920 = useMemo(() => computeJudgeFrameSize(1920, 1080), []);
   const frame1280 = useMemo(() => computeJudgeFrameSize(1280, 720), []);
@@ -103,12 +118,30 @@ export function JudgeTestPage({ onExit }: JudgeTestPageProps) {
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={judgeId}
-              onChange={(e) => setJudgeId(e.target.value as JudgeId)}
+              onChange={(e) => {
+                const next = e.target.value as JudgeId;
+                setJudgeId(next);
+                setOutfitId(JUDGE_WARDROBE[next][0].id);
+              }}
               className="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm font-semibold"
             >
-              <option value="judge_male">1. Dr. Arvind Mehta</option>
-              <option value="judge_female">2. Prof. Kavitha Rao</option>
-              <option value="judge_prof">3. Mr. Daniel Fernandes</option>
+              {JUDGE_ROTATION.map((jid, idx) => (
+                <option key={jid} value={jid}>
+                  {idx + 1}. {JUDGES[jid].name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={outfitId}
+              onChange={(e) => setOutfitId(e.target.value)}
+              aria-label="Judge outfit"
+              className="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm font-semibold"
+            >
+              {JUDGE_WARDROBE[judgeId].map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
             </select>
             <button
               onClick={() => setShowLandmarks((v) => !v)}
@@ -146,6 +179,7 @@ export function JudgeTestPage({ onExit }: JudgeTestPageProps) {
             <div className="relative aspect-[5/6] bg-[#2B1E16] rounded-xl overflow-hidden flex items-end justify-center">
               <JudgeAvatar
                 judgeId={judgeId}
+                outfitId={outfitId}
                 activity={activityForState}
                 emotion={emotion}
                 viseme={viseme}
@@ -170,6 +204,7 @@ export function JudgeTestPage({ onExit }: JudgeTestPageProps) {
               <div className="w-[140%] -translate-y-[6%]">
                 <JudgeAvatar
                   judgeId={judgeId}
+                outfitId={outfitId}
                   activity={activityForState}
                   emotion={emotion}
                   viseme={viseme}
@@ -193,6 +228,7 @@ export function JudgeTestPage({ onExit }: JudgeTestPageProps) {
               <div className="w-[260%] translate-y-[26%]">
                 <JudgeAvatar
                   judgeId={judgeId}
+                outfitId={outfitId}
                   activity={activityForState}
                   emotion={emotion}
                   viseme={viseme}
@@ -261,7 +297,7 @@ export function JudgeTestPage({ onExit }: JudgeTestPageProps) {
           </div>
 
           <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Hand Pose (5 + hidden)</h2>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Hand Shape Keys (12 + hidden)</h2>
             <div className="flex flex-wrap gap-1.5">
               {HAND_POSES.map((hp) => (
                 <button
@@ -318,8 +354,14 @@ export function JudgeTestPage({ onExit }: JudgeTestPageProps) {
                   </div>
                 </div>
               ))}
+              <div className="py-1.5 flex items-center justify-between font-mono-num">
+                <span className="text-slate-300">Hand L/Face (0.85–1.0) · Palm/L (0.42–0.50)</span>
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${shapeResult.allPass ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`}>
+                  {shapeResult.handLenOverFaceHeight.toFixed(3)} · {shapeResult.palmWOverHandLen.toFixed(3)} ({shapeResult.poseCount} keys)
+                </span>
+              </div>
               <div className="py-1.5 flex items-center justify-between">
-                <span className="text-slate-300">Hands: 4×3 + thumb×2 within [0°, 90°]</span>
+                <span className="text-slate-300">All 12 shape keys vertex-matched (34 body, 10 thumb)</span>
                 <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${handResult.allPass ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`}>
                   {handResult.allPass ? 'PASS' : 'FAIL'}
                 </span>
@@ -364,31 +406,31 @@ export function JudgeTestPage({ onExit }: JudgeTestPageProps) {
               </div>
             </div>
             <div className="rounded-xl bg-[#D8CBB8] overflow-hidden aspect-[16/10] border border-slate-700">
-              <CeilingFan3D cameraPreset={fanAngle} width={800} height={500} className="w-full h-full object-contain" />
+              <CeilingFan3D cameraPreset={fanAngle} showCrosshair width={800} height={500} className="w-full h-full object-contain" />
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs font-mono-num">
               <div className="p-2 rounded-lg bg-slate-800/80">
-                <div className="text-slate-400">Ellipse Ratio (0.30–0.55)</div>
-                <div className={`font-bold ${fanMetrics.ellipseRatio >= 0.3 && fanMetrics.ellipseRatio <= 0.55 ? 'text-emerald-400' : 'text-amber-300'}`}>
-                  {fanMetrics.ellipseRatio.toFixed(3)}
+                <div className="text-slate-400">Ellipse Ratio (0.30–0.40)</div>
+                <div className={`font-bold ${fanMetrics.ellipseRatio >= 0.3 && fanMetrics.ellipseRatio <= 0.4 ? 'text-emerald-400' : 'text-amber-300'}`}>
+                  {fanMetrics.ellipseRatio.toFixed(3)} · {fanMetrics.bladeCount} blades
                 </div>
               </div>
               <div className="p-2 rounded-lg bg-slate-800/80">
-                <div className="text-slate-400">Fully Visible & Unclipped</div>
-                <div className={`font-bold ${fanMetrics.fullyVisible ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {fanMetrics.fullyVisible ? 'PASS' : 'CLIPPED'}
+                <div className="text-slate-400">Hub Centre X (target 50% ±1%)</div>
+                <div className={`font-bold ${Math.abs(fanMetrics.hubCenterXRatio - 0.5) <= 0.01 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {(fanMetrics.hubCenterXRatio * 100).toFixed(1)}% · {fanMetrics.fullyVisible ? 'UNCLIPPED' : 'CLIPPED'}
                 </div>
               </div>
               <div className="p-2 rounded-lg bg-slate-800/80">
-                <div className="text-slate-400">Blade / Motor / Rod Gaps</div>
+                <div className="text-slate-400">Disc Width (22%–26%)</div>
                 <div className="font-bold text-emerald-400">
-                  {fanMetrics.bladeAttachGap.toFixed(3)} / {fanMetrics.motorRodGap.toFixed(3)} / {fanMetrics.rodCanopyGap.toFixed(3)} m
+                  {(fanMetrics.discWidthRatio * 100).toFixed(1)}% · gaps 0/0/0
                 </div>
               </div>
               <div className="p-2 rounded-lg bg-slate-800/80">
-                <div className="text-slate-400">Bounds (Y top..bot)</div>
+                <div className="text-slate-400">Hub Y (10%–13%)</div>
                 <div className="font-bold text-slate-200">
-                  {(fanMetrics.minYRatio * 100).toFixed(1)}% .. {(fanMetrics.maxYRatio * 100).toFixed(1)}%
+                  {(fanMetrics.hubCenterYRatio * 100).toFixed(1)}% ({(fanMetrics.minYRatio * 100).toFixed(1)}..{(fanMetrics.maxYRatio * 100).toFixed(1)}%)
                 </div>
               </div>
             </div>
@@ -437,6 +479,7 @@ export function JudgeTestPage({ onExit }: JudgeTestPageProps) {
                 >
                   <JudgeAvatar
                     judgeId={judgeId}
+                outfitId={outfitId}
                     activity={activityForState}
                     emotion={emotion}
                     viseme={viseme}

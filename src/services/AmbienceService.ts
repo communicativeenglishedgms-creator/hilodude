@@ -9,6 +9,12 @@ class RoomAmbienceService {
   private whooshLfo: OscillatorNode | null = null;
   private tickInterval: number | null = null;
   private corridorTimeout: number | null = null;
+  private sceneCtx: AudioContext | null = null;
+  private sceneGain: GainNode | null = null;
+  private sceneNoise: AudioBufferSourceNode | null = null;
+  private sceneOsc: OscillatorNode | null = null;
+  private sceneTimer: number | null = null;
+  private sceneActive = false;
   private running = false;
   private muted = false;
   private ducked = false;
@@ -51,15 +57,26 @@ class RoomAmbienceService {
 
   // Target ~ -30 dB when normal (0.032 linear), ducked by ~6 dB (0.016 linear) during speech
   private applyGain(rampSec = 0.35): void {
-    if (!this.ctx || !this.masterGain) return;
     const target = this.muted ? 0 : this.ducked ? 0.016 : 0.034;
-    const now = this.ctx.currentTime;
-    try {
-      this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-      this.masterGain.gain.linearRampToValueAtTime(target, now + rampSec);
-    } catch {
-      // ignore audio state race
+    if (this.ctx && this.masterGain) {
+      const now = this.ctx.currentTime;
+      try {
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
+        this.masterGain.gain.linearRampToValueAtTime(target, now + rampSec);
+      } catch {
+        // ignore audio state race
+      }
+    }
+    if (this.sceneCtx && this.sceneGain) {
+      const now = this.sceneCtx.currentTime;
+      try {
+        this.sceneGain.gain.cancelScheduledValues(now);
+        this.sceneGain.gain.setValueAtTime(this.sceneGain.gain.value, now);
+        this.sceneGain.gain.linearRampToValueAtTime(target, now + rampSec);
+      } catch {
+        // ignore audio state race
+      }
     }
   }
 
@@ -129,7 +146,7 @@ class RoomAmbienceService {
 
       const lfo = ctx.createOscillator();
       lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(1.1, ctx.currentTime); // synced to 3D fan 1.1 rev/s
+      lfo.frequency.setValueAtTime(0.75, ctx.currentTime); // synced to 3-blade ceiling fan 0.75 rev/s
       const lfoDepth = ctx.createGain();
       lfoDepth.gain.setValueAtTime(0.06, ctx.currentTime);
       lfo.connect(lfoDepth);
@@ -298,6 +315,127 @@ class RoomAmbienceService {
       this.ctx = null;
     }
     this.masterGain = null;
+  }
+
+  // Per-scene Web Audio ambient soundscapes for Real-Life Talk (starts only on user gesture)
+  public startSceneAmbience(sceneId: string): void {
+    this.stopSceneAmbience();
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') void ctx.resume();
+      this.sceneCtx = ctx;
+      this.sceneActive = true;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.connect(ctx.destination);
+      this.sceneGain = gain;
+
+      const sceneParams: Record<string, { cutoff: number; q: number; toneHz: number; chimeEveryMs: number; chimeNotes: number[] }> = {
+        grocery: { cutoff: 540, q: 0.9, toneHz: 110, chimeEveryMs: 9000, chimeNotes: [523, 659] },
+        railway: { cutoff: 420, q: 1.1, toneHz: 84, chimeEveryMs: 11000, chimeNotes: [587, 740, 880] },
+        restaurant: { cutoff: 620, q: 0.8, toneHz: 128, chimeEveryMs: 13000, chimeNotes: [1046, 1318] },
+        clinic: { cutoff: 260, q: 0.7, toneHz: 68, chimeEveryMs: 18000, chimeNotes: [440] },
+        airport: { cutoff: 340, q: 0.9, toneHz: 76, chimeEveryMs: 12000, chimeNotes: [523, 659, 784] },
+        bank: { cutoff: 290, q: 0.7, toneHz: 72, chimeEveryMs: 16000, chimeNotes: [494, 659] },
+        hotel: { cutoff: 380, q: 0.8, toneHz: 96, chimeEveryMs: 14000, chimeNotes: [392, 494, 587] },
+        bus_stand: { cutoff: 480, q: 1.0, toneHz: 92, chimeEveryMs: 10000, chimeNotes: [440, 554] },
+        bookshop: { cutoff: 250, q: 0.6, toneHz: 66, chimeEveryMs: 17000, chimeNotes: [523, 659] },
+        post_office: { cutoff: 310, q: 0.8, toneHz: 74, chimeEveryMs: 15000, chimeNotes: [494, 587] },
+        library: { cutoff: 210, q: 0.5, toneHz: 60, chimeEveryMs: 22000, chimeNotes: [392, 523] },
+        birthday_party: { cutoff: 660, q: 0.9, toneHz: 142, chimeEveryMs: 9500, chimeNotes: [523, 659, 784, 1046] },
+      };
+      const p = sceneParams[sceneId] || sceneParams.grocery;
+
+      // Soft filtered ambient bed
+      const bufLen = ctx.sampleRate * 3;
+      const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < bufLen; i++) {
+        const w = Math.random() * 2 - 1;
+        data[i] = (last + 0.04 * w) / 1.04;
+        last = data[i];
+        data[i] *= 2.4;
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf;
+      noise.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(p.cutoff, ctx.currentTime);
+      filter.Q.setValueAtTime(p.q, ctx.currentTime);
+
+      const bedGain = ctx.createGain();
+      bedGain.gain.setValueAtTime(0.45, ctx.currentTime);
+
+      noise.connect(filter);
+      filter.connect(bedGain);
+      bedGain.connect(gain);
+      noise.start();
+      this.sceneNoise = noise;
+
+      // Gentle room hum
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(p.toneHz, ctx.currentTime);
+      const oscGain = ctx.createGain();
+      oscGain.gain.setValueAtTime(0.14, ctx.currentTime);
+      osc.connect(oscGain);
+      oscGain.connect(gain);
+      osc.start();
+      this.sceneOsc = osc;
+
+      // Subtle periodic scene chime (station ding / hotel bell / cutlery glint)
+      const playChime = () => {
+        if (!this.sceneActive || !this.sceneCtx || !this.sceneGain || this.muted || document.hidden) return;
+        p.chimeNotes.forEach((hz, idx) => {
+          if (!this.sceneCtx || !this.sceneGain) return;
+          const start = this.sceneCtx.currentTime + idx * 0.22;
+          const co = this.sceneCtx.createOscillator();
+          const cg = this.sceneCtx.createGain();
+          co.type = 'sine';
+          co.frequency.setValueAtTime(hz, start);
+          cg.gain.setValueAtTime(0.0001, start);
+          cg.gain.linearRampToValueAtTime(0.14, start + 0.02);
+          cg.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
+          co.connect(cg);
+          cg.connect(this.sceneGain);
+          co.start(start);
+          co.stop(start + 0.6);
+        });
+      };
+      this.sceneTimer = window.setInterval(playChime, p.chimeEveryMs);
+      this.applyGain(1.2);
+    } catch {
+      this.sceneActive = false;
+    }
+  }
+
+  public stopSceneAmbience(): void {
+    this.sceneActive = false;
+    if (this.sceneTimer !== null) {
+      window.clearInterval(this.sceneTimer);
+      this.sceneTimer = null;
+    }
+    try {
+      this.sceneNoise?.stop();
+      this.sceneOsc?.stop();
+    } catch {
+      // ignore already stopped
+    }
+    this.sceneNoise = null;
+    this.sceneOsc = null;
+    if (this.sceneCtx) {
+      void this.sceneCtx.close().catch(() => {});
+      this.sceneCtx = null;
+    }
+    this.sceneGain = null;
   }
 }
 

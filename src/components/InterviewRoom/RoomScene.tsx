@@ -8,6 +8,7 @@ import { CeilingFan3D } from './CeilingFan3D';
 
 interface RoomSceneProps {
   judgeId: JudgeId;
+  outfitId?: string;
   activity: AvatarActivity;
   emotion: AvatarEmotion;
   viseme: Viseme;
@@ -44,6 +45,7 @@ const LIGHT_WASH: Record<DayPhase, string> = {
 
 export function RoomScene({
   judgeId,
+  outfitId,
   activity,
   emotion,
   viseme,
@@ -322,13 +324,13 @@ export function RoomScene({
         />
       </svg>
 
-      {/* 2. Real 3D-Projected Canvas 2D Ceiling Fan (fully visible top-left, 30 fps) */}
+      {/* 2. Centered 3-Blade Indian Ceiling Fan (Canvas 2D, exact 50% x, 30 fps) */}
       <div className="pointer-events-none absolute inset-0 z-10 flex items-start justify-center overflow-hidden">
         <CeilingFan3D
           reducedMotion={reducedMotion}
           width={1440}
           height={900}
-          className="w-full h-full object-cover object-[24%_top] sm:object-center"
+          className="w-full h-full object-cover object-center"
         />
       </div>
 
@@ -357,6 +359,7 @@ export function RoomScene({
         <div style={{ width: `${Math.round(frameSize.svgWidthPx)}px` }} className="shrink-0">
           <JudgeAvatar
             judgeId={judgeId}
+            outfitId={outfitId}
             activity={activity}
             emotion={emotion}
             viseme={viseme}

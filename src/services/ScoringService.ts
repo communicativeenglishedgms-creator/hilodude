@@ -11,6 +11,8 @@ import type {
 } from '@/src/types';
 import { clampScore, countWords, detectFillers, uid, vocabVarietyScore } from '@/src/utils/helpers';
 import type { FinalizeReportAIResult } from './AIService';
+import { buildNonTemplateFeedback } from './FeedbackEngine';
+import { buildVerdictResult } from './VerdictService';
 
 const LOCAL_PATTERNS: Array<{ re: RegExp; corrected: string; explanation: string; type: MistakeType }> = [
   { re: /\brevert back\b/i, corrected: 'reply', explanation: '"Revert back" is redundant — just say "reply".', type: 'word choice' },
@@ -175,7 +177,7 @@ export function buildInstantReport(params: {
   if (bodyLanguage !== null) vals.push(bodyLanguage);
   const overallScore = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10);
 
-  return {
+  const baseReport: Report = {
     id: uid('rep'),
     interviewId: params.interviewId,
     userId: params.userId,
@@ -243,6 +245,11 @@ export function buildInstantReport(params: {
     createdAt: new Date().toISOString(),
     isPartial: true,
   };
+
+  const report: Report = baseReport;
+  report.answerFeedback = buildNonTemplateFeedback(turns, level, report.mistakes);
+  report.verdict = buildVerdictResult({ report, turns });
+  return report;
 }
 
 export function mergeFinalAI(base: Report, ai: FinalizeReportAIResult | null): Report {

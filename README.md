@@ -116,5 +116,18 @@ The interview room automatically uses pure-code SVG rigs by default, and can dri
 - **Canvas size:** `1000 × 1200` (transparent background, centered at `x = 500`)
 - **Required files (if using raster mode):** `torso.webp`, `neck.webp`, `head.webp`, `eyes-sclera.webp`, `iris.webp`, `eyelid-upper.webp`, `eyelid-lower.webp`, `brow-left.webp`, `brow-right.webp`, `mouth-rest.webp`, `mouth-a.webp`, `mouth-e.webp`, `mouth-o.webp`, `mouth-m.webp`, `hair.webp`, `hand-rest.webp`
 - **Key landmarks & pivots (for Dr. Arvind Mehta default):** skull top `y=150`, hairline `y=200`, brow line `y=330`, eye line `y=355`, nose base `y=450`, mouth line `y=486`, chin `y=560`, head pivot `(500, 575)`, collar top `y=638`, shoulder line `y=735/741`.
-- Admins can inspect live landmarks, zoom levels, poses, and the 3D fan at `/#judge-test` after signing in as admin.
+- **Optional hand shape-key pack (`/public/judges/<judge-id>/hands/*.webp`):** `rest_flat_desk.webp`, `rest_loose_curl.webp`, `clasped_desk.webp`, `pen_grip.webp`, `pen_writing.webp`, `open_palm_explain.webp`, `open_palm_offer.webp`, `chin_rest.webp`, `steeple.webp`, `glass_grip.webp`, `page_pinch.webp`, `cuff_touch.webp` (recommended canvas `280 × 360`, wrist crease pivot at `(140, 340)`).
+- Admins can inspect live landmarks, zoom levels, all 12 shape-key hand poses, viewport framing, and the centered 3-blade ceiling fan crosshair at `/#judge-test` after signing in as admin.
+
+---
+
+## HILODUDE v3 Highlights — How to Try Each New Feature
+
+- **Hand rig & centered 3-blade fan:** Sign in as admin and open `/#judge-test` to inspect all 8 judges, 5 outfits each (40 total), 12 hand shape-keys, and the centered fan crosshair.
+- **English Interview Engine & Waiting Hall:** Go to **Interview → Interview Room**, choose question count, then **Mic only** or **Camera + Mic**. You’ll enter the waiting hall with Ms. Rekha Nair before meeting your judge. Try tapping **Skip** ("Not sure") to verify the easier follow-up + topic shift, or **Repeat** to replay the exact question.
+- **Answer Feedback & Result Letter:** After completing an interview, the sealed **Result Letter** opens with a spoken two-sentence verdict, training status meter, quotes, 7-day plan, and practice disclaimer.
+- **Real-Life Talk (7 scenes):** Go to **Interview → Explore Real-Life Talk** to practice in Grocery Shop, Railway Station, Restaurant, Doctor’s Clinic, Airport Check-in, Bank Counter, or Hotel Reception with live checklists, generated ambient audio, and SVG badges.
+- **Word of the Day & Pop-Craft Design:** Check the sealed Word of the Day card on **Home**, the full card on **Practice**, and the compact chip in the **top bar** (682 Junior / 493 School / 368 College words offline). Automatic level skins adapt between Junior, School, and College.
+- **Surprise Arcade & Today’s Mission:** On **Home**, track 3 daily quests, claim free Streak Freeze shields on welcome-back, and tap **Surprise Arcade** to open the **Mystery Box**, **Tongue Twister Arena** (60 twisters), **Story Spinner**, **Weekly Boss Interview** (*Riddle Dragon* / *The Dean*), and **Buddy Duel** (100 debate topics).
+
 

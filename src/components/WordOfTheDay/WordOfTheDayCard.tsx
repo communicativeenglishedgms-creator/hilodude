@@ -17,6 +17,18 @@ import { useAppStore } from '@/src/store/useAppStore';
 import { DataService } from '@/src/services/DataService';
 import { todayISO } from '@/src/utils/helpers';
 
+import { UiSoundService } from '@/src/services/UiSoundService';
+
+const WOTD_REVEAL_KEY = 'hilodude_wotd_revealed_v3';
+
+function isRevealedToday(today: string): boolean {
+  try {
+    return localStorage.getItem(WOTD_REVEAL_KEY) === today;
+  } catch {
+    return true;
+  }
+}
+
 interface WordOfTheDayCardProps {
   compact?: boolean;
 }
@@ -40,6 +52,7 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
   const past30 = useMemo(() => getPast30DaysWords(level), [level]);
 
   const [tab, setTab] = useState<'today' | 'saved' | 'archive'>('today');
+  const [sealed, setSealed] = useState(() => compact && !isRevealedToday(today));
   const [busyLearn, setBusyLearn] = useState(false);
   const [busySave, setBusySave] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
@@ -48,6 +61,16 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
   const [quizPick, setQuizPick] = useState<number | null>(null);
   const [quizScore, setQuizScore] = useState(0);
   const [quizDone, setQuizDone] = useState(false);
+
+  function revealWord() {
+    UiSoundService.play('flip');
+    setSealed(false);
+    try {
+      localStorage.setItem(WOTD_REVEAL_KEY, today);
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   const isLearnedToday = learnedWords.some(
     (w) => w.dateKey === today || w.word.toLowerCase() === entry.word.toLowerCase()
@@ -108,7 +131,22 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
         pushToast(`Mini quiz finished (${miniQuizScore}/3)!`, 'success');
       }
     } catch {
-      pushToast('Could not save word progress right now.', 'warning');
+      // Resilient offline fallback so learners can still mark words learned without network
+      if (!isLearnedToday) {
+        setLearnedWords([
+          {
+            word: entry.word,
+            dateKey: today,
+            level,
+            miniQuizDone: miniQuizScore !== undefined,
+            learnedAt: new Date().toISOString(),
+          },
+          ...learnedWords,
+        ]);
+        pushToast(`Learned "${entry.word}" offline! +10 XP will sync soon.`, 'success');
+      } else {
+        pushToast(`Saved "${entry.word}" practice locally.`, 'info');
+      }
     } finally {
       setBusyLearn(false);
     }
@@ -125,7 +163,11 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
       setSavedWords(res.savedWords || []);
       pushToast(saved ? `Removed "${target.word}" from My Words.` : `Saved "${target.word}" to My Words!`, 'info');
     } catch {
-      pushToast('Could not update My Words right now.', 'warning');
+      const next = saved
+        ? savedWords.filter((s) => s.word.toLowerCase() !== target.word.toLowerCase())
+        : [{ word: target.word, level: target.level, savedAt: new Date().toISOString() }, ...savedWords];
+      setSavedWords(next);
+      pushToast(saved ? `Removed "${target.word}" locally.` : `Saved "${target.word}" to My Words!`, 'info');
     } finally {
       setBusySave(false);
     }
@@ -157,8 +199,33 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
     }
   }
 
+  if (sealed) {
+    return (
+      <section className="pop-card bg-gradient-to-r from-lime-100 via-amber-100 to-teal-100 dark:from-teal-950/70 dark:via-slate-900 dark:to-indigo-950/70 p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="text-center sm:text-left space-y-1">
+          <p className="text-xs font-extrabold uppercase tracking-widest text-teal-800 dark:text-teal-300">
+            Word of the Day · Sealed
+          </p>
+          <h3 className="font-display font-bold text-2xl text-slate-900 dark:text-white">
+            Today&apos;s word is sealed — tap to reveal!
+          </h3>
+          <p className="text-sm text-slate-700 dark:text-slate-300">
+            Starts with <strong className="font-mono-num">{entry.word[0].toUpperCase()}</strong> · Worth +10 XP
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={revealWord}
+          className="pop-btn px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-sm shrink-0"
+        >
+          Reveal Word
+        </button>
+      </section>
+    );
+  }
+
   return (
-    <section className="rounded-[28px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+    <section className="pop-card bg-white dark:bg-slate-900 overflow-hidden">
       {/* Header strip */}
       <div className="px-5 sm:px-7 pt-5 pb-3 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2.5">

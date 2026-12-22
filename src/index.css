@@ -3,9 +3,58 @@
 
 @layer base {
   :root {
-    --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-    --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Baloo 2", "Fredoka", ui-rounded, system-ui, sans-serif;
+    --font-body: "Nunito", "Inter", ui-sans-serif, system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+    --pop-border: #1e293b;
+    --pop-shadow: 4px 4px 0 #1e293b;
+    --pop-shadow-sm: 2px 2px 0 #1e293b;
+    --pop-radius: 24px;
+    --world-accent: #4f46e5;
+    --world-bg: #f6f8fc;
+  }
+
+  .dark {
+    --pop-border: #475569;
+    --pop-shadow: 4px 4px 0 #020617;
+    --pop-shadow-sm: 2px 2px 0 #020617;
+    --world-bg: #0b1120;
+  }
+
+  /* Automatic level skins (Junior = full playful Pop-Craft, School = lighter, College = Executive calm) */
+  [data-skin="junior"] {
+    --font-display: "Baloo 2", "Fredoka", ui-rounded, system-ui, sans-serif;
+    --pop-radius: 28px;
+    --pop-shadow: 5px 5px 0 #1e293b;
+  }
+  [data-skin="school"] {
+    --font-display: "Fredoka", "Baloo 2", ui-rounded, system-ui, sans-serif;
+    --pop-radius: 22px;
+    --pop-shadow: 3px 3px 0 #1e293b;
+  }
+  [data-skin="college"] {
+    --font-display: "Nunito", "Inter", ui-sans-serif, system-ui, sans-serif;
+    --pop-radius: 16px;
+    --pop-shadow: 2px 3px 0 rgba(15, 23, 42, 0.35);
+    --world-accent: #1e3a8a;
+  }
+
+  /* Area color worlds */
+  [data-world="interview"], [data-world="interview-live"], [data-world="report"] {
+    --world-accent: #1e3a8a;
+    --world-gold: #f59e0b;
+  }
+  [data-world="practice"], [data-world="grammar-fix"] {
+    --world-accent: #0d9488;
+    --world-gold: #84cc16;
+  }
+  [data-world="progress"] {
+    --world-accent: #7c3aed;
+    --world-gold: #fb7185;
+  }
+  [data-world="profile"] {
+    --world-accent: #ea580c;
+    --world-gold: #facc15;
   }
 
   html {
@@ -15,9 +64,32 @@
   }
 
   body {
-    @apply bg-[#F6F8FC] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100 antialiased selection:bg-indigo-200 dark:selection:bg-indigo-800;
-    font-size: 18px;
+    @apply text-slate-900 dark:text-slate-100 antialiased selection:bg-amber-200 dark:selection:bg-indigo-800;
+    font-size: 17px;
     line-height: 1.55;
+    background-color: #fdf7ff;
+    background-image:
+      radial-gradient(rgba(30, 41, 59, 0.045) 1px, transparent 0),
+      linear-gradient(
+        125deg,
+        #ffe7f0 0%,
+        #e8e5ff 18%,
+        #dcf4ff 38%,
+        #e6ffe9 58%,
+        #fff7cf 78%,
+        #ffead9 100%
+      );
+    background-size: 20px 20px, 100% 100%;
+    background-attachment: fixed;
+  }
+
+  .dark body {
+    background-color: #0b1120;
+    background-image:
+      radial-gradient(rgba(248, 250, 252, 0.03) 1px, transparent 0),
+      linear-gradient(135deg, #0b1120 0%, #111827 55%, #171330 100%);
+    background-size: 20px 20px, 100% 100%;
+    background-attachment: fixed;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -28,6 +100,42 @@
   .font-mono-num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+  }
+
+  .pop-card {
+    border: 2px solid var(--pop-border);
+    border-radius: var(--pop-radius);
+    box-shadow: var(--pop-shadow);
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+  }
+  .pop-card:hover {
+    transform: translateY(-2px);
+  }
+
+  .pop-btn {
+    border: 2px solid var(--pop-border);
+    box-shadow: var(--pop-shadow-sm);
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  .pop-btn:active {
+    transform: translate(2px, 2px) scale(0.98);
+    box-shadow: 0 0 0 var(--pop-border);
+  }
+
+  .liquid-bar {
+    position: relative;
+    overflow: hidden;
+  }
+  .liquid-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+    animation: liquidShimmer 2.4s linear infinite;
+  }
+  @keyframes liquidShimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
   }
 
   button:focus-visible,
@@ -114,15 +222,39 @@
   100% { transform: scale(1.42); opacity: 0; }
 }
 
+@keyframes helperWiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-10deg) scale(1.06); }
+  40% { transform: rotate(10deg) scale(1.06); }
+  60% { transform: rotate(-6deg) scale(1.03); }
+  80% { transform: rotate(6deg) scale(1.02); }
+}
+@keyframes helperPeek {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  35% { transform: translateY(-9px) rotate(-6deg); }
+  70% { transform: translateY(-3px) rotate(5deg); }
+}
+@keyframes helperGiggle {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  15% { transform: translateX(-3px) rotate(-4deg); }
+  30% { transform: translateX(3px) rotate(4deg); }
+  45% { transform: translateX(-3px) rotate(-3deg); }
+  60% { transform: translateX(3px) rotate(3deg); }
+  75% { transform: translateX(-1px) rotate(-1deg); }
+}
+
 .fan-spin { animation: fanEllipticalSpin 1.0s linear infinite; transform-origin: center; transform-box: fill-box; }
 .fan-wobble { animation: fanWobble 2.2s ease-in-out infinite; transform-origin: center; }
 .fan-shadow { animation: fanShadowSweep 1.0s linear infinite; transform-origin: center; transform-box: fill-box; }
-.lamp-glow { animation: wallLightFlicker 0.227s ease-in-out infinite; }
+.lamp-glow { animation: wallLightFlicker 0.444s ease-in-out infinite; }
 .window-light { animation: windowLight 9s ease-in-out infinite; }
 .room-enter { animation: doorOpenFade 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .buddy-float { animation: buddyFloat 3.6s ease-in-out infinite; }
 .buddy-bounce { animation: buddyBounce 1.15s ease-in-out infinite; }
 .buddy-squash { animation: buddySquash 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+.helper-wiggle { animation: helperWiggle 1.1s ease-in-out infinite; }
+.helper-peek { animation: helperPeek 1.5s ease-in-out infinite; }
+.helper-giggle { animation: helperGiggle 0.85s ease-in-out infinite; }
 .badge-shine { animation: badgeShine 2.6s ease-in-out infinite; }
 .level-up-pop { animation: levelUpPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .think-dot-1 { animation: thinkDot 1.3s ease-in-out infinite 0s; }
@@ -137,6 +269,9 @@ body.tab-hidden .lamp-glow,
 body.tab-hidden .window-light,
 body.tab-hidden .buddy-float,
 body.tab-hidden .buddy-bounce,
+body.tab-hidden .helper-wiggle,
+body.tab-hidden .helper-peek,
+body.tab-hidden .helper-giggle,
 body.tab-hidden .badge-shine,
 body.tab-hidden .think-dot-1,
 body.tab-hidden .think-dot-2,

@@ -45,6 +45,15 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS saved_words (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, word TEXT NOT NULL, level TEXT NOT NULL DEFAULT 'school', saved_at TEXT NOT NULL, UNIQUE(user_id, word), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS medals (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, period TEXT NOT NULL, kind TEXT NOT NULL, rank INTEGER NOT NULL DEFAULT 1, awarded_at TEXT NOT NULL, UNIQUE(user_id, period, kind), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS user_prefs (user_id TEXT PRIMARY KEY, buddy_accessory TEXT NOT NULL DEFAULT 'none', profile_bg TEXT NOT NULL DEFAULT 'indigo_desk', updated_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS question_history (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL, question_id TEXT NOT NULL, question_text TEXT NOT NULL, topic TEXT DEFAULT '', asked_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS scenario_sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, scenario_id TEXT NOT NULL, score INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT '', tasks_done INTEGER NOT NULL DEFAULT 0, tasks_total INTEGER NOT NULL DEFAULT 0, transcript_json TEXT NOT NULL DEFAULT '[]', badge_name TEXT DEFAULT '', completed_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS daily_quests (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, date_key TEXT NOT NULL, quests_json TEXT NOT NULL DEFAULT '[]', chest_claimed INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, UNIQUE(user_id, date_key), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS mystery_boxes (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, reward_id TEXT NOT NULL, reward_label TEXT NOT NULL, rarity TEXT NOT NULL, opened_date TEXT NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS twister_scores (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, twister_id TEXT NOT NULL, best_accuracy INTEGER NOT NULL DEFAULT 0, best_stars INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, UNIQUE(user_id, twister_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS stories (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, words_json TEXT NOT NULL DEFAULT '[]', story_text TEXT NOT NULL, used_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS boss_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, boss_name TEXT NOT NULL, won INTEGER NOT NULL DEFAULT 0, skepticism_left INTEGER NOT NULL DEFAULT 100, completed_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS duels (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, topic TEXT NOT NULL, side TEXT NOT NULL, score INTEGER NOT NULL DEFAULT 0, won INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS cosmetics (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, value TEXT NOT NULL, unlocked_at TEXT NOT NULL, UNIQUE(user_id, kind, value), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE INDEX IF NOT EXISTS idx_interviews_user ON interviews(user_id, started_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_turns_interview ON turns(interview_id, turn_index ASC)`,
   `CREATE INDEX IF NOT EXISTS idx_reports_user ON reports(user_id, created_at DESC)`,
@@ -54,6 +63,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_word_progress_user ON word_progress(user_id, date_key DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_saved_words_user ON saved_words(user_id, saved_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_medals_user ON medals(user_id, awarded_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_question_history_user ON question_history(user_id, asked_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_scenario_sessions_user ON scenario_sessions(user_id, completed_at DESC)`,
 ];
 
 const initializedDbs = new WeakSet<DbClient>();

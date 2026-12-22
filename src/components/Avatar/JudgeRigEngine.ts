@@ -7,6 +7,13 @@ import {
   type HandPoseId,
   type ThumbJointAngles,
 } from './judgeRigData';
+import {
+  HAND_POSE_IDS,
+  interpolateHandShapes,
+  normalizeHandPoseId,
+  type HandShapePoseId,
+  type MorphedHandGeometry,
+} from './handShapeKeys';
 
 export type SoundCueType = 'paper' | 'pen' | 'glass' | 'chair';
 
@@ -225,12 +232,14 @@ export interface JudgeRigPose {
   leftHandX: number;
   leftHandVisible: boolean;
   leftHandPose: HandPoseAngles;
+  leftHandGeom: MorphedHandGeometry;
   rightArmUpperDeg: number;
   rightForearmDeg: number;
   rightHandY: number;
   rightHandX: number;
   rightHandVisible: boolean;
   rightHandPose: HandPoseAngles;
+  rightHandGeom: MorphedHandGeometry;
   // Props
   drinkProgress: number; // 0..1 (glass held when > 0.14)
   drinkGlassTiltDeg: number;
@@ -298,6 +307,8 @@ export interface EngineTelemetry {
   drinkCount: number;
   gesturesDuringListening: number;
   drinksDuringListening: number;
+  minHandTransitionMs: number;
+  usedHandPoses: HandShapePoseId[];
 }
 
 export class JudgeRigEngine {
@@ -340,6 +351,22 @@ export class JudgeRigEngine {
 
   private lHandSprings = makeHandSprings(HAND_POSE_PRESETS.rest_desk);
   private rHandSprings = makeHandSprings(HAND_POSE_PRESETS.rest_desk);
+
+  // Shape-key morph state (independent L & R so hands are never mirror copies)
+  private lFromShape: HandShapePoseId = 'rest_loose_curl';
+  private lToShape: HandShapePoseId = 'rest_loose_curl';
+  private lMorphStartMs = 0;
+  private lMorphDurMs = 460;
+
+  private rFromShape: HandShapePoseId = 'rest_flat_desk';
+  private rToShape: HandShapePoseId = 'rest_flat_desk';
+  private rMorphStartMs = 0;
+  private rMorphDurMs = 490;
+
+  // Periodic resting micro-shift (every 15–30 s)
+  private nextRestShiftMs = 18000;
+  private restShiftX = 0;
+  private restShiftY = 0;
 
   // Emotion cross-fade springs
   private emoNeutral = makeSpring(1);
@@ -402,12 +429,15 @@ export class JudgeRigEngine {
     drinkCount: 0,
     gesturesDuringListening: 0,
     drinksDuringListening: 0,
+    minHandTransitionMs: 460,
+    usedHandPoses: [],
   };
 
   constructor(onSoundCue?: (cue: SoundCueType) => void, seedRng: () => number = Math.random) {
     this.soundCb = onSoundCue;
     this.rng = seedRng;
     this.nextBlinkAtMs = 2800 + this.rng() * 3700;
+    this.nextRestShiftMs = 15000 + this.rng() * 15000;
     this.lastPose = this.snapshot('IDLE', 'none', 0, 0, HAND_POSE_PRESETS.rest_desk, HAND_POSE_PRESETS.rest_desk, 0, 0, 0, 0, 0, 'hidden');
   }
 
@@ -884,10 +914,10 @@ export class JudgeRigEngine {
       pageProgress = envelope;
       targetLArm = 8 * envelope;
       targetLFore = 16 * envelope;
-      targetLHandY = 95 * envelope;
-      targetLHandX = 65 * envelope;
+      targetLHandY = 98 * envelope;
+      targetLHandX = 68 * envelope;
       subHeadPitch = 8 * envelope;
-      if (!this.override.handPose) activeHandPose = 'rest_desk';
+      if (!this.override.handPose) activeHandPose = 'page_pinch';
       if (gp > 0.2 && !this.pageSoundPlayed) {
         this.soundCb?.('paper');
         this.pageSoundPlayed = true;
@@ -895,39 +925,39 @@ export class JudgeRigEngine {
     } else if (this.activeSub === 'adjust_cuff') {
       targetLArm = 9 * envelope;
       targetLFore = 18 * envelope;
-      targetLHandY = 90 * envelope;
-      targetLHandX = 50 * envelope;
+      targetLHandY = 92 * envelope;
+      targetLHandX = 52 * envelope;
       targetRArm = -10 * envelope;
       targetRFore = -16 * envelope;
-      targetRHandY = 95 * envelope;
-      targetRHandX = -40 * envelope;
-      if (!this.override.handPose) activeHandPose = 'rest_desk';
+      targetRHandY = 96 * envelope;
+      targetRHandX = -42 * envelope;
+      if (!this.override.handPose) activeHandPose = 'cuff_touch';
     } else if (this.activeSub === 'open_palm' && effectiveState === 'SPEAKING') {
       targetRArm = -16 * envelope;
       targetRFore = -22 * envelope;
-      targetRHandY = 148 * envelope;
-      targetRHandX = -92 * envelope;
-      if (!this.override.handPose) activeHandPose = 'open_palm';
+      targetRHandY = 152 * envelope;
+      targetRHandX = -96 * envelope;
+      if (!this.override.handPose) activeHandPose = 'open_palm_explain';
     } else if (this.activeSub === 'steepled' && effectiveState === 'SPEAKING') {
       targetLArm = 14 * envelope;
       targetLFore = 22 * envelope;
-      targetLHandY = 135 * envelope;
-      targetLHandX = 200 * envelope;
+      targetLHandY = 138 * envelope;
+      targetLHandX = 196 * envelope;
       targetRArm = -14 * envelope;
       targetRFore = -22 * envelope;
-      targetRHandY = 135 * envelope;
-      targetRHandX = -200 * envelope;
-      if (!this.override.handPose) activeHandPose = 'steepled';
+      targetRHandY = 138 * envelope;
+      targetRHandX = -196 * envelope;
+      if (!this.override.handPose) activeHandPose = 'steeple';
     } else if (this.activeSub === 'pen_note' || effectiveState === 'NOTE_TAKING') {
       penProgress = effectiveState === 'NOTE_TAKING' ? 1 : envelope;
       const stroke = Math.sin(t * 9.5) * 8 * penProgress;
       targetRArm = -10 * penProgress;
       targetRFore = -18 * penProgress + stroke * 0.12;
-      targetRHandY = 112 * penProgress;
-      targetRHandX = -65 * penProgress + stroke;
+      targetRHandY = 118 * penProgress;
+      targetRHandX = -68 * penProgress + stroke;
       subHeadPitch = 10 * penProgress;
       drinkGazeY = 5.4;
-      if (!this.override.handPose) activeHandPose = 'hold_pen';
+      if (!this.override.handPose) activeHandPose = penProgress > 0.6 ? 'pen_writing' : 'pen_grip';
       if (penProgress > 0.3 && !this.penSoundPlayed) {
         this.soundCb?.('pen');
         this.penSoundPlayed = true;
@@ -936,37 +966,62 @@ export class JudgeRigEngine {
       targetRArm = -22 * envelope;
       targetRFore = -46 * envelope;
       targetRHandY = 278 * envelope;
-      targetRHandX = -220 * envelope;
+      targetRHandX = -216 * envelope;
       subHeadRoll = -2.2 * envelope;
-      if (!this.override.handPose) activeHandPose = 'rest_desk';
+      if (!this.override.handPose) activeHandPose = 'chin_rest';
     } else if (this.activeSub === 'drink_water') {
-      if (!this.override.handPose && drinkProgress > 0.08) activeHandPose = 'hold_glass';
+      if (!this.override.handPose && drinkProgress > 0.08) activeHandPose = 'glass_grip';
     }
 
-    // Manual debug pose override
-    if (this.override.handPose && this.override.handPose !== 'hidden') {
-      const mp = this.override.handPose;
-      if (mp === 'rest_desk') {
-        targetLHandY = 88;
-        targetLHandX = 65;
-        targetRHandY = 88;
-        targetRHandX = -65;
-      } else if (mp === 'hold_pen') {
-        targetRHandY = 124;
-        targetRHandX = -85;
+    // Periodic resting hand position shift every 15–30 seconds
+    if (nowMs >= this.nextRestShiftMs) {
+      this.restShiftX = (this.rng() - 0.5) * 14;
+      this.restShiftY = (this.rng() - 0.5) * 8;
+      this.nextRestShiftMs = nowMs + 15000 + this.rng() * 15000;
+    }
+
+    // Manual debug pose override (supports all 12 shape keys + legacy aliases)
+    const normalizedOverride = this.override.handPose ? normalizeHandPoseId(this.override.handPose) : null;
+    if (normalizedOverride && normalizedOverride !== 'hidden') {
+      activeHandPose = normalizedOverride;
+      if (normalizedOverride === 'rest_flat_desk' || normalizedOverride === 'rest_loose_curl') {
+        targetLHandY = 92 + this.restShiftY;
+        targetLHandX = 72 + this.restShiftX;
+        targetRHandY = 90 - this.restShiftY;
+        targetRHandX = -76 + this.restShiftX;
+      } else if (normalizedOverride === 'clasped_desk') {
+        targetLHandY = 104;
+        targetLHandX = 212;
+        targetRHandY = 104;
+        targetRHandX = -212;
+      } else if (normalizedOverride === 'pen_grip' || normalizedOverride === 'pen_writing') {
+        targetRHandY = 128;
+        targetRHandX = -88;
         penProgress = 1;
-      } else if (mp === 'open_palm') {
-        targetRHandY = 158;
-        targetRHandX = -105;
-      } else if (mp === 'hold_glass') {
-        targetRHandY = 175;
-        targetRHandX = -125;
+      } else if (normalizedOverride === 'open_palm_explain' || normalizedOverride === 'open_palm_offer') {
+        targetRHandY = 160;
+        targetRHandX = -108;
+      } else if (normalizedOverride === 'glass_grip') {
+        targetRHandY = 178;
+        targetRHandX = -124;
         drinkProgress = 1;
-      } else if (mp === 'steepled') {
+      } else if (normalizedOverride === 'steeple') {
         targetLHandY = 148;
-        targetLHandX = 205;
+        targetLHandX = 198;
         targetRHandY = 148;
-        targetRHandX = -205;
+        targetRHandX = -198;
+      } else if (normalizedOverride === 'chin_rest') {
+        targetRHandY = 282;
+        targetRHandX = -218;
+      } else if (normalizedOverride === 'page_pinch') {
+        targetLHandY = 112;
+        targetLHandX = 74;
+        pageProgress = 1;
+      } else if (normalizedOverride === 'cuff_touch') {
+        targetLHandY = 106;
+        targetLHandX = 56;
+        targetRHandY = 110;
+        targetRHandX = -46;
       }
     }
 
@@ -1054,10 +1109,72 @@ export class JudgeRigEngine {
     if (headSpeed > this.telemetry.maxHeadSpeedDegPerSec) this.telemetry.maxHeadSpeedDegPerSec = headSpeed;
     if (foreSpeed > this.telemetry.maxForearmSpeedDegPerSec) this.telemetry.maxForearmSpeedDegPerSec = foreSpeed;
 
-    // Interpolate hand joints cleanly through preset
-    const handTargetKey: Exclude<HandPoseId, 'hidden'> =
-      activeHandPose === 'hidden' ? 'rest_desk' : activeHandPose;
-    const handTarget = cloneHandPose(HAND_POSE_PRESETS[handTargetKey]);
+    // Interpolate legacy springs + new shape-key hand morphs (always >= 350ms with ±12% organic variance)
+    const normalizedActive = normalizeHandPoseId(activeHandPose);
+    const desiredLeftShape: HandShapePoseId =
+      normalizedActive === 'hidden'
+        ? 'rest_loose_curl'
+        : normalizedActive === 'pen_grip' || normalizedActive === 'pen_writing' || normalizedActive === 'glass_grip' || normalizedActive === 'open_palm_explain' || normalizedActive === 'open_palm_offer' || normalizedActive === 'chin_rest'
+          ? 'rest_flat_desk' // left hand rests naturally instead of mirroring right hand!
+          : normalizedActive;
+    const desiredRightShape: HandShapePoseId =
+      normalizedActive === 'hidden'
+        ? 'rest_flat_desk'
+        : normalizedActive === 'page_pinch'
+          ? 'rest_loose_curl'
+          : normalizedActive;
+
+    const triggerMorph = (side: 'L' | 'R', nextShape: HandShapePoseId) => {
+      const randDur = Math.max(360, Math.round(440 * (0.88 + this.rng() * 0.24))); // ±12%, strictly >= 350ms
+      if (side === 'L' && nextShape !== this.lToShape) {
+        this.lFromShape = this.lToShape;
+        this.lToShape = nextShape;
+        this.lMorphStartMs = nowMs;
+        this.lMorphDurMs = randDur;
+        this.telemetry.minHandTransitionMs = Math.min(this.telemetry.minHandTransitionMs, randDur);
+      } else if (side === 'R' && nextShape !== this.rToShape) {
+        this.rFromShape = this.rToShape;
+        this.rToShape = nextShape;
+        this.rMorphStartMs = nowMs + 35; // slight L/R organic delay
+        this.rMorphDurMs = randDur;
+        this.telemetry.minHandTransitionMs = Math.min(this.telemetry.minHandTransitionMs, randDur);
+      }
+      if (!this.telemetry.usedHandPoses.includes(nextShape) && HAND_POSE_IDS.includes(nextShape)) {
+        this.telemetry.usedHandPoses.push(nextShape);
+      }
+    };
+    triggerMorph('L', desiredLeftShape);
+    triggerMorph('R', desiredRightShape);
+
+    const lHandGeom = interpolateHandShapes(
+      this.lFromShape,
+      this.lToShape,
+      nowMs - this.lMorphStartMs,
+      this.lMorphDurMs,
+      t,
+      false
+    );
+    const rHandGeom = interpolateHandShapes(
+      this.rFromShape,
+      this.rToShape,
+      nowMs - this.rMorphStartMs,
+      this.rMorphDurMs,
+      t + 1.4,
+      true
+    );
+
+    // Map shape key to legacy spring target for compatibility
+    const legacyTargetKey: keyof typeof HAND_POSE_PRESETS =
+      desiredRightShape === 'pen_grip' || desiredRightShape === 'pen_writing'
+        ? 'hold_pen'
+        : desiredRightShape === 'glass_grip'
+          ? 'hold_glass'
+          : desiredRightShape === 'open_palm_explain' || desiredRightShape === 'open_palm_offer'
+            ? 'open_palm'
+            : desiredRightShape === 'steeple'
+              ? 'steepled'
+              : 'rest_desk';
+    const handTarget = cloneHandPose(HAND_POSE_PRESETS[legacyTargetKey]);
     const lHandPose = stepHandSprings(this.lHandSprings, handTarget, dt);
     const rHandPose = stepHandSprings(this.rHandSprings, handTarget, dt);
 
@@ -1097,18 +1214,20 @@ export class JudgeRigEngine {
       leftHandY: lHy,
       leftHandVisible: lHy > 6,
       leftHandPose: lHandPose,
+      leftHandGeom: lHandGeom,
       rightArmUpperDeg: rArmV,
       rightForearmDeg: rForeV,
       rightHandX: rHx,
       rightHandY: rHy,
       rightHandVisible: rHy > 6,
       rightHandPose: rHandPose,
+      rightHandGeom: rHandGeom,
       drinkProgress,
       drinkGlassTiltDeg: drinkGlassTilt,
       drinkWaterShift,
       penProgress,
       pageProgress,
-      activeHandPoseId: activeHandPose,
+      activeHandPoseId: normalizedActive,
     };
 
     return this.lastPose;
@@ -1130,6 +1249,8 @@ export class JudgeRigEngine {
     viseme?: VisemeWeights,
     emotionWeights?: EmotionWeights
   ): JudgeRigPose {
+    const lGeom = interpolateHandShapes('rest_loose_curl', 'rest_loose_curl', 500, 440, 0, false);
+    const rGeom = interpolateHandShapes('rest_flat_desk', 'rest_flat_desk', 500, 440, 1.4, true);
     return {
       state,
       subAction,
@@ -1160,12 +1281,14 @@ export class JudgeRigEngine {
       leftHandY,
       leftHandVisible: leftHandY > 6,
       leftHandPose: lHandPose,
+      leftHandGeom: lGeom,
       rightArmUpperDeg: 0,
       rightForearmDeg: 0,
       rightHandX: 0,
       rightHandY,
       rightHandVisible: rightHandY > 6,
       rightHandPose: rHandPose,
+      rightHandGeom: rGeom,
       drinkProgress,
       drinkGlassTiltDeg: 0,
       drinkWaterShift: 0,

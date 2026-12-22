@@ -16,9 +16,11 @@ import {
   type SoundCueType,
 } from './JudgeRigEngine';
 import { HandRig } from './HandRig';
+import { getOutfitById } from './judgeWardrobe';
 
 export interface JudgeAvatarProps {
   judgeId: JudgeId;
+  outfitId?: string;
   activity: AvatarActivity;
   emotion: AvatarEmotion;
   viseme: Viseme;
@@ -55,9 +57,9 @@ function solveTwoBoneElbow(
   const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
   const mx = sx + a * ux;
   const my = sy + a * uy;
-  // Perpendicular outward direction (keeps elbow naturally away from torso)
-  const px = -uy * bendOutwardSign;
-  const py = ux * bendOutwardSign;
+  // Perpendicular outward direction (for downward arm uy>0: left=-1 bends left -x, right=+1 bends right +x)
+  const px = uy * bendOutwardSign;
+  const py = -ux * bendOutwardSign;
   return { ex: mx + h * px, ey: my + h * py };
 }
 
@@ -82,57 +84,114 @@ function buildTaperedBrowPath(
   ].join(' ');
 }
 
-// Renders one smooth tapered suit sleeve segment bridging (x1, y1) -> (x2, y2)
-function SleeveSegment({
-  x1,
-  y1,
-  x2,
-  y2,
-  w1,
-  w2,
-  fill,
-  highlight,
-}: {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  w1: number;
-  w2: number;
-  fill: string;
-  highlight: string;
-}) {
+function buildTaperedLimbSegment(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  w1: number,
+  w2: number
+): string {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const len = Math.max(1, Math.hypot(dx, dy));
   const nx = -dy / len;
   const ny = dx / len;
-  const p1x = x1 + nx * (w1 / 2);
-  const p1y = y1 + ny * (w1 / 2);
-  const p2x = x2 + nx * (w2 / 2);
-  const p2y = y2 + ny * (w2 / 2);
-  const p3x = x2 - nx * (w2 / 2);
-  const p3y = y2 - ny * (w2 / 2);
-  const p4x = x1 - nx * (w1 / 2);
-  const p4y = y1 - ny * (w1 / 2);
+  const p1L = { x: x1 + nx * (w1 * 0.5), y: y1 + ny * (w1 * 0.5) };
+  const p1R = { x: x1 - nx * (w1 * 0.5), y: y1 - ny * (w1 * 0.5) };
+  const p2L = { x: x2 + nx * (w2 * 0.5), y: y2 + ny * (w2 * 0.5) };
+  const p2R = { x: x2 - nx * (w2 * 0.5), y: y2 - ny * (w2 * 0.5) };
+  return `M ${p1L.x.toFixed(1)} ${p1L.y.toFixed(1)} L ${p2L.x.toFixed(1)} ${p2L.y.toFixed(1)} L ${p2R.x.toFixed(1)} ${p2R.y.toFixed(1)} L ${p1R.x.toFixed(1)} ${p1R.y.toFixed(1)} Z`;
+}
+
+// Smooth two-segment sleeve capsule (shoulder -> elbow cap -> forearm -> wrist).
+// Geometrically impossible to pinch, bowtie, or fold inside out at any bend angle.
+function CatmullSleeveTube({
+  sx,
+  sy,
+  ex,
+  ey,
+  wx,
+  wy,
+  wShoulder = 98,
+  wElbow = 82,
+  wWrist = 62,
+  fill,
+  shadow,
+  highlight,
+}: {
+  sx: number;
+  sy: number;
+  ex: number;
+  ey: number;
+  wx: number;
+  wy: number;
+  wShoulder?: number;
+  wElbow?: number;
+  wWrist?: number;
+  fill: string;
+  shadow: string;
+  highlight: string;
+}) {
+  const norm = (dx: number, dy: number) => {
+    const l = Math.max(1, Math.hypot(dx, dy));
+    return { x: -dy / l, y: dx / l, ux: dx / l, uy: dy / l };
+  };
+  const n1 = norm(ex - sx, ey - sy);
+  const n2 = norm(wx - ex, wy - ey);
+
+  const upperD = buildTaperedLimbSegment(sx, sy, ex, ey, wShoulder, wElbow);
+  const forearmD = buildTaperedLimbSegment(ex, ey, wx, wy, wElbow * 0.98, wWrist);
+
+  const dot = Math.max(-1, Math.min(1, n1.ux * n2.ux + n1.uy * n2.uy));
+  const bendDeg = (Math.acos(dot) * 180) / Math.PI;
+  const showWrinkles = bendDeg > 32;
+
   return (
     <g>
-      <path
-        d={`M ${p1x.toFixed(1)} ${p1y.toFixed(1)} L ${p2x.toFixed(1)} ${p2y.toFixed(1)} L ${p3x.toFixed(1)} ${p3y.toFixed(1)} L ${p4x.toFixed(1)} ${p4y.toFixed(1)} Z`}
-        fill={fill}
-      />
-      <circle cx={x1} cy={y1} r={w1 * 0.48} fill={fill} />
-      <circle cx={x2} cy={y2} r={w2 * 0.48} fill={fill} />
+      {/* Upper arm sleeve */}
+      <path d={upperD} fill={fill} />
+      {/* Soft rounded shoulder cap */}
+      <circle cx={sx} cy={sy} r={wShoulder * 0.49} fill={fill} />
+      {/* Smooth rounded elbow joint cap — eliminates irregular folding */}
+      <circle cx={ex} cy={ey} r={wElbow * 0.49} fill={fill} />
+      {/* Forearm sleeve connecting smoothly into cuff */}
+      <path d={forearmD} fill={fill} />
+      <circle cx={wx} cy={wy} r={wWrist * 0.49} fill={fill} />
+
+      {/* Subtle directional highlight edge along upper arm & forearm */}
       <line
-        x1={p1x}
-        y1={p1y}
-        x2={p2x}
-        y2={p2y}
+        x1={(sx + n1.x * wShoulder * 0.36).toFixed(1)}
+        y1={(sy + n1.y * wShoulder * 0.36).toFixed(1)}
+        x2={(ex + n1.x * wElbow * 0.36).toFixed(1)}
+        y2={(ey + n1.y * wElbow * 0.36).toFixed(1)}
         stroke={highlight}
-        strokeWidth="3.5"
-        strokeOpacity="0.16"
+        strokeWidth="4.2"
+        strokeOpacity="0.14"
         strokeLinecap="round"
       />
+      <line
+        x1={(ex + n2.x * wElbow * 0.34).toFixed(1)}
+        y1={(ey + n2.y * wElbow * 0.34).toFixed(1)}
+        x2={(wx + n2.x * wWrist * 0.34).toFixed(1)}
+        y2={(wy + n2.y * wWrist * 0.34).toFixed(1)}
+        stroke={highlight}
+        strokeWidth="3.6"
+        strokeOpacity="0.12"
+        strokeLinecap="round"
+      />
+
+      {/* Soft sleeve seam & elbow bend wrinkle */}
+      {showWrinkles && (
+        <g stroke={shadow} strokeWidth="2.6" strokeOpacity="0.34" fill="none" strokeLinecap="round">
+          <path
+            d={`M ${(ex - n1.x * wElbow * 0.24).toFixed(1)} ${(ey - n1.y * wElbow * 0.24).toFixed(1)} Q ${(ex + (n1.ux + n2.ux) * 8).toFixed(1)} ${(ey + (n1.uy + n2.uy) * 8).toFixed(1)} ${(ex + n2.x * wElbow * 0.16).toFixed(1)} ${(ey + n2.y * wElbow * 0.16).toFixed(1)}`}
+          />
+          <path
+            d={`M ${(ex - n2.x * wElbow * 0.18 + n2.ux * 10).toFixed(1)} ${(ey - n2.y * wElbow * 0.18 + n2.uy * 10).toFixed(1)} Q ${(ex + n2.ux * 14).toFixed(1)} ${(ey + n2.uy * 14).toFixed(1)} ${(ex + n2.x * wElbow * 0.1 + n2.ux * 12).toFixed(1)} ${(ey + n2.y * wElbow * 0.1 + n2.uy * 12).toFixed(1)}`}
+          />
+        </g>
+      )}
     </g>
   );
 }
@@ -425,6 +484,7 @@ function LandmarkOverlay({ spec }: { spec: JudgeRigSpec }) {
 
 export function JudgeAvatar({
   judgeId,
+  outfitId,
   activity,
   emotion,
   viseme,
@@ -439,7 +499,18 @@ export function JudgeAvatar({
   className = '',
 }: JudgeAvatarProps) {
   const spec = JUDGE_SPECS[judgeId] || JUDGE_SPECS.judge_male;
-  const pal = spec.palette;
+  const activeOutfit = getOutfitById(judgeId, outfitId);
+  const pal = {
+    ...spec.palette,
+    suitBase: activeOutfit.suitBase,
+    suitMid: activeOutfit.suitMid,
+    suitDark: activeOutfit.suitDark,
+    suitHighlight: activeOutfit.suitHighlight,
+    shirt: activeOutfit.shirt,
+    accent: activeOutfit.accent,
+    accentDark: activeOutfit.accentDark,
+    metal: activeOutfit.metal,
+  };
   const uid = judgeId;
 
   const internalEngineRef = useRef<JudgeRigEngine | null>(null);
@@ -786,79 +857,126 @@ export function JudgeAvatar({
             )}
           </g>
 
-          {/* COLLAR & ATTIRE (wraps neck with 14u overlap on both sides!) */}
-          {judgeId === 'judge_male' && (
-            <g data-part="attire-mehta">
-              {/* White shirt front */}
-              <path
-                d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 12} L ${cx} 960 L ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 12} L ${cx} ${spec.neck.collarBaseY + 26} Z`}
-                fill={pal.shirt}
-              />
-              {/* Pointed collar flaps overlapping neck by 14u on both sides */}
-              <path
-                d={`M ${cx - nTopHalf - spec.neck.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx - nTopHalf + 8} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 24} L ${cx - 46} ${spec.neck.collarBaseY + 46} Z`}
-                fill="#FFFFFF"
-                stroke="#CBD5E1"
-                strokeWidth="1.8"
-              />
-              <path
-                d={`M ${cx + nTopHalf + spec.neck.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx + nTopHalf - 8} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 24} L ${cx + 46} ${spec.neck.collarBaseY + 46} Z`}
-                fill="#ECEFF4"
-                stroke="#CBD5E1"
-                strokeWidth="1.8"
-              />
-              {/* Navy tie knot at (500, 700) + hanging blade */}
+          {/* COLLAR & ATTIRE — 8 swappable outfit styles, all wrapped >=14u over neck */}
+          {activeOutfit.style === 'shirt_tie' && (
+            <g data-part={`attire-${activeOutfit.id}`}>
+              <path d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 12} L ${cx} 960 L ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 12} L ${cx} ${spec.neck.collarBaseY + 26} Z`} fill={pal.shirt} />
+              <path d={`M ${cx - nTopHalf - activeOutfit.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx - nTopHalf + 8} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 24} L ${cx - 46} ${spec.neck.collarBaseY + 46} Z`} fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.8" />
+              <path d={`M ${cx + nTopHalf + activeOutfit.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx + nTopHalf - 8} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 24} L ${cx + 46} ${spec.neck.collarBaseY + 46} Z`} fill="#ECEFF4" stroke="#CBD5E1" strokeWidth="1.8" />
               <path d={`M ${cx - 24} 682 L ${cx + 24} 682 L ${cx + 17} 718 L ${cx - 17} 718 Z`} fill={pal.accentDark} />
               <path d={`M ${cx - 16} 718 L ${cx + 16} 718 L ${cx + 34} 955 L ${cx} 995 L ${cx - 34} 955 Z`} fill={pal.accent} />
-              <path d={`M ${cx - 14} 722 L ${cx - 3} 722 L ${cx - 16} 950 L ${cx - 28} 935 Z`} fill="#FFFFFF" opacity="0.09" />
-              <path d={`M ${cx - 20} 790 L ${cx + 22} 766 M ${cx - 24} 846 L ${cx + 26} 820 M ${cx - 28} 902 L ${cx + 30} 874`} stroke="#9DB9DC" strokeWidth="4" strokeOpacity="0.22" />
-              {/* Charcoal tailored jacket lapels */}
               <path d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 12} L ${cx - 205} 795 L ${cx - 148} 824 L ${cx - 182} 846 L ${cx - 12} 1060 L ${cx} 1030 L ${cx - 102} 724 Z`} fill={pal.suitDark} />
               <path d={`M ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 12} L ${cx + 205} 795 L ${cx + 148} 824 L ${cx + 182} 846 L ${cx + 12} 1060 L ${cx} 1030 L ${cx + 102} 724 Z`} fill={pal.suitDark} />
-              {/* Pocket square */}
-              <path d={`M ${cx + 145} 878 L ${cx + 258} 878 L ${cx + 258} 898 L ${cx + 145} 898 Z`} fill={pal.suitDark} />
-              <path d={`M ${cx + 160} 878 L ${cx + 188} 838 L ${cx + 212} 868 L ${cx + 232} 846 L ${cx + 244} 878 Z`} fill="#F1F5F9" />
-              <path d={`M ${cx + 184} 856 L ${cx + 196} 878`} stroke={pal.accent} strokeWidth="2.5" opacity="0.45" />
+              {activeOutfit.accessory === 'pocket_square' && (
+                <>
+                  <path d={`M ${cx + 145} 878 L ${cx + 258} 878 L ${cx + 258} 898 L ${cx + 145} 898 Z`} fill={pal.suitDark} />
+                  <path d={`M ${cx + 160} 878 L ${cx + 188} 838 L ${cx + 212} 868 L ${cx + 232} 846 L ${cx + 244} 878 Z`} fill="#F1F5F9" />
+                </>
+              )}
+              {activeOutfit.accessory === 'pocket_pen' && (
+                <rect x={cx + 195} y={822} width="12" height="58" rx="4" fill={pal.metal} stroke={pal.suitDark} strokeWidth="2" />
+              )}
             </g>
           )}
 
-          {judgeId === 'judge_female' && (
-            <g data-part="attire-rao">
-              {/* Cream blouse */}
-              <path
-                d={`M ${cx - nBaseHalf - 4} ${spec.neck.collarTopY + 10} L ${cx} 960 L ${cx + nBaseHalf + 4} ${spec.neck.collarTopY + 10} Q ${cx} ${spec.neck.collarBaseY + 46} ${cx - nBaseHalf - 4} ${spec.neck.collarTopY + 10} Z`}
-                fill={pal.shirt}
-              />
-              {/* Thin gold necklace */}
+          {activeOutfit.style === 'blazer_open' && (
+            <g data-part={`attire-${activeOutfit.id}`}>
+              <path d={`M ${cx - nBaseHalf - 4} ${spec.neck.collarTopY + 10} L ${cx} 960 L ${cx + nBaseHalf + 4} ${spec.neck.collarTopY + 10} Q ${cx} ${spec.neck.collarBaseY + 46} ${cx - nBaseHalf - 4} ${spec.neck.collarTopY + 10} Z`} fill={pal.shirt} />
               <path d={`M ${cx - 64} ${spec.neck.collarTopY + 14} Q ${cx} ${spec.neck.collarBaseY + 62} ${cx + 64} ${spec.neck.collarTopY + 14}`} fill="none" stroke={pal.metal} strokeWidth="3.5" />
               <circle cx={cx} cy={spec.neck.collarBaseY + 39} r={5.5} fill={pal.metal} />
-              {/* Blazer collar wrapping neck by 14u */}
-              <path d={`M ${cx - nTopHalf - spec.neck.collarOverlap} ${spec.neck.collarTopY + 8} L ${cx - 196} 800 L ${cx - 140} 830 L ${cx - 172} 850 L ${cx - 18} 1050 L ${cx} 1020 L ${cx - 94} 718 Z`} fill={pal.suitDark} />
-              <path d={`M ${cx + nTopHalf + spec.neck.collarOverlap} ${spec.neck.collarTopY + 8} L ${cx + 196} 800 L ${cx + 140} 830 L ${cx + 172} 850 L ${cx + 18} 1050 L ${cx} 1020 L ${cx + 94} 718 Z`} fill={pal.suitDark} />
-              {/* Blazer edge sheen */}
-              <path d={`M ${cx - 94} 718 L ${cx - 18} 1050`} stroke={pal.suitHighlight} strokeWidth="3" opacity="0.6" />
-              <path d={`M ${cx + 94} 718 L ${cx + 18} 1050`} stroke={pal.suitHighlight} strokeWidth="3" opacity="0.6" />
+              <path d={`M ${cx - nTopHalf - activeOutfit.collarOverlap} ${spec.neck.collarTopY + 8} L ${cx - 196} 800 L ${cx - 140} 830 L ${cx - 172} 850 L ${cx - 18} 1050 L ${cx} 1020 L ${cx - 94} 718 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx + nTopHalf + activeOutfit.collarOverlap} ${spec.neck.collarTopY + 8} L ${cx + 196} 800 L ${cx + 140} 830 L ${cx + 172} 850 L ${cx + 18} 1050 L ${cx} 1020 L ${cx + 94} 718 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx - 94} 718 L ${cx - 18} 1050 M ${cx + 94} 718 L ${cx + 18} 1050`} stroke={pal.suitHighlight} strokeWidth="3" opacity="0.6" />
+              {activeOutfit.accessory === 'brooch' && (
+                <circle cx={cx - 134} cy={862} r={14} fill={pal.metal} stroke={pal.accentDark} strokeWidth="3" />
+              )}
             </g>
           )}
 
-          {judgeId === 'judge_prof' && (
-            <g data-part="attire-fernandes">
-              {/* Crisp shirt collar */}
-              <path
-                d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 10} L ${cx} 800 L ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 10} L ${cx} ${spec.neck.collarBaseY + 26} Z`}
-                fill={pal.shirt}
-              />
-              <path d={`M ${cx - nTopHalf - spec.neck.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx - nTopHalf + 6} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 22} L ${cx - 46} ${spec.neck.collarBaseY + 46} Z`} fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.8" />
-              <path d={`M ${cx + nTopHalf + spec.neck.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx + nTopHalf - 6} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 22} L ${cx + 46} ${spec.neck.collarBaseY + 46} Z`} fill="#E8EDF2" stroke="#CBD5E1" strokeWidth="1.8" />
-              {/* Subtle burgundy tie inside sweater vest */}
+          {activeOutfit.style === 'sweater_vest' && (
+            <g data-part={`attire-${activeOutfit.id}`}>
+              <path d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 10} L ${cx} 800 L ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 10} L ${cx} ${spec.neck.collarBaseY + 26} Z`} fill={pal.shirt} />
+              <path d={`M ${cx - nTopHalf - activeOutfit.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx - nTopHalf + 6} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 22} L ${cx - 46} ${spec.neck.collarBaseY + 46} Z`} fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.8" />
+              <path d={`M ${cx + nTopHalf + activeOutfit.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx + nTopHalf - 6} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 22} L ${cx + 46} ${spec.neck.collarBaseY + 46} Z`} fill="#E8EDF2" stroke="#CBD5E1" strokeWidth="1.8" />
               <path d={`M ${cx - 20} 682 L ${cx + 20} 682 L ${cx + 14} 714 L ${cx - 14} 714 Z`} fill="#5B242B" />
               <path d={`M ${cx - 14} 714 L ${cx + 14} 714 L ${cx + 24} 810 L ${cx} 830 L ${cx - 24} 810 Z`} fill="#702D36" />
-              {/* Light sweater vest */}
               <path d={`M ${cx - 124} 670 L ${cx - 88} 704 L ${cx} 842 L ${cx + 88} 704 L ${cx + 124} 670 L ${cx + 165} 1180 L ${cx - 165} 1180 Z`} fill={pal.accent} />
               <path d={`M ${cx - 94} 696 L ${cx} 848 L ${cx + 94} 696`} fill="none" stroke={pal.accentDark} strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-              {/* Navy blazer lapels */}
               <path d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 12} L ${cx - 210} 800 L ${cx - 154} 830 L ${cx - 186} 852 L ${cx - 22} 1090 L ${cx - 110} 722 Z`} fill={pal.suitDark} />
               <path d={`M ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 12} L ${cx + 210} 800 L ${cx + 154} 830 L ${cx + 186} 852 L ${cx + 22} 1090 L ${cx + 110} 722 Z`} fill={pal.suitDark} />
+            </g>
+          )}
+
+          {activeOutfit.style === 'saree_drape' && (
+            <g data-part={`attire-${activeOutfit.id}`}>
+              {/* Blouse neckline */}
+              <path d={`M ${cx - nTopHalf - activeOutfit.collarOverlap} ${spec.neck.collarTopY + 10} Q ${cx} ${spec.neck.collarBaseY + 72} ${cx + nTopHalf + activeOutfit.collarOverlap} ${spec.neck.collarTopY + 10} L ${cx + 180} 1180 L ${cx - 180} 1180 Z`} fill={pal.shirt} />
+              {/* Diagonal handloom saree pallu drape */}
+              <path d={`M ${cx - 265} 715 C ${cx - 120} 670 ${cx + 60} 760 ${cx + 285} 1090 L ${cx + 285} 1190 L ${cx - 180} 1190 L ${cx - 320} 780 Z`} fill={pal.suitBase} />
+              {/* Woven gold kasavu border */}
+              <path d={`M ${cx - 252} 718 C ${cx - 112} 678 ${cx + 72} 768 ${cx + 275} 1075`} fill="none" stroke={pal.accent} strokeWidth="22" opacity="0.92" />
+              <path d={`M ${cx - 242} 726 C ${cx - 102} 686 ${cx + 80} 776 ${cx + 266} 1090`} fill="none" stroke={pal.metal} strokeWidth="5" opacity="0.85" />
+              {/* Small brooch pinning the drape */}
+              <circle cx={cx - 135} cy={788} r={14} fill={pal.metal} stroke={pal.accentDark} strokeWidth="3.5" />
+              <circle cx={cx - 135} cy={788} r={6} fill="#FFF7E2" />
+            </g>
+          )}
+
+          {activeOutfit.style === 'bandhgala' && (
+            <g data-part={`attire-${activeOutfit.id}`}>
+              {/* Crisp Mandarin/Nehru stand collar wrapping neck >=14u */}
+              <path d={`M ${cx - nTopHalf - activeOutfit.collarOverlap} ${spec.neck.collarTopY - 10} Q ${cx} ${spec.neck.collarTopY + 14} ${cx + nTopHalf + activeOutfit.collarOverlap} ${spec.neck.collarTopY - 10} L ${cx + nBaseHalf + 8} ${spec.neck.collarBaseY + 14} Q ${cx} ${spec.neck.collarBaseY + 34} ${cx - nBaseHalf - 8} ${spec.neck.collarBaseY + 14} Z`} fill={pal.suitDark} stroke={pal.suitHighlight} strokeWidth="2.5" />
+              {/* Center placket & subtle antique brass buttons */}
+              <line x1={cx} y1={spec.neck.collarBaseY + 26} x2={cx} y2={1160} stroke={pal.suitDark} strokeWidth="6" />
+              {[750, 825, 900, 975].map((by) => (
+                <circle key={by} cx={cx} cy={by} r={9} fill={pal.metal} stroke={pal.accentDark} strokeWidth="2" />
+              ))}
+              {/* Pocket square */}
+              <path d={`M ${cx + 148} 868 L ${cx + 252} 868 L ${cx + 252} 888 L ${cx + 148} 888 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx + 164} 868 L ${cx + 190} 828 L ${cx + 218} 856 L ${cx + 236} 838 L ${cx + 244} 868 Z`} fill={pal.accent} opacity="0.92" />
+            </g>
+          )}
+
+          {activeOutfit.style === 'hr_lanyard' && (
+            <g data-part={`attire-${activeOutfit.id}`}>
+              <path d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 10} L ${cx} 990 L ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 10} Z`} fill={pal.shirt} />
+              {/* Pencil-cut blazer lapels */}
+              <path d={`M ${cx - nTopHalf - activeOutfit.collarOverlap} ${spec.neck.collarTopY + 8} L ${cx - 196} 800 L ${cx - 140} 828 L ${cx - 168} 850 L ${cx - 16} 1055 L ${cx - 94} 718 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx + nTopHalf + activeOutfit.collarOverlap} ${spec.neck.collarTopY + 8} L ${cx + 196} 800 L ${cx + 140} 828 L ${cx + 168} 850 L ${cx + 16} 1055 L ${cx + 94} 718 Z`} fill={pal.suitDark} />
+              {/* Corporate ID lanyard */}
+              <path d={`M ${cx - 72} ${spec.neck.collarTopY + 8} L ${cx} 900 L ${cx + 72} ${spec.neck.collarTopY + 8}`} fill="none" stroke={pal.accent} strokeWidth="14" strokeLinejoin="round" />
+              <rect x={cx - 38} y={898} width="76" height="96" rx="10" fill="#FFFFFF" stroke={pal.accentDark} strokeWidth="4" />
+              <rect x={cx - 26} y={912} width="52" height="14" rx="4" fill={pal.accent} />
+              <circle cx={cx} cy={952} r={14} fill="#CBD5E1" />
+              <rect x={cx - 22} y={972} width="44" height="8" rx="4" fill="#94A3B8" />
+            </g>
+          )}
+
+          {activeOutfit.style === 'turban_blazer' && (
+            <g data-part={`attire-${activeOutfit.id}`}>
+              <path d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 12} L ${cx} 960 L ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 12} L ${cx} ${spec.neck.collarBaseY + 26} Z`} fill={pal.shirt} />
+              <path d={`M ${cx - nTopHalf - activeOutfit.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx - nTopHalf + 8} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 24} L ${cx - 46} ${spec.neck.collarBaseY + 46} Z`} fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.8" />
+              <path d={`M ${cx + nTopHalf + activeOutfit.collarOverlap} ${spec.neck.collarTopY + 12} L ${cx + nTopHalf - 8} ${spec.neck.collarTopY - 8} L ${cx} ${spec.neck.collarBaseY + 24} L ${cx + 46} ${spec.neck.collarBaseY + 46} Z`} fill="#ECEFF4" stroke="#CBD5E1" strokeWidth="1.8" />
+              <path d={`M ${cx - 22} 682 L ${cx + 22} 682 L ${cx + 16} 718 L ${cx - 16} 718 Z`} fill={pal.accentDark} />
+              <path d={`M ${cx - 15} 718 L ${cx + 15} 718 L ${cx + 32} 955 L ${cx} 990 L ${cx - 32} 955 Z`} fill={pal.accent} />
+              <path d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 12} L ${cx - 208} 798 L ${cx - 148} 826 L ${cx - 184} 848 L ${cx - 12} 1065 L ${cx - 104} 724 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 12} L ${cx + 208} 798 L ${cx + 148} 826 L ${cx + 184} 848 L ${cx + 12} 1065 L ${cx + 104} 724 Z`} fill={pal.suitDark} />
+              {/* Pocket square */}
+              <path d={`M ${cx + 152} 878 L ${cx + 252} 878 L ${cx + 252} 898 L ${cx + 152} 898 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx + 166} 878 L ${cx + 194} 838 L ${cx + 216} 868 L ${cx + 234} 848 L ${cx + 244} 878 Z`} fill={activeOutfit.turbanColor || '#1E3A5F'} />
+            </g>
+          )}
+
+          {activeOutfit.style === 'cardigan_chain' && (
+            <g data-part={`attire-${activeOutfit.id}`}>
+              {/* Blouse under soft knit cardigan */}
+              <path d={`M ${cx - nBaseHalf - 6} ${spec.neck.collarTopY + 10} L ${cx} 1020 L ${cx + nBaseHalf + 6} ${spec.neck.collarTopY + 10} Z`} fill={pal.shirt} />
+              <path d={`M ${cx - nTopHalf - activeOutfit.collarOverlap} ${spec.neck.collarTopY + 10} Q ${cx - 40} 760 ${cx - 10} 1120 L ${cx - 210} 1120 L ${cx - 150} 760 Z`} fill={pal.suitDark} />
+              <path d={`M ${cx + nTopHalf + activeOutfit.collarOverlap} ${spec.neck.collarTopY + 10} Q ${cx + 40} 760 ${cx + 10} 1120 L ${cx + 210} 1120 L ${cx + 150} 760 Z`} fill={pal.suitDark} />
+              {/* Cardigan knit buttons */}
+              {[840, 910, 980].map((by) => (
+                <circle key={by} cx={cx - 32} cy={by} r={9} fill={pal.accent} />
+              ))}
             </g>
           )}
         </g>
@@ -1168,26 +1286,89 @@ export function JudgeAvatar({
                 <path d={`M ${cx - 46} ${h.skullTop + 42} Q ${cx + 12} ${h.skullTop + 16} ${cx + 78} ${h.hairline + 12}`} stroke={pal.hairHighlight} strokeWidth="3.5" opacity="0.40" fill="none" strokeLinecap="round" />
               </>
             )}
+
+            {(judgeId === 'judge_meera' || judgeId === 'judge_priya' || judgeId === 'judge_lakshmi') && (
+              <>
+                <path
+                  d={`M ${cx - hw - 14} ${h.eyeLine + 24} C ${cx - hw - 18} ${h.skullTop - 22} ${cx - 56} ${h.skullTop - 40} ${cx} ${h.skullTop - 40} C ${cx + 56} ${h.skullTop - 40} ${cx + hw + 18} ${h.skullTop - 22} ${cx + hw + 14} ${h.eyeLine + 24} C ${cx + hw} ${h.hairline + 48} ${cx + 72} ${h.hairline + 12} ${cx + 8} ${h.hairline + 18} C ${cx - 64} ${h.hairline + 12} ${cx - hw} ${h.hairline + 48} ${cx - hw - 14} ${h.eyeLine + 24} Z`}
+                  fill={`url(#hairGrad-${uid})`}
+                />
+                <path d={`M ${cx - 82} ${h.skullTop + 22} Q ${cx - 24} ${h.skullTop - 8} ${cx + 54} ${h.skullTop + 12}`} stroke={pal.hairHighlight} strokeWidth="4.5" opacity="0.32" fill="none" strokeLinecap="round" />
+                {judgeId === 'judge_lakshmi' && (
+                  <>
+                    {/* Delicate beaded spectacle chain */}
+                    <path d={`M ${cx - hw - 2} ${h.eyeLine + 6} Q ${cx - hw - 16} 475 ${cx - 122} 578`} fill="none" stroke={pal.metal} strokeWidth="3" strokeDasharray="3 5" opacity="0.88" />
+                    <path d={`M ${cx + hw + 2} ${h.eyeLine + 6} Q ${cx + hw + 16} 475 ${cx + 122} 578`} fill="none" stroke={pal.metal} strokeWidth="3" strokeDasharray="3 5" opacity="0.88" />
+                  </>
+                )}
+              </>
+            )}
+
+            {judgeId === 'judge_imran' && (
+              <>
+                <path
+                  d={`M ${cx - hw - 2} ${h.browLine + 8} C ${cx - hw - 10} ${h.skullTop - 18} ${cx - 58} ${h.skullTop - 38} ${cx} ${h.skullTop - 36} C ${cx + 58} ${h.skullTop - 38} ${cx + hw + 10} ${h.skullTop - 18} ${cx + hw + 2} ${h.browLine + 8} C ${cx + hw - 12} ${h.hairline + 38} ${cx + 80} ${h.hairline + 14} ${cx + 12} ${h.hairline + 16} C ${cx - 56} ${h.hairline + 14} ${cx - hw + 10} ${h.hairline + 38} ${cx - hw - 2} ${h.browLine + 8} Z`}
+                  fill={`url(#hairGrad-${uid})`}
+                />
+                {/* Neat trimmed salt-and-pepper beard */}
+                <path
+                  d={`M ${cx - jawHalf + 6} ${h.jawAngleY - 22} Q ${cx - jawHalf - 2} ${h.chinBottom - 4} ${cx} ${h.chinBottom + 18} Q ${cx + jawHalf + 2} ${h.chinBottom - 4} ${cx + jawHalf - 6} ${h.jawAngleY - 22} Q ${cx + 68} ${h.mouthLine + 20} ${cx + 42} ${h.mouthLine + 22} L ${cx - 42} ${h.mouthLine + 22} Q ${cx - 68} ${h.mouthLine + 20} ${cx - jawHalf + 6} ${h.jawAngleY - 22} Z`}
+                  fill={pal.hairBase}
+                  opacity="0.72"
+                />
+              </>
+            )}
+
+            {judgeId === 'judge_harpreet' && (
+              <>
+                {/* Crisp formal Sikh Dastar / Turban */}
+                <path
+                  d={`M ${cx - hw - 24} ${h.browLine + 12} C ${cx - hw - 36} ${h.skullTop - 40} ${cx - 95} ${h.skullTop - 92} ${cx} ${h.skullTop - 86} C ${cx + 95} ${h.skullTop - 92} ${cx + hw + 36} ${h.skullTop - 40} ${cx + hw + 24} ${h.browLine + 12} C ${cx + 100} ${h.hairline + 16} ${cx + 22} ${h.hairline + 58} ${cx} ${h.hairline + 62} C ${cx - 22} ${h.hairline + 58} ${cx - 100} ${h.hairline + 16} ${cx - hw - 24} ${h.browLine + 12} Z`}
+                  fill={activeOutfit.turbanColor || '#1E3A5F'}
+                />
+                {/* Layered diagonal turban folds */}
+                <path d={`M ${cx - hw - 8} ${h.hairline + 26} Q ${cx - 20} ${h.skullTop - 22} ${cx + hw + 10} ${h.hairline - 12}`} fill="none" stroke="#FFFFFF" strokeWidth="4" opacity="0.16" />
+                <path d={`M ${cx - hw - 14} ${h.hairline + 52} Q ${cx - 12} ${h.hairline - 14} ${cx + hw + 14} ${h.hairline + 16}`} fill="none" stroke="#0F172A" strokeWidth="4" opacity="0.22" />
+                {/* Full neat beard */}
+                <path
+                  d={`M ${cx - jawHalf + 4} ${h.jawAngleY - 26} Q ${cx - jawHalf - 6} ${h.chinBottom + 2} ${cx} ${h.chinBottom + 28} Q ${cx + jawHalf + 6} ${h.chinBottom + 2} ${cx + jawHalf - 4} ${h.jawAngleY - 26} Q ${cx + 76} ${h.mouthLine + 20} ${cx + 46} ${h.mouthLine + 22} L ${cx - 46} ${h.mouthLine + 22} Q ${cx - 76} ${h.mouthLine + 20} ${cx - jawHalf + 4} ${h.jawAngleY - 26} Z`}
+                  fill={pal.hairBase}
+                  opacity="0.82"
+                />
+              </>
+            )}
           </g>
         </g>
 
-        {/* CONNECTED 2-BONE ARM & ARTICULATED 5-FINGER HAND CHAINS (shoulder -> elbow 190u -> wrist 180u -> HandRig) */}
+        {/* CONNECTED 2-BONE IK CATMULL-ROM SLEEVE TUBES + SHAPE-KEY MORPHED HANDS */}
         {pose.leftHandVisible && (() => {
           const sx = spec.arms.leftShoulderX;
           const sy = spec.arms.shoulderY + pose.breathShoulderY;
-          const wx = spec.arms.leftShoulderX + 18 + pose.leftHandX;
-          const wy = 1025 - pose.leftHandY;
+          const wx = spec.arms.leftShoulderX + 20 + pose.leftHandX;
+          const wy = 1020 - pose.leftHandY;
           const elbow = solveTwoBoneElbow(sx, sy, wx, wy, spec.arms.upperLength, spec.arms.forearmLength, -1);
+          const rawTilt = ((Math.atan2(wy - elbow.ey, wx - elbow.ex) * 180) / Math.PI + 90) * 0.22;
+          const forearmTiltDeg = Math.max(-24, Math.min(24, rawTilt));
           return (
             <g data-part="left-arm-chain">
-              <SleeveSegment x1={sx} y1={sy} x2={elbow.ex} y2={elbow.ey} w1={92} w2={76} fill={`url(#suitGrad-${uid})`} highlight="#FFFFFF" />
-              <SleeveSegment x1={elbow.ex} y1={elbow.ey} x2={wx} y2={wy + 20} w1={76} w2={62} fill={`url(#suitGrad-${uid})`} highlight="#FFFFFF" />
-              <g transform={`translate(${wx.toFixed(1)}, ${wy.toFixed(1)})`}>
+              <CatmullSleeveTube
+                sx={sx}
+                sy={sy}
+                ex={elbow.ex}
+                ey={elbow.ey}
+                wx={wx}
+                wy={wy + 16}
+                fill={`url(#suitGrad-${uid})`}
+                shadow={pal.suitDark}
+                highlight="#FFFFFF"
+              />
+              <g transform={`translate(${wx.toFixed(1)}, ${wy.toFixed(1)}) rotate(${forearmTiltDeg.toFixed(1)})`}>
                 <HandRig
                   side="left"
-                  pose={pose.leftHandPose}
+                  geometry={pose.leftHandGeom}
                   palette={pal}
                   uid={uid}
+                  showPage={pose.pageProgress > 0.14}
                   isFemale={spec.isFemale}
                 />
               </g>
@@ -1198,17 +1379,28 @@ export function JudgeAvatar({
         {pose.rightHandVisible && (() => {
           const sx = spec.arms.rightShoulderX;
           const sy = spec.arms.shoulderY + pose.breathShoulderY;
-          const wx = spec.arms.rightShoulderX - 18 + pose.rightHandX;
-          const wy = 1025 - pose.rightHandY;
+          const wx = spec.arms.rightShoulderX - 20 + pose.rightHandX;
+          const wy = 1020 - pose.rightHandY;
           const elbow = solveTwoBoneElbow(sx, sy, wx, wy, spec.arms.upperLength, spec.arms.forearmLength, 1);
+          const rawTilt = ((Math.atan2(wy - elbow.ey, wx - elbow.ex) * 180) / Math.PI + 90) * 0.22;
+          const forearmTiltDeg = Math.max(-24, Math.min(24, rawTilt));
           return (
             <g data-part="right-arm-chain">
-              <SleeveSegment x1={sx} y1={sy} x2={elbow.ex} y2={elbow.ey} w1={92} w2={76} fill={`url(#suitGrad-${uid})`} highlight="#DCEEFF" />
-              <SleeveSegment x1={elbow.ex} y1={elbow.ey} x2={wx} y2={wy + 20} w1={76} w2={62} fill={`url(#suitGrad-${uid})`} highlight="#DCEEFF" />
-              <g transform={`translate(${wx.toFixed(1)}, ${wy.toFixed(1)}) rotate(${pose.drinkGlassTiltDeg.toFixed(1)})`}>
+              <CatmullSleeveTube
+                sx={sx}
+                sy={sy}
+                ex={elbow.ex}
+                ey={elbow.ey}
+                wx={wx}
+                wy={wy + 16}
+                fill={`url(#suitGrad-${uid})`}
+                shadow={pal.suitDark}
+                highlight="#DCEEFF"
+              />
+              <g transform={`translate(${wx.toFixed(1)}, ${wy.toFixed(1)}) rotate(${(forearmTiltDeg + pose.drinkGlassTiltDeg).toFixed(1)})`}>
                 <HandRig
                   side="right"
-                  pose={pose.rightHandPose}
+                  geometry={pose.rightHandGeom}
                   palette={pal}
                   uid={uid}
                   showPen={pose.penProgress > 0.14}

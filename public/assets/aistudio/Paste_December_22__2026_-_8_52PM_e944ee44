@@ -1,0 +1,246 @@
+HILODUDE MEGA UPGRADE v3
+
+DO NOT TOUCH: login/auth, storage keys, api/ routing, vercel.json, /api/health, existing tables and user data. Database changes are additive only (new tables via ensureSchema, never drop or rename). Keep the Vercel + Turso deployment working. Gemini calls go through the existing server proxy, which has a ~8 s timeout, so every call must be small and have a local fallback.
+
+PROBLEMS TO FIX (all mandatory)
+P1  Judge hands look like robotic puppets or gear-driven machines.
+P2  Interview questions loop (the same question repeats) and also jump randomly with no logic.
+P3  Interview is mic-only or camera, with no clear choice. Add "Mic only" and "Camera + Mic".
+P4  Ceiling fan looks bad, spins badly and is not centred.
+P5  Word of the Day is not visible on the site.
+P6  Judges wear the same costume every time. Costumes must change and be unique.
+P7  Add real-life conversation scenarios (grocery shop, railway station) and 5 new ones.
+P8  Answer explanations all use the same template.
+P9  When the user does not know an answer, the judge must ask an easier question on a different topic.
+P10 Make the interview feel like a proper, real interview, with more characters.
+P11 Design is plain. Make it unique, styled and memorable.
+P12 Add 5 surprise features.
+P13 After the interview, say clearly whether the user is selected or not, and whether they are trained or not.
+P14 Every user should feel eager to open the app (ethically, see section 13).
+
+WORKING RULES
+- Work in the stages of section 17. Finish and test each stage, then report pass/fail before the next. If you run out of room, finish the current stage completely and end with "Continue from Stage X".
+- No paid services, no copyrighted art, audio or characters. All art and sound are generated in code. Characters are original.
+- Keep the existing eye, neck, collar, shoulder and framing fixes (judge head width at least 11% of the screen width on desktop). Re-run those ratio tests at the end.
+- The interview stays English-communication only (no subject questions, no PYQ).
+
+=====================================================================
+1. HANDS (fix P1: the top complaint)
+=====================================================================
+WHY THEY LOOK ROBOTIC: rigid segments rotating at pivots, constant speeds, identical fingers, hands far too small, instant pose switching. Replace the joint-by-joint hand rig completely.
+
+SIZE (hands were far too small)
+- Hand length (wrist crease to middle fingertip) = 0.85 to 1.0 x face height (chin to hairline). On a 1000x1200 judge canvas that is about 330 to 360 units.
+- Palm width = 0.42 to 0.50 x hand length. Middle finger = 0.40 to 0.45 x hand length. Thumb tip reaches the first knuckle of the index finger. Fingers differ in length (index 0.95, middle 1.0, ring 0.93, little 0.75) and in width.
+
+CONSTRUCTION (shape-key morphing, not segment rotation)
+- Each hand is ONE hand-drawn smooth bezier silhouette (back of hand + fingers) plus a separate thumb path, knuckle lines, nail hints, vein/tendon highlights and shadow shapes. No visible joint circles, no sausage fingers, no mitten shapes.
+- Make 12 key shapes, each with an IDENTICAL point count so they can be interpolated: rest-flat-on-desk, rest-loose-curl, clasped-on-desk, pen-grip (tripod grip), pen-writing, open-palm-explain, open-palm-offer, chin-rest, steeple, glass-grip (fingers wrap the glass, thumb opposes), page-pinch (turning paper), cuff-touch (adjusting cuff or tie).
+- Draw them in the correct view: back of hand for desk rest, side view for gestures, palm view for open-palm. Foreshorten fingers when resting on the desk.
+- Skin shading: 3 tones, soft gradient, darker shadow between fingers, light rim on the lit edge, subtle knuckle wrinkles. Left and right hands are NOT mirror copies (slightly different curl and position).
+
+MOTION (the part that makes it human)
+- Finger ripple: when changing pose, blend each finger with a stagger (thumb first, index +40 ms, middle +70 ms, ring +100 ms, little +130 ms).
+- Reaches use a minimum-jerk curve (10t^3 - 15t^4 + 6t^5), never constant speed. Add 40 ms of anticipation (a small pull back) before a gesture, 3 to 6% overshoot, then a spring settle. Randomise duration by ±12%.
+- Proximal-to-distal delay: the shoulder starts, the elbow follows 40 to 80 ms later, the wrist 30 ms later, the fingers settle last.
+- Arms are soft "sleeve tubes" on a Catmull-Rom spline through shoulder, elbow and wrist points solved with 2-bone IK. Sleeve width varies, fabric wrinkles appear at the elbow when it bends beyond 40 degrees, and the cuff rotates with the forearm.
+- Resting hands are never frozen: finger micro-movement (1 to 2 units), an occasional finger tap or curl, thumb rubbing the side of a finger, wrist roll ±2 degrees, and a position shift every 15 to 30 seconds.
+- Hands are visible ONLY in the 12 poses above. No pointing, no thumbs-up, no counting fingers, no waving.
+- Optional art pack: if /public/judges/<id>/hands/*.webp exist, use them with the same motion system. Document the names and pivots in the README.
+
+=====================================================================
+2. CEILING FAN (fix P4: ugly, bad spin, off-centre)
+=====================================================================
+LIKELY BUGS: CSS rotate with a wrong transform-origin on an SVG group, a non-square element rotating around its own corner, hard-coded left offsets, frame-count-based angles.
+- Rebuild the fan on one Canvas 2D layer with explicit math, no CSS rotation.
+- Placement: fan hub centre x = exactly 50% of the room scene width and directly above the judge's head centre (tolerance 1%), y = 10 to 13% of the scene height. A visible ceiling band, crown moulding and a short downrod.
+- Style: a typical 3-blade Indian ceiling fan. Round ceiling canopy, short downrod, bowl-shaped motor housing, 3 wide slightly curved blades attached by visible bracket arms with screws, matte white or wood finish with a lit and a shaded side.
+- Perspective: the blade disc is an ellipse (height = 0.30 to 0.40 x width), disc width = 22 to 26% of the scene width. Blades foreshorten correctly around the ellipse, and the near blade is drawn larger.
+- Spin: time-based angle (angle = omega x elapsed seconds), 0.75 revolutions per second, with a 3-second spin-up when the room opens. Draw 7 sub-samples per frame with decreasing alpha plus a faint disc for motion blur. The hub, rod and canopy stay perfectly sharp and still. No wobble, no jitter, no strobing, no drift.
+- A faint soft shadow on the ceiling and a gentle slow light flicker on the wall.
+- Debug page /#judge-test shows a centre crosshair. Tests: fan centre x within 1% of the judge head centre x, fan fully inside the viewport, all 3 blades attached to brackets, the canvas redraws at 30 fps, and it pauses when the tab is hidden. With "reduce motion" show a static blurred fan.
+
+=====================================================================
+3. PROPER INTERVIEW ENGINE (fix P2, P10)
+=====================================================================
+3.1 ROOT CAUSES TO FIX
+- Questions repeat because effects fire twice (StrictMode or re-render), stale closures, or the question picker has no memory. Fix with a single interview state machine (one reducer), an idempotent turn id (sessionId + turnIndex) and a lock so a turn is generated exactly once.
+- "Repeat" button replays the SAME question audio only. It never generates a new question.
+
+3.2 INTERVIEW FLOW (real interview stages; each question has stage, topic, difficulty 1 to 5, level)
+ 1. Waiting hall (6 to 8 s): a small scene with a receptionist (original character) who checks the name card and says "Rithin, please go in. The panel is ready." Then a knock and the door opening.
+ 2. Entry: the judge looks up, stands slightly or nods, says "Good morning/afternoon/evening, please have a seat", and offers a small handshake gesture or a polite nod.
+ 3. Settling: one light question ("How are you feeling today?" / "How was your journey?").
+ 4. "Tell me about yourself."
+ 5. Background (1 to 3 questions): school or college, family, hobbies, built from what the user just said.
+ 6. Motivation (1 to 2): why this institute, goals.
+ 7. Situational (1 to 2): teamwork, failure, leadership, pressure (the STAR style).
+ 8. Opinion (1): a simple age-appropriate topic.
+ 9. Language probes (1 to 2): explain something simply, describe a place or picture in words, tell a short story.
+ 10. "Do you have any questions for us?"
+ 11. Closing: thanks, "You will hear from us", a nod or handshake, and the user leaves.
+- Counts: 5 questions = stages 4, 5, 6, 7, 10. 8 questions = add 3 and 9 and one more background question. 12 = all stages with extra background and situational questions. Unlimited = cycle through stages 5 to 9 with fresh topics, then offer "Continue?" every 10 questions.
+
+3.3 NO LOOPS, COHERENT, NOT RANDOM
+- Question bank: at least 500 items. Each has id, stage, topicTag, difficulty 1 to 5, level group, and 3 paraphrases. Include at least 100 per level group (Junior, School, College) with natural follow-ups.
+- Topic threading: the next question must connect to something the user said (entity or keyword extraction: "You mentioned cricket. What do you learn from team sports?"). Only jump topics at stage changes or when the user cannot answer (section 4).
+- Never ask a question that was asked: (a) earlier in this session, (b) in the user's last 5 sessions (store question_history in the database), or (c) with word-set similarity above 0.55 to any asked question. Check client-side before speaking. If rejected, pick the next candidate.
+- Gemini follow-ups receive the full list of questions already asked in the session and must return a new one. At most ONE follow-up per base question.
+- Interviewer styles by session number (automatic, not a choice): warm, neutral, probing, and rapid-fire. Junior level is always warm. Later sessions get stricter.
+
+=====================================================================
+4. "I DON'T KNOW" HANDLING (fix P9)
+=====================================================================
+- Detect a knowledge gap from: phrases ("I don't know", "no idea", "not sure", "pass", "can't remember", "I forgot"), silence longer than 10 s after the hint offer, an answer under 4 words after the hint offer, an off-topic or incoherent answer (low relevance), or an explicit skip.
+- The judge reacts kindly in one sentence, in a style that varies each time ("That's perfectly fine, let's try something different.") and then asks an EASIER question (difficulty minus 1 or 2) from a DIFFERENT topic and stage-appropriate theme, using the user's profile (hobbies, favourite subject, goal).
+- Difficulty ladder 1 to 5: two good answers in a row go up one step. A gap drops it one or two. Track it in the session.
+- Never mock, never repeat the failed question. Record it as "Topics to revisit" for the report and the grammar session.
+
+=====================================================================
+5. MIC ONLY / CAMERA + MIC (fix P3)
+=====================================================================
+- On the pre-room check screen show exactly two big cards: "Mic only" and "Camera + Mic". Remember the last choice and preselect it.
+- Camera permission is requested only after tapping "Camera + Mic" (a real click). If it is denied or unavailable, switch automatically to Mic only with a friendly toast.
+- Mic only: no candidate tile, no body-language score. The weights are redistributed and the report omits the body-language card.
+- Camera + Mic: the small candidate tile with a "Camera on" dot, and body-language observations as before (frames never stored).
+- Keep the typed-answer fallback, the mic level meter and the speaker test.
+
+=====================================================================
+6. MORE JUDGES AND UNIQUE COSTUMES (fix P6, P10)
+=====================================================================
+8 judges, each with a signature look, face, voice pitch and speaking style (all original, respectful, professional):
+1) Dr. Arvind Mehta: chair, charcoal suit.
+2) Prof. Kavitha Rao: teal blazer, low bun, gold earrings.
+3) Mr. Daniel Fernandes: navy blazer, glasses, sweater vest, grey hair.
+4) Dr. Meera Nair: formal handloom saree with a blouse and a small brooch.
+5) Prof. Imran Qureshi: black bandhgala jacket, neat grey beard.
+6) Ms. Priya Deshmukh: HR director, pencil-cut blazer, ID lanyard.
+7) Dr. Harpreet Singh Gill: navy turban, blazer, pocket square.
+8) Dr. Lakshmi Venkatesh: young professor, cardigan over a blouse, spectacle chain.
+- Wardrobe system: every judge has at least 5 outfits as swappable SVG layers (jacket, shirt, tie, scarf, drape, collar, accessories such as a watch, ID card, pen in the pocket, brooch, glasses). Colours vary by outfit.
+- The outfit is chosen per session by a seeded rotation and never repeats within the last 3 sessions. Collars and necklines must still align to the neck (re-run the neck and collar tests for every outfit).
+- The judge is also picked by rotation (not the same judge twice in a row). Add the receptionist and 4 more side characters as full illustrated characters.
+- Add 4 new original buddies (12 in total): "Luna Fox", "Pixel Panda", "Rocket Rani", "Turbo Tortoise". Each has a personality, a signature move and 15 or more lines per situation, with the same varied animation rules as the other buddies.
+
+=====================================================================
+7. ANSWER FEEDBACK THAT IS NOT A TEMPLATE (fix P8)
+=====================================================================
+- For every answer produce: a quote of the user's own words (an exact phrase from the transcript), what worked (specific), what to fix (specific, tied to a real mistake or gap), a "better version" that rewrites the user's OWN idea, and one micro-tip. Each must refer to that answer's content.
+- Run local analysis first: grammar patterns, fillers, answer length, structure markers (first/because/for example/finally), vocabulary variety, relevance (keyword overlap with the question), pace, and pauses. Then Gemini returns compact JSON per answer with those fields.
+- Anti-template rules: the explanation must contain at least one quote from the answer. Never reuse the same opening words across two answers in a report. Randomise tone and sentence shapes. After generating the report, compute pairwise n-gram similarity between the explanations. If any pair is above 0.5, regenerate that explanation with the instruction "write differently and be more specific".
+- Offline fallback: at least 40 phrasing variants per feedback type, filled with the real quote and real numbers, picked without replacement inside a report.
+- Scoring honesty: a 3-word answer cannot score above 3/10 for relevance and depth. A skipped answer scores 0. Scores must differ between a strong and a weak answer (anchors in constants/rubrics.ts).
+
+=====================================================================
+8. VERDICT AFTER THE INTERVIEW (fix P13)
+=====================================================================
+After the report loads, first show a "Result Letter" reveal screen: an envelope opens and the judge speaks a two-sentence verdict out loud, then the full letter appears.
+- Composite score 0 to 100: relevance and content 25, fluency 20, grammar 15, vocabulary 10, clarity 10, confidence 10, structure and depth 10, body language 5 (only with the camera; otherwise redistribute).
+- Verdict bands: 82 or more = "Selected"; 68 to 81 = "Shortlisted (waiting list)"; 52 to 67 = "Not selected this time (close)"; below 52 = "Not selected (needs training)".
+- Hard gates: if under 60% of the questions were answered, the best verdict is "Shortlisted". If over 40% of the answers were "don't know", the best verdict is "Not selected this time". Sessions under 3 questions are marked "Too short to judge".
+- Training status: 75 or more = "Trained", 55 to 74 = "Almost trained", below 55 = "Needs training". Show it with a progress meter and what to do next.
+- The letter includes: three things the panel liked (with quotes), three concerns (with quotes), three exact fixes before the real interview, and a 7-day practice plan with links to the practice tools.
+- Junior level wording: "Star Speaker", "Rising Star", "Training Time!", and "Ready for a real interview? Yes / Almost / Not yet, let's train!". Never harsh.
+- Always show: "This is practice feedback from an AI mock panel. It is not a prediction of real admission results."
+- Scenario modes (section 9) get a "Mission result" with the same Trained status.
+
+=====================================================================
+9. REAL-LIFE TALK SCENARIOS (fix P7)
+=====================================================================
+New top-level choice on the Interview tab: two big cards, "Interview Room" and "Real-Life Talk". Real-Life Talk shows 7 scene cards (scrollable, one recommended scene highlighted):
+1) Grocery Shop (shopkeeper "Raju Bhaiya", apron and cap)
+2) Railway Station (ticket clerk "Mr. Sharma", plus a porter or fellow passenger)
+3) Restaurant (waiter "Meena")
+4) Doctor's Clinic (receptionist and "Dr. Anita")
+5) Airport Check-in (check-in officer "Ms. Priya", generic uniform with no real brands)
+6) Bank Counter (clerk "Mr. Iyer")
+7) Hotel Reception ("Ms. Fatima")
+Each scene has:
+- A full in-code illustrated background with parallax, subtle animated life (people passing, a train arriving, steam, a ceiling fan) and a matching generated ambient soundscape (market chatter, station announcement chime and muffled voice, cutlery, clinic hush, airport hall, and so on). It starts only after a tap.
+- A mission card of 3 to 5 tasks ("Ask the price of tomatoes", "Bargain politely", "Ask for a bag"), key-phrase chips (shown at Junior and School level), and an objective checklist that ticks as the user completes tasks.
+- An NPC with its own costume and personality, speaking by voice. Replies come from Gemini with a strict system prompt (stay in character, short replies, level-appropriate, polite, kid-safe), plus an offline branching script as a fallback. The NPC reacts to what the user actually said, including mistakes, with natural confusion or clarification requests.
+- 8 to 10 turns, 3 difficulty tiers by level, Mic only or Camera + Mic (same rules as section 5).
+- Ending: "Mission report" with tasks done or missed (with the user's quote as evidence), politeness, clarity, vocabulary and "useful phrases you used", a "Trained / Almost trained / Needs training" status, XP, and a unique scene badge ("Market Master", "Platform Pro", and so on, each with its own SVG).
+
+=====================================================================
+10. WORD OF THE DAY (fix P5)
+=====================================================================
+- Show it on Home (a card near the top), at the top of Practice, and as a small chip in the top bar. On the first visit each day a buddy pops up and says "Today's word is sealed, tap to reveal" for curiosity.
+- Card fields: word, part of speech, meaning, pronunciation with a "Hear it" button, 3 synonyms, 3 antonyms, exactly 2 example sentences, an interview tip. Buttons: Got it (+10 XP once per day), Practice it (3-question mini quiz), Save to My Words.
+- It must never be empty. If the database or API fails, use the built-in bank (at least 365 words per level group) so the card always renders. Add a UI test that asserts the card exists on Home and Practice.
+
+=====================================================================
+11. DESIGN OVERHAUL (fix P11)
+=====================================================================
+Design language "Pop-Craft": chunky rounded shapes, 2px dark outlines with hard offset sticker shadows (4px 4px 0), paper-grain textures, animated gradient-mesh backgrounds with slow floating shapes and parallax, bold display type (Baloo 2 or Fredoka for headings, Nunito or Inter for body, with system-font fallbacks), and custom illustrated icons (at least 60, drawn in code, no stock icon look).
+- Each area has its own colour world: Interview = deep navy and gold, Real-Life Talk = warm market oranges and teals, Practice = lime and teal, Progress = violet and coral, Profile = sunrise gradient.
+- Skins by level (automatic, not a choice): Junior = full playful Pop-Craft, School = lighter Pop-Craft, College = "Executive" (navy, gold, calmer motion, same layout).
+- Micro-interactions: squishy buttons, cards that tilt on hover, liquid-fill progress bars, number count-ups, confetti, page transitions (slide or peel), a buddy-led loading screen, and illustrated empty states. Tasteful UI sound effects and haptics on mobile, with a mute toggle remembered.
+- Home layout: a big hero with the buddy and "Start Interview", then Today's Mission, Word of the Day, Real-Life Talk shortcut, the Mystery Box, and a progress strip. Keep one primary action per screen.
+- Keep contrast at AA, reduce-motion support and a dark mode. No layout shifts. Keep it fast: lazy-load heavy scenes.
+
+=====================================================================
+12. FIVE SURPRISE FEATURES (fix P12)
+=====================================================================
+F1  MYSTERY BOX: one free box per day plus keys earned from missions. Animated unboxing. Rewards: XP, buddy accessories, bonus words, rare badges, streak freezes, title flair. Show the rarity odds in an "i" popover. No purchases, no real money.
+F2  TONGUE TWISTER ARENA: 60 twisters across 3 levels. The mic scores word-by-word accuracy and speed, highlights the missed words, gives up to 3 stars, keeps personal bests and an optional weekly leaderboard (first names only, opt-in).
+F3  STORY SPINNER: three random picture-word cards. The user tells a 45-second story by voice. The buddy reacts live. Feedback covers use of all three words, linking words, tense consistency and creativity. Stories are saved in a "My Stories" book with a code-drawn cover.
+F4  WEEKLY BOSS INTERVIEW: unlocks at level 5. A tougher judge ("The Dean") with a visible "skepticism bar". Strong, specific answers drain it. Winning gives a legendary badge and a title flair. Juniors get a friendly "Riddle Dragon" version.
+F5  BUDDY DUEL (Debate Dash): a 90-second friendly debate on a fun topic (100 age-appropriate topics). The user picks a side and the buddy argues the other. Scored on clarity, reasons, examples and politeness. Wins give XP and a duel streak.
+
+=====================================================================
+13. EAGERNESS LAYER (fix P14): ENGAGING, NOT MANIPULATIVE
+=====================================================================
+- "Today's Mission": 3 daily quests (for example speak for 2 minutes, learn the word, do one real-life scene) with a progress ring and a reward chest.
+- A streak flame with a friendly "time left today". Teasers: "38 XP to Orator", "Tomorrow's word starts with S...", a pulsing Mystery Box, "New scene unlocked".
+- Buddy greetings that vary by time of day, streak, recent score, upcoming milestone, and weekday. Never the same line twice in a session.
+- Welcome-back kindness: after missed days the buddy says "Good to see you!" and gives a free streak freeze. No guilt, shaming or fake urgency.
+- A daily login calendar with growing rewards. A small chance (disclosed) of a "golden word" or bonus gift once a day.
+- Wellbeing rules: no fake timers, no pressure notifications, no spending. A gentle "Time for a break?" prompt after 45 continuous minutes. Kid-safe wording everywhere.
+
+=====================================================================
+14. DATA (additive migrations via ensureSchema; update schema.sql too)
+=====================================================================
+New tables: question_history, scenario_sessions, daily_quests, mystery_boxes, twister_scores, stories, boss_runs, duels, cosmetics, word_progress (only if missing). Old interviews and reports must still open. Add API routes in the shared server/apiHandler.ts so Vercel and Cloudflare stay in sync. Each new route has a readable JSON error.
+
+=====================================================================
+15. PERFORMANCE, ACCESSIBILITY, SAFETY
+=====================================================================
+60 fps for characters, 30 fps for the fan, everything pauses on a hidden tab, reduce-motion respected, scenes lazy-loaded (keep the main bundle reasonable), captions and ARIA labels, keyboard use. Child-safe content. No real brands, no real people, and no personal data beyond the first name.
+
+=====================================================================
+16. AUDIO
+=====================================================================
+Keep the Web Audio ambience for the interview room (room tone, fan hum synced to the new fan, clock tick, corridor sounds, paper, pen, glass clink, chair creak). Add a generated soundscape per scene. Everything starts after a user tap, ducks while anyone speaks, and has one mute toggle that is remembered.
+
+=====================================================================
+17. BUILD STAGES (test each before the next)
+=====================================================================
+Stage 1: Hands (section 1) and fan (section 2), in /#judge-test, with the ratio tests.
+Stage 2: Interview engine, no loops, topic threading, stages, waiting hall, "don't know" handling (sections 3 and 4).
+Stage 3: Mic only / Camera + Mic (section 5), judges and costumes (section 6).
+Stage 4: Answer feedback and the verdict letter (sections 7 and 8).
+Stage 5: Real-Life Talk scenes (section 9).
+Stage 6: Word of the Day (section 10) and the design overhaul (section 11).
+Stage 7: The 5 surprise features (section 12) and the eagerness layer (section 13).
+Stage 8: Data, performance, accessibility, regression tests, README update.
+
+=====================================================================
+18. ACCEPTANCE TESTS (report pass/fail for each)
+=====================================================================
+[ ] Hand length / face height between 0.85 and 1.0; palm width / hand length between 0.42 and 0.50; 12 hand key shapes with matching point counts; no pose snaps (all transitions at least 350 ms with staggered fingers)
+[ ] Simulated session: no joint moves faster than its limit; hands are visible only in the 12 allowed poses; the judge never gestures or drinks while the user speaks
+[ ] Fan centre x within 1% of the judge head centre x; fan fully visible; 3 blades attached; time-based spin with no jitter
+[ ] Simulate 200 interviews with random answers: zero duplicate questions inside a session, no repeat of the last 5 sessions' questions, no repeated paraphrase above 0.55 similarity
+[ ] Simulate "I don't know" answers: the next question is easier and from a different topic, and is logged under topics to revisit
+[ ] Repeat button replays the same question and never creates a new one
+[ ] Mic only and Camera + Mic both work; a denied camera falls back to mic only
+[ ] 8 judges, at least 5 outfits each; outfit rotation never repeats within the last 3 sessions; collars align with necks in every outfit
+[ ] 7 scenes work with missions, NPC replies, ambience and the mission report
+[ ] Ten different answers produce explanations with pairwise similarity below 0.5, and each contains a quote from the user's answer
+[ ] Verdict letter shows selected status, trained status, reasons with quotes, a 7-day plan and the practice-feedback disclaimer; hard gates work
+[ ] Word of the Day shows on Home, on Practice and in the top bar even when the API is offline
+[ ] Mystery Box, Tongue Twister Arena, Story Spinner, Weekly Boss and Buddy Duel all open, run and save
+[ ] Daily quests, streak, level teasers and welcome-back flow work, with no guilt wording
+[ ] Login, old interviews and reports, the quiz, badges, /api/health and the Vercel build are unchanged; npm run build, type checks and npm run check:deploy pass
+Finish with the list of changed files and a short "how to try each new thing" guide.

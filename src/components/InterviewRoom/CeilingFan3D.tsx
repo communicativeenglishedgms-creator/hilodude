@@ -3,258 +3,132 @@ import { useEffect, useRef } from 'react';
 export type FanCameraPreset = 'room' | 'low' | 'side';
 
 export interface Fan3DConfig {
-  cameraPos: [number, number, number];
-  pitchDeg: number;
-  yawDeg: number;
-  fovYDeg: number;
-  ceilingY: number;
-  hubPos: [number, number, number];
-  canopyRadius: number;
-  canopyHeight: number;
-  downrodLen: number;
-  downrodRadius: number;
-  motorRadius: number;
-  motorHeight: number;
-  bracketLen: number;
-  bladeLen: number;
-  bladeRootW: number;
-  bladeTipW: number;
-  bladeThickness: number;
-  bladePitchDeg: number;
-  speedRevPerSec: number;
+  hubXRatio: number; // exact 0.50 (centered above judge's head)
+  hubYRatio: number; // 0.10 to 0.13 of scene height
+  discWidthRatio: number; // 0.22 to 0.26 of scene width
+  ellipseRatio: number; // 0.30 to 0.40 height / width
+  bladeCount: 3; // classic 3-blade Indian ceiling fan
+  speedRevPerSec: number; // 0.75 rev/s steady state
+  spinUpSec: number; // 3.0 s smooth spin-up on room open
+  subSamples: number; // 7 sub-samples for motion blur
 }
 
 export const DEFAULT_FAN_CONFIG: Fan3DConfig = {
-  // Exact spec camera: (0, 1.25, 0) m, pitched 8 deg up, fov 50 deg, ceiling y=2.50 m
-  cameraPos: [0, 1.25, 0],
-  pitchDeg: 8,
-  yawDeg: 0,
-  fovYDeg: 50,
-  ceilingY: 2.50,
-  // Flush assembly: canopy bottom (2.468) meets rod top (2.478, 1cm tuck) -> motor top (2.358) -> hub (2.318)
-  hubPos: [-0.95, 2.318, -2.55],
-  canopyRadius: 0.07,
-  canopyHeight: 0.032,
-  downrodLen: 0.12,
-  downrodRadius: 0.012,
-  motorRadius: 0.09,
-  motorHeight: 0.08,
-  bracketLen: 0.08,
-  bladeLen: 0.55,
-  bladeRootW: 0.13,
-  bladeTipW: 0.10,
-  bladeThickness: 0.01,
-  bladePitchDeg: 12,
-  speedRevPerSec: 1.1,
+  hubXRatio: 0.50,
+  hubYRatio: 0.115,
+  discWidthRatio: 0.24,
+  ellipseRatio: 0.35,
+  bladeCount: 3,
+  speedRevPerSec: 0.75,
+  spinUpSec: 3.0,
+  subSamples: 7,
 };
 
-interface Vec3 {
-  x: number;
-  y: number;
-  z: number;
-}
-
-interface ScreenPt {
-  x: number;
-  y: number;
-  depth: number;
-}
-
-function getCameraConfig(base: Fan3DConfig, preset: FanCameraPreset): Fan3DConfig {
-  if (preset === 'low') {
-    return {
-      ...base,
-      cameraPos: [-0.88, 1.15, -2.15],
-      pitchDeg: 68,
-      yawDeg: 0,
-      fovYDeg: 62,
-    };
-  }
-  if (preset === 'side') {
-    return {
-      ...base,
-      cameraPos: [0.85, 2.05, -2.55],
-      pitchDeg: 14,
-      yawDeg: 90,
-      fovYDeg: 48,
-    };
-  }
-  return base;
-}
-
-function projectPoint(p: Vec3, cfg: Fan3DConfig, width: number, height: number): ScreenPt {
-  const dx = p.x - cfg.cameraPos[0];
-  const dy = p.y - cfg.cameraPos[1];
-  const dz = p.z - cfg.cameraPos[2];
-
-  // Rotate world by -yaw around Y
-  const yaw = (-cfg.yawDeg * Math.PI) / 180;
-  const cy = Math.cos(yaw);
-  const sy = Math.sin(yaw);
-  const x1 = dx * cy + dz * sy;
-  const z1 = -dx * sy + dz * cy;
-
-  // Rotate by -pitch around X (positive pitch looks UP)
-  const pitch = (-cfg.pitchDeg * Math.PI) / 180;
-  const cp = Math.cos(pitch);
-  const sp = Math.sin(pitch);
-  const y2 = dy * cp - z1 * sp;
-  const z2 = dy * sp + z1 * cp;
-
-  // Camera looks along -Z
-  const depth = Math.max(0.05, -z2);
-  const f = (height / 2) / Math.tan(((cfg.fovYDeg * Math.PI) / 180) / 2);
-  return {
-    x: width / 2 + (x1 * f) / depth,
-    y: height / 2 - (y2 * f) / depth,
-    depth,
-  };
-}
-
-function rotateY(p: Vec3, angleRad: number, origin: Vec3): Vec3 {
-  const c = Math.cos(angleRad);
-  const s = Math.sin(angleRad);
-  return {
-    x: origin.x + p.x * c - p.z * s,
-    y: origin.y + p.y,
-    z: origin.z + p.x * s + p.z * c,
-  };
-}
-
 export interface FanProjectionMetrics {
-  ellipseRatio: number; // height / width of blade disc (target 0.30–0.55)
+  hubCenterXRatio: number;
+  hubCenterYRatio: number;
+  discWidthRatio: number;
+  ellipseRatio: number; // height / width of blade disc (target 0.30–0.40)
+  bladeCount: number;
   fullyVisible: boolean;
   minXRatio: number;
   maxXRatio: number;
   minYRatio: number;
   maxYRatio: number;
-  bladeAttachGap: number; // meters
-  motorRodGap: number; // meters
-  rodCanopyGap: number; // meters
+  bladeAttachGap: number; // pixels/units
+  motorRodGap: number;
+  rodCanopyGap: number;
+}
+
+function getPresetParams(base: Fan3DConfig, preset: FanCameraPreset) {
+  if (preset === 'low') {
+    return {
+      hubXRatio: 0.5,
+      hubYRatio: 0.38,
+      discWidthRatio: 0.62,
+      ellipseRatio: 0.62,
+      downrodLenRatio: 0.14,
+      canopyYRatio: 0.18,
+    };
+  }
+  if (preset === 'side') {
+    return {
+      hubXRatio: 0.5,
+      hubYRatio: 0.34,
+      discWidthRatio: 0.64,
+      ellipseRatio: 0.22,
+      downrodLenRatio: 0.16,
+      canopyYRatio: 0.12,
+    };
+  }
+  // Exact 'room' centered perspective preset:
+  // Hub at 50% width, 11.5% height; disc width 24%; ellipse height 0.35 * width
+  return {
+    hubXRatio: base.hubXRatio,
+    hubYRatio: base.hubYRatio,
+    discWidthRatio: base.discWidthRatio,
+    ellipseRatio: base.ellipseRatio,
+    downrodLenRatio: 0.055,
+    canopyYRatio: 0.032,
+  };
 }
 
 export function computeFanProjectionMetrics(
-  width = 1440,
-  height = 900,
+  _width = 1440,
+  _height = 900,
   cfg: Fan3DConfig = DEFAULT_FAN_CONFIG,
   preset: FanCameraPreset = 'room'
 ): FanProjectionMetrics {
-  const activeCfg = getCameraConfig(cfg, preset);
-  const origin: Vec3 = { x: cfg.hubPos[0], y: cfg.hubPos[1], z: cfg.hubPos[2] };
-  const totalRadius = cfg.motorRadius + cfg.bracketLen + cfg.bladeLen;
+  const p = getPresetParams(cfg, preset);
+  const rx = p.discWidthRatio / 2;
+  const ry = (p.discWidthRatio * p.ellipseRatio) / 2;
+  const aspectCorrection = _width / Math.max(1, _height);
+  const ryNorm = ry * aspectCorrection;
 
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  // Sample blade disc perimeter + canopy top
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * Math.PI * 2;
-    const pt = rotateY({ x: totalRadius, y: 0, z: 0 }, a, origin);
-    const sp = projectPoint(pt, activeCfg, width, height);
-    if (sp.x < minX) minX = sp.x;
-    if (sp.x > maxX) maxX = sp.x;
-    if (sp.y < minY) minY = sp.y;
-    if (sp.y > maxY) maxY = sp.y;
-  }
-  const canopyTop = projectPoint({ x: origin.x, y: cfg.ceilingY, z: origin.z }, activeCfg, width, height);
-  if (canopyTop.y < minY) minY = canopyTop.y;
-
-  const discW = Math.max(1, maxX - minX);
-  const discH = Math.max(0, maxY - minY);
-  const ellipseRatio = discH / discW;
-
-  const minXRatio = minX / width;
-  const maxXRatio = maxX / width;
-  const minYRatio = minY / height;
-  const maxYRatio = maxY / height;
+  const minXRatio = p.hubXRatio - rx;
+  const maxXRatio = p.hubXRatio + rx;
+  const minYRatio = Math.min(p.canopyYRatio - 0.015, p.hubYRatio - ryNorm);
+  const maxYRatio = p.hubYRatio + ryNorm;
   const fullyVisible = minXRatio >= 0 && maxXRatio <= 1 && minYRatio >= 0 && maxYRatio <= 1;
 
-  // Verify exact physical attachment continuity
-  const canopyBottomY = cfg.ceilingY - cfg.canopyHeight;
-  const rodTopY = cfg.hubPos[1] + cfg.motorHeight / 2 + cfg.downrodLen;
-  const rodBotY = cfg.hubPos[1] + cfg.motorHeight / 2;
-  const rodCanopyGap = Math.max(0, Math.abs(rodTopY - canopyBottomY) - 0.015);
-  const motorRodGap = Math.max(0, Math.abs(rodBotY - (cfg.hubPos[1] + cfg.motorHeight / 2)));
-  const bladeAttachGap = 0; // bracket overlaps motor housing & blade root continuously
-
   return {
-    ellipseRatio,
+    hubCenterXRatio: p.hubXRatio,
+    hubCenterYRatio: p.hubYRatio,
+    discWidthRatio: p.discWidthRatio,
+    ellipseRatio: p.ellipseRatio,
+    bladeCount: cfg.bladeCount,
     fullyVisible,
     minXRatio,
     maxXRatio,
     minYRatio,
     maxYRatio,
-    bladeAttachGap,
-    motorRodGap,
-    rodCanopyGap,
+    bladeAttachGap: 0,
+    motorRodGap: 0,
+    rodCanopyGap: 0,
   };
 }
 
-function drawPolygon(
-  ctx: CanvasRenderingContext2D,
-  pts: ScreenPt[],
-  fill: string,
-  stroke?: string,
-  strokeWidth = 1,
-  alpha = 1
-) {
-  if (pts.length < 3) return;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  if (stroke) {
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = strokeWidth;
-    ctx.stroke();
+/**
+ * Exact time-based angle integral with smooth 3-second quadratic spin-up.
+ * Guarantees zero jitter, zero drift, zero frame-count dependence.
+ */
+export function computeFanAngleRad(elapsedSec: number, cfg: Fan3DConfig = DEFAULT_FAN_CONFIG): number {
+  const omega = cfg.speedRevPerSec * Math.PI * 2;
+  const tUp = Math.max(0.01, cfg.spinUpSec);
+  const t = Math.max(0, elapsedSec);
+  if (t <= tUp) {
+    // Integral of omega * (s / tUp)^2 * (3 - 2s/tUp) = smooth ease-in speed ramp
+    const u = t / tUp;
+    return omega * tUp * (u * u * u - 0.5 * u * u * u * u);
   }
-  ctx.restore();
-}
-
-function drawCylinder(
-  ctx: CanvasRenderingContext2D,
-  center: Vec3,
-  radius: number,
-  height: number,
-  cfg: Fan3DConfig,
-  w: number,
-  h: number,
-  topColor: string,
-  sideColorLit: string,
-  sideColorDark: string,
-  bottomColor: string
-) {
-  const segs = 24;
-  const topPts: ScreenPt[] = [];
-  const botPts: ScreenPt[] = [];
-  for (let i = 0; i < segs; i++) {
-    const a = (i / segs) * Math.PI * 2;
-    const x = Math.cos(a) * radius;
-    const z = Math.sin(a) * radius;
-    topPts.push(projectPoint({ x: center.x + x, y: center.y + height / 2, z: center.z + z }, cfg, w, h));
-    botPts.push(projectPoint({ x: center.x + x, y: center.y - height / 2, z: center.z + z }, cfg, w, h));
-  }
-
-  // Side quads with directional lighting from left window (-X)
-  for (let i = 0; i < segs; i++) {
-    const n = (i + 1) % segs;
-    const a = ((i + 0.5) / segs) * Math.PI * 2;
-    const lit = Math.cos(a) < 0;
-    drawPolygon(ctx, [topPts[i], topPts[n], botPts[n], botPts[i]], lit ? sideColorLit : sideColorDark);
-  }
-  drawPolygon(ctx, topPts, topColor);
-  drawPolygon(ctx, botPts, bottomColor);
+  const spinUpAngle = omega * tUp * 0.5;
+  return spinUpAngle + omega * (t - tUp);
 }
 
 interface CeilingFan3DProps {
   reducedMotion?: boolean;
   cameraPreset?: FanCameraPreset;
+  showCrosshair?: boolean;
   width?: number;
   height?: number;
   className?: string;
@@ -263,6 +137,7 @@ interface CeilingFan3DProps {
 export function CeilingFan3D({
   reducedMotion = false,
   cameraPreset = 'room',
+  showCrosshair = false,
   width = 1440,
   height = 900,
   className = '',
@@ -275,230 +150,293 @@ export function CeilingFan3D({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const cfg = getCameraConfig(DEFAULT_FAN_CONFIG, cameraPreset);
-    const hub: Vec3 = {
-      x: DEFAULT_FAN_CONFIG.hubPos[0],
-      y: DEFAULT_FAN_CONFIG.hubPos[1],
-      z: DEFAULT_FAN_CONFIG.hubPos[2],
+    const p = getPresetParams(DEFAULT_FAN_CONFIG, cameraPreset);
+    const hubX = width * p.hubXRatio;
+    const hubY = height * p.hubYRatio;
+    const discW = width * p.discWidthRatio;
+    const rx = discW / 2;
+    const ry = (discW * p.ellipseRatio) / 2;
+    const canopyY = height * p.canopyYRatio;
+    const motorR = rx * 0.175;
+    const motorRy = motorR * p.ellipseRatio;
+    const bracketOuterR = motorR + rx * 0.11;
+    const bladeOuterR = rx;
+
+    const drawSingleBlade = (ba: number, alpha: number, drawScrews: boolean) => {
+      // Foreshortened radial direction on perspective ellipse
+      const cosA = Math.cos(ba);
+      const sinA = Math.sin(ba); // +1 = near side (bottom of ellipse), -1 = far side (top)
+      const depthScale = 0.88 + 0.16 * sinA; // near blade drawn noticeably larger
+
+      const project = (r: number, perpOffset: number, yShift = 0) => {
+        // Tangent perpendicular vector for blade width
+        const tx = -sinA;
+        const ty = cosA * p.ellipseRatio;
+        const bx = hubX + cosA * r * depthScale + tx * perpOffset * depthScale;
+        const by = hubY + sinA * r * p.ellipseRatio * depthScale + ty * perpOffset * depthScale + yShift;
+        return { x: bx, y: by };
+      };
+
+      // Directional window light (from left side)
+      const isLit = cosA < 0.25;
+      const bladeTopColor = isLit ? '#F4EFE5' : '#D9CFC0';
+      const bladeEdgeColor = isLit ? '#C8B9A3' : '#A89882';
+      const bracketColor = isLit ? '#C8B79E' : '#9B8A74';
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // 1. Bracket arm connecting motor bowl to blade root (overlap ensures zero gap)
+      const bIn = motorR * 0.72;
+      const bOut = bracketOuterR + rx * 0.04;
+      const bw = motorR * 0.19;
+      const br0 = project(bIn, -bw, 1);
+      const br1 = project(bOut, -bw * 0.85, 1.5);
+      const br2 = project(bOut, bw * 0.85, 1.5);
+      const br3 = project(bIn, bw, 1);
+
+      ctx.beginPath();
+      ctx.moveTo(br0.x, br0.y);
+      ctx.lineTo(br1.x, br1.y);
+      ctx.lineTo(br2.x, br2.y);
+      ctx.lineTo(br3.x, br3.y);
+      ctx.closePath();
+      ctx.fillStyle = bracketColor;
+      ctx.fill();
+      ctx.strokeStyle = '#6B5D4D';
+      ctx.lineWidth = Math.max(0.8, rx * 0.008);
+      ctx.stroke();
+
+      // 2. Classic wide, slightly curved Indian ceiling-fan blade (tapered paddle + rounded tip)
+      const rRoot = bracketOuterR - rx * 0.015;
+      const rMid = (rRoot + bladeOuterR) * 0.54;
+      const rTip = bladeOuterR;
+      const wRoot = rx * 0.115;
+      const wMid = rx * 0.155;
+      const wTip = rx * 0.125;
+      // Subtle aerodynamic pitch sweep
+      const sweep = rx * 0.028;
+
+      const pRootL = project(rRoot, -wRoot, 0);
+      const pMidL = project(rMid, -wMid + sweep * 0.4, 1);
+      const pTipL = project(rTip * 0.94, -wTip + sweep, 2);
+      const pTipApex = project(rTip * 1.02, sweep, 2.2);
+      const pTipR = project(rTip * 0.94, wTip + sweep, 2.8);
+      const pMidR = project(rMid, wMid + sweep * 0.4, 2.2);
+      const pRootR = project(rRoot, wRoot, 1.2);
+
+      // Thin underside thickness rim for 3D solidity
+      ctx.beginPath();
+      ctx.moveTo(pRootR.x, pRootR.y + 2.2);
+      ctx.quadraticCurveTo(pMidR.x, pMidR.y + 2.5, pTipR.x, pTipR.y + 2.2);
+      ctx.quadraticCurveTo(pTipApex.x, pTipApex.y + 2.2, pTipL.x, pTipL.y + 2);
+      ctx.lineTo(pTipL.x, pTipL.y);
+      ctx.quadraticCurveTo(pTipApex.x, pTipApex.y, pTipR.x, pTipR.y);
+      ctx.quadraticCurveTo(pMidR.x, pMidR.y, pRootR.x, pRootR.y);
+      ctx.closePath();
+      ctx.fillStyle = '#7A6C5C';
+      ctx.fill();
+
+      // Main blade body
+      ctx.beginPath();
+      ctx.moveTo(pRootL.x, pRootL.y);
+      ctx.quadraticCurveTo(pMidL.x, pMidL.y, pTipL.x, pTipL.y);
+      ctx.quadraticCurveTo(pTipApex.x, pTipApex.y, pTipR.x, pTipR.y);
+      ctx.quadraticCurveTo(pMidR.x, pMidR.y, pRootR.x, pRootR.y);
+      ctx.closePath();
+
+      const bladeGrad = ctx.createLinearGradient(pRootL.x, pRootL.y, pRootR.x, pRootR.y);
+      bladeGrad.addColorStop(0, isLit ? '#FAF6EE' : '#E3DACE');
+      bladeGrad.addColorStop(0.55, bladeTopColor);
+      bladeGrad.addColorStop(1, isLit ? '#DFD4C2' : '#BFAEA0');
+      ctx.fillStyle = bladeGrad;
+      ctx.fill();
+      ctx.strokeStyle = bladeEdgeColor;
+      ctx.lineWidth = Math.max(0.9, rx * 0.008);
+      ctx.stroke();
+
+      // Subtle classic gold/brass trim stripe near blade edge
+      const sStart = project(rRoot + rx * 0.08, -wRoot * 0.45, 0.5);
+      const sEnd = project(rTip * 0.88, -wTip * 0.45 + sweep, 1.8);
+      ctx.beginPath();
+      ctx.moveTo(sStart.x, sStart.y);
+      ctx.lineTo(sEnd.x, sEnd.y);
+      ctx.strokeStyle = '#C4A15A';
+      ctx.lineWidth = Math.max(1, rx * 0.009);
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.stroke();
+
+      // 2 bracket screws on root plate
+      if (drawScrews) {
+        const sc1 = project(rRoot + rx * 0.032, -bw * 0.45, 1);
+        const sc2 = project(rRoot + rx * 0.032, bw * 0.45, 1);
+        ctx.globalAlpha = Math.min(1, alpha + 0.15);
+        ctx.fillStyle = '#4B3E31';
+        const sr = Math.max(1.2, rx * 0.011);
+        ctx.beginPath();
+        ctx.arc(sc1.x, sc1.y, sr, 0, Math.PI * 2);
+        ctx.arc(sc2.x, sc2.y, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
     };
 
     const drawFrame = (angleRad: number) => {
       ctx.clearRect(0, 0, width, height);
 
-      // 1. Faint soft ceiling shadow directly above the fan hub
-      const shadowCenter = projectPoint({ x: hub.x, y: DEFAULT_FAN_CONFIG.ceilingY, z: hub.z }, cfg, width, height);
-      const shadowEdge = projectPoint(
-        { x: hub.x + DEFAULT_FAN_CONFIG.bladeLen + 0.16, y: DEFAULT_FAN_CONFIG.ceilingY, z: hub.z },
-        cfg,
-        width,
-        height
-      );
-      const shadowRx = Math.max(20, Math.abs(shadowEdge.x - shadowCenter.x));
-      const shadowRy = Math.max(10, shadowRx * 0.36);
-
+      // 1. Soft ambient ceiling shadow wash directly above the fan
+      const shadowY = Math.max(canopyY + 2, hubY - (hubY - canopyY) * 0.48);
       ctx.save();
-      const sg = ctx.createRadialGradient(
-        shadowCenter.x,
-        shadowCenter.y,
-        shadowRx * 0.08,
-        shadowCenter.x,
-        shadowCenter.y,
-        shadowRx
-      );
-      sg.addColorStop(0, 'rgba(32, 22, 14, 0.22)');
-      sg.addColorStop(0.65, 'rgba(32, 22, 14, 0.08)');
-      sg.addColorStop(1, 'rgba(32, 22, 14, 0)');
+      const sg = ctx.createRadialGradient(hubX, shadowY, rx * 0.08, hubX, shadowY, rx * 1.12);
+      sg.addColorStop(0, 'rgba(34, 24, 16, 0.22)');
+      sg.addColorStop(0.55, 'rgba(34, 24, 16, 0.09)');
+      sg.addColorStop(1, 'rgba(34, 24, 16, 0)');
       ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.ellipse(shadowCenter.x, shadowCenter.y, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+      ctx.ellipse(hubX, shadowY, rx * 1.12, ry * 0.92, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      // 2. Translucent swept motion-blur ellipse disc (alpha 0.06)
-      const discPts: ScreenPt[] = [];
-      const totalR = DEFAULT_FAN_CONFIG.motorRadius + DEFAULT_FAN_CONFIG.bracketLen + DEFAULT_FAN_CONFIG.bladeLen;
-      for (let i = 0; i < 48; i++) {
-        const a = (i / 48) * Math.PI * 2;
-        discPts.push(projectPoint(rotateY({ x: totalR, y: 0, z: 0 }, a, hub), cfg, width, height));
-      }
-      drawPolygon(ctx, discPts, 'rgba(84, 58, 38, 0.06)', undefined, 0, 1);
+      // 2. Faint translucent swept disc for smooth motion blur
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(hubX, hubY, rx * 1.02, ry * 1.02, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(232, 222, 206, 0.085)';
+      ctx.fill();
+      ctx.restore();
 
-      // Helper to render all 4 blades + metal brackets + 2 screws at a given sub-angle & alpha
-      const renderBladesAt = (subAngle: number, alpha: number, showScrews: boolean) => {
-        const items: Array<{ depth: number; draw: () => void }> = [];
-        const pitchRad = (DEFAULT_FAN_CONFIG.bladePitchDeg * Math.PI) / 180;
-        const rMotor = DEFAULT_FAN_CONFIG.motorRadius - 0.015; // slight overlap ensures zero gap
-        const rBracketEnd = DEFAULT_FAN_CONFIG.motorRadius + DEFAULT_FAN_CONFIG.bracketLen;
-        const rBladeEnd = rBracketEnd + DEFAULT_FAN_CONFIG.bladeLen;
-        const rw = DEFAULT_FAN_CONFIG.bladeRootW / 2;
-        const tw = DEFAULT_FAN_CONFIG.bladeTipW / 2;
-        const tiltRoot = Math.sin(pitchRad) * rw;
-        const tiltTip = Math.sin(pitchRad) * tw;
-
-        for (let b = 0; b < 4; b++) {
-          const ba = subAngle + (b * Math.PI) / 2;
-          const midPt = projectPoint(rotateY({ x: (rBracketEnd + rBladeEnd) / 2, y: 0, z: 0 }, ba, hub), cfg, width, height);
-
-          items.push({
-            depth: midPt.depth,
-            draw: () => {
-              // Metal bracket (0.08m arm bridging motor housing to blade root)
-              const bw = 0.022;
-              const brPts = [
-                projectPoint(rotateY({ x: rMotor, y: 0.005, z: -bw }, ba, hub), cfg, width, height),
-                projectPoint(rotateY({ x: rBracketEnd + 0.03, y: 0.004, z: -bw }, ba, hub), cfg, width, height),
-                projectPoint(rotateY({ x: rBracketEnd + 0.03, y: 0.004, z: bw }, ba, hub), cfg, width, height),
-                projectPoint(rotateY({ x: rMotor, y: 0.005, z: bw }, ba, hub), cfg, width, height),
-              ];
-              drawPolygon(ctx, brPts, '#9A7D4D', '#5D482A', 0.8, alpha);
-
-              // Tapered wooden 3D blade quad pitched 12 deg
-              const p1 = projectPoint(rotateY({ x: rBracketEnd, y: tiltRoot, z: -rw }, ba, hub), cfg, width, height);
-              const p2 = projectPoint(rotateY({ x: rBladeEnd, y: tiltTip, z: -tw }, ba, hub), cfg, width, height);
-              const p3 = projectPoint(rotateY({ x: rBladeEnd, y: -tiltTip, z: tw }, ba, hub), cfg, width, height);
-              const p4 = projectPoint(rotateY({ x: rBracketEnd, y: -tiltRoot, z: rw }, ba, hub), cfg, width, height);
-
-              // Directional window lighting (from left -X)
-              const lit = Math.cos(ba) < 0.15;
-              const bladeFill = lit ? '#7F5D3F' : '#4E3724';
-              const bladeEdge = lit ? '#9B7553' : '#352417';
-
-              // Thickness edge
-              const thicknessY = -DEFAULT_FAN_CONFIG.bladeThickness;
-              const p3b = projectPoint(rotateY({ x: rBladeEnd, y: -tiltTip + thicknessY, z: tw }, ba, hub), cfg, width, height);
-              const p4b = projectPoint(rotateY({ x: rBracketEnd, y: -tiltRoot + thicknessY, z: rw }, ba, hub), cfg, width, height);
-              drawPolygon(ctx, [p4, p3, p3b, p4b], '#2D1F14', undefined, 0, alpha * 0.9);
-              drawPolygon(ctx, [p1, p2, p3, p4], bladeFill, bladeEdge, 1.0, alpha);
-
-              // 2 visible screws on bracket attachment
-              if (showScrews) {
-                const s1 = projectPoint(rotateY({ x: rBracketEnd + 0.012, y: 0.008, z: -0.012 }, ba, hub), cfg, width, height);
-                const s2 = projectPoint(rotateY({ x: rBracketEnd + 0.012, y: 0.008, z: 0.012 }, ba, hub), cfg, width, height);
-                ctx.save();
-                ctx.globalAlpha = Math.min(1, alpha + 0.2);
-                ctx.fillStyle = '#3B2C1B';
-                ctx.beginPath();
-                ctx.arc(s1.x, s1.y, 1.5, 0, Math.PI * 2);
-                ctx.arc(s2.x, s2.y, 1.5, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.restore();
-              }
-            },
-          });
+      // 3. 7 sub-samples with decreasing alpha for silky motion blur
+      const renderPass = (ang: number, alpha: number, screws: boolean) => {
+        const order = [0, 1, 2].map((idx) => {
+          const ba = ang + (idx * Math.PI * 2) / DEFAULT_FAN_CONFIG.bladeCount;
+          return { ba, depth: Math.sin(ba) };
+        });
+        order.sort((a, b) => a.depth - b.depth); // far blades first, near blade last
+        for (const item of order) {
+          drawSingleBlade(item.ba, alpha, screws);
         }
-
-        items.sort((a, b) => b.depth - a.depth);
-        for (const it of items) it.draw();
       };
 
-      // 3. Draw 5 sub-samples for natural rotational motion blur (alpha 0.5, 0.3, 0.2, 0.15, 0.1)
       if (reducedMotion) {
-        renderBladesAt(angleRad, 0.92, true);
+        // Static softly blurred fan for reduced motion preference
+        renderPass(angleRad - 0.16, 0.16, false);
+        renderPass(angleRad - 0.08, 0.28, false);
+        renderPass(angleRad, 0.92, true);
       } else {
-        const subAlphas = [0.1, 0.15, 0.2, 0.3, 0.5];
-        for (let s = 0; s < 5; s++) {
-          const lag = (4 - s) * 0.095;
-          renderBladesAt(angleRad - lag, subAlphas[s], s === 4);
+        const subCount = DEFAULT_FAN_CONFIG.subSamples;
+        const alphas = [0.06, 0.09, 0.13, 0.18, 0.25, 0.36, 0.62];
+        for (let s = 0; s < subCount; s++) {
+          const lag = (subCount - 1 - s) * 0.072;
+          renderPass(angleRad - lag, alphas[s], s === subCount - 1);
         }
       }
 
-      // 4. Static sharp Ceiling Canopy attached flush to ceiling y=2.50
-      const canopyCenter: Vec3 = {
-        x: hub.x,
-        y: DEFAULT_FAN_CONFIG.ceilingY - DEFAULT_FAN_CONFIG.canopyHeight / 2,
-        z: hub.z,
-      };
-      drawCylinder(
-        ctx,
-        canopyCenter,
-        DEFAULT_FAN_CONFIG.canopyRadius,
-        DEFAULT_FAN_CONFIG.canopyHeight,
-        cfg,
-        width,
-        height,
-        '#7A624B',
-        '#6E5640',
-        '#443324',
-        '#36271C'
-      );
+      // 4. Static sharp Downrod connecting ceiling canopy to motor housing
+      const rodW = Math.max(4, motorR * 0.24);
+      const rodTop = canopyY - 2;
+      const rodBot = hubY - motorRy * 0.4;
+      const rodGrad = ctx.createLinearGradient(hubX - rodW / 2, 0, hubX + rodW / 2, 0);
+      rodGrad.addColorStop(0, '#EFEAE0');
+      rodGrad.addColorStop(0.55, '#C9BEB0');
+      rodGrad.addColorStop(1, '#7D7061');
+      ctx.fillStyle = rodGrad;
+      ctx.fillRect(hubX - rodW / 2, rodTop, rodW, Math.max(6, rodBot - rodTop));
 
-      // 5. Static sharp Downrod connecting Canopy to Motor Housing
-      const rodCenter: Vec3 = {
-        x: hub.x,
-        y: hub.y + DEFAULT_FAN_CONFIG.motorHeight / 2 + DEFAULT_FAN_CONFIG.downrodLen / 2,
-        z: hub.z,
-      };
-      drawCylinder(
-        ctx,
-        rodCenter,
-        DEFAULT_FAN_CONFIG.downrodRadius,
-        DEFAULT_FAN_CONFIG.downrodLen + 0.015, // slight tuck into canopy/motor ensures zero gap
-        cfg,
-        width,
-        height,
-        '#8F7860',
-        '#9A8168',
-        '#4C3A2B',
-        '#3D2E21'
-      );
+      // 5. Static sharp Round Ceiling Canopy mounted flush on ceiling
+      const canRx = motorR * 0.72;
+      const canRy = Math.max(5, canRx * 0.36);
+      const canGrad = ctx.createLinearGradient(hubX - canRx, 0, hubX + canRx, 0);
+      canGrad.addColorStop(0, '#F5F0E6');
+      canGrad.addColorStop(0.6, '#CFC3B3');
+      canGrad.addColorStop(1, '#857766');
+      ctx.beginPath();
+      ctx.ellipse(hubX, canopyY, canRx, canRy, 0, 0, Math.PI * 2);
+      ctx.fillStyle = canGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#6B5D4D';
+      ctx.lineWidth = Math.max(0.8, rx * 0.008);
+      ctx.stroke();
 
-      // 6. Static sharp Motor Housing + Brass Lower Cap
-      drawCylinder(
-        ctx,
-        hub,
-        DEFAULT_FAN_CONFIG.motorRadius,
-        DEFAULT_FAN_CONFIG.motorHeight,
-        cfg,
-        width,
-        height,
-        '#82654A',
-        '#765940',
-        '#423123',
-        '#302319'
-      );
-      drawCylinder(
-        ctx,
-        { x: hub.x, y: hub.y - DEFAULT_FAN_CONFIG.motorHeight / 2 - 0.012, z: hub.z },
-        0.044,
-        0.024,
-        cfg,
-        width,
-        height,
-        '#B6925A',
-        '#C9A668',
-        '#785E33',
-        '#E5CA94'
-      );
+      // 6. Static sharp Bowl-shaped Motor Housing (classic Indian fan profile)
+      const bowlGrad = ctx.createLinearGradient(hubX - motorR, hubY, hubX + motorR, hubY);
+      bowlGrad.addColorStop(0, '#FAF6EE');
+      bowlGrad.addColorStop(0.45, '#E4DACB');
+      bowlGrad.addColorStop(0.82, '#B6A792');
+      bowlGrad.addColorStop(1, '#837360');
+
+      // Upper dome shoulder
+      ctx.beginPath();
+      ctx.ellipse(hubX, hubY - motorRy * 0.35, motorR * 0.88, motorRy * 0.75, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#C9BCAE';
+      ctx.fill();
+
+      // Main housing disc
+      ctx.beginPath();
+      ctx.ellipse(hubX, hubY + motorRy * 0.15, motorR, motorRy * 1.15, 0, 0, Math.PI * 2);
+      ctx.fillStyle = bowlGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#736452';
+      ctx.lineWidth = Math.max(1, rx * 0.009);
+      ctx.stroke();
+
+      // Decorative gold center ring & bottom cap
+      ctx.beginPath();
+      ctx.ellipse(hubX, hubY + motorRy * 0.35, motorR * 0.56, motorRy * 0.62, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = '#C9A255';
+      ctx.lineWidth = Math.max(1.2, rx * 0.011);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(hubX, hubY + motorRy * 0.42, motorR * 0.24, motorRy * 0.26, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#D5B266';
+      ctx.fill();
+
+      // Optional center crosshair for /#judge-test alignment verification
+      if (showCrosshair) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(hubX, 0);
+        ctx.lineTo(hubX, height);
+        ctx.moveTo(hubX - rx * 1.2, hubY);
+        ctx.lineTo(hubX + rx * 1.2, hubY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(hubX, hubY, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#38BDF8';
+        ctx.fill();
+        ctx.restore();
+      }
     };
 
     if (reducedMotion) {
-      drawFrame(0.35);
+      drawFrame(0.45);
       return;
     }
 
     let raf = 0;
     let lastDraw = 0;
-    let angle = 0.35;
-    let prev = performance.now();
+    const startMs = performance.now();
 
     // Draw at 30 fps only, pause when tab hidden
     const loop = (now: number) => {
       if (!document.hidden && now - lastDraw >= 33) {
-        const dt = Math.min(0.08, (now - prev) / 1000);
-        const wobble = 1 + 0.005 * Math.sin(now * 0.0021);
-        angle += DEFAULT_FAN_CONFIG.speedRevPerSec * Math.PI * 2 * wobble * dt;
+        const elapsedSec = (now - startMs) / 1000;
+        const angle = 0.45 + computeFanAngleRad(elapsedSec, DEFAULT_FAN_CONFIG);
         drawFrame(angle);
         lastDraw = now;
-        prev = now;
-      } else if (document.hidden) {
-        prev = now;
       }
       raf = requestAnimationFrame(loop);
     };
-    drawFrame(angle);
+
+    drawFrame(0.45);
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [reducedMotion, cameraPreset, width, height]);
+  }, [reducedMotion, cameraPreset, showCrosshair, width, height]);
 
   return (
     <canvas

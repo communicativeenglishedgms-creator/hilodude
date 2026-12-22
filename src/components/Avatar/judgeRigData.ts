@@ -3,7 +3,29 @@ import type { JudgeId } from '@/src/types';
 export const RIG_VIEWBOX_WIDTH = 1000;
 export const RIG_VIEWBOX_HEIGHT = 1200;
 
-export type HandPoseId =
+import {
+  HAND_POSE_IDS,
+  HAND_SHAPE_KEYS,
+  HAND_SHAPE_METRICS,
+  normalizeHandPoseId,
+  validateHandShapeKeys,
+  type HandPoseId,
+  type HandShapePoseId,
+  type MorphedHandGeometry,
+} from './handShapeKeys';
+
+export {
+  HAND_POSE_IDS,
+  HAND_SHAPE_KEYS,
+  HAND_SHAPE_METRICS,
+  normalizeHandPoseId,
+  validateHandShapeKeys,
+  type HandPoseId,
+  type HandShapePoseId,
+  type MorphedHandGeometry,
+};
+
+export type LegacyHandPoseId =
   | 'hidden'
   | 'rest_desk'
   | 'hold_pen'
@@ -520,9 +542,184 @@ export const JUDGE_SPECS: Record<JudgeId, JudgeRigSpec> = {
       glassFrame: '#322923',
     },
   },
+  judge_meera: {
+    id: 'judge_meera',
+    name: 'Dr. Meera Nair',
+    title: 'Professor of Rhetoric',
+    ageLabel: 'About 46',
+    voiceDesc: 'Warm, articulate mezzo',
+    isFemale: true,
+    hasStubble: false,
+    hasGlasses: false,
+    hasBindi: true,
+    hasEarrings: true,
+    hasNecklace: true,
+    hasAdamsApple: false,
+    hasPocketSquare: false,
+    hasSweaterVest: false,
+    asymmetryDeg: 0.4,
+    browAsymY: -1.0,
+    head: { cx: 500, width: 294, skullTop: 152, hairline: 204, browLine: 330, eyeLine: 355, cheekY: 394, cheekWidth: 294, noseBase: 448, jawAngleY: 468, jawAngleHalfW: 122, mouthLine: 484, chinWidth: 84, chinBottom: 558, pivotX: 500, pivotY: 575 },
+    ears: { top: 332, bottom: 446, width: 26, leftX: 340, rightX: 660 },
+    eyes: { width: 64, openHeight: 29, leftCx: 440, rightCx: 560, irisDiameter: 34, pupilBase: 14, pupilMin: 12, pupilMax: 17, maxGazeX: 9, maxGazeY: 6, upperLidCover: 0.16, lashThickness: 3.4 },
+    brows: { width: 70, innerThick: 9, tailThick: 4, innerY: 326, archY: 317 },
+    nose: { bridgeTop: 360, bridgeBottom: 428, baseWidth: 58, nostrilY: 438 },
+    mouth: { lineY: 484, restWidth: 88, upperLipH: 10, lowerLipH: 14 },
+    neck: { topWidth: 168, baseWidth: 198, behindJawY: 540, collarTopY: 638, collarBaseY: 664, collarOverlap: 14 },
+    shoulders: { width: 690, leftX: 155, rightX: 845, leftY: 736, rightY: 741, trapTopLeftX: 416, trapTopRightX: 584, trapTopY: 655 },
+    arms: { upperLength: 186, forearmLength: 178, leftShoulderX: 188, rightShoulderX: 812, shoulderY: 786 },
+    palette: {
+      skinHighlight: '#E8BC99', skinBase: '#D09C77', skinMid: '#B9835E', skinShadow: '#8F6041', skinDeepShadow: '#69442D',
+      cheekBlush: '#D47F74', lipUpper: '#9D534D', lipLower: '#B86A63', lipLine: '#63312E',
+      hairBase: '#1F1B1A', hairDark: '#120F0E', hairHighlight: '#473F3B', hairGrey: '#8D8E92',
+      brow: '#1D1817', irisOuter: '#261D18', irisInner: '#5F4636',
+      suitBase: '#27406B', suitMid: '#1E3152', suitDark: '#132138', suitHighlight: '#3D5D94',
+      shirt: '#EDE6D8', accent: '#C99B4E', accentDark: '#9A7230', metal: '#E1BE6A', glassFrame: '#45352C',
+    },
+  },
+  judge_imran: {
+    id: 'judge_imran',
+    name: 'Prof. Imran Qureshi',
+    title: 'Panel Lead & Mentor',
+    ageLabel: 'About 52',
+    voiceDesc: 'Deep, calm baritone',
+    isFemale: false,
+    hasStubble: true,
+    hasGlasses: false,
+    hasBindi: false,
+    hasEarrings: false,
+    hasNecklace: false,
+    hasAdamsApple: true,
+    hasPocketSquare: true,
+    hasSweaterVest: false,
+    asymmetryDeg: -0.4,
+    browAsymY: -1.4,
+    head: { cx: 500, width: 302, skullTop: 150, hairline: 202, browLine: 330, eyeLine: 355, cheekY: 396, cheekWidth: 302, noseBase: 452, jawAngleY: 472, jawAngleHalfW: 130, mouthLine: 486, chinWidth: 92, chinBottom: 560, pivotX: 500, pivotY: 575 },
+    ears: { top: 330, bottom: 450, width: 28, leftX: 335, rightX: 665 },
+    eyes: { width: 66, openHeight: 29, leftCx: 440, rightCx: 560, irisDiameter: 34, pupilBase: 14, pupilMin: 12, pupilMax: 17, maxGazeX: 9, maxGazeY: 6, upperLidCover: 0.18, lashThickness: 2.6 },
+    brows: { width: 76, innerThick: 12, tailThick: 5, innerY: 325, archY: 318 },
+    nose: { bridgeTop: 360, bridgeBottom: 432, baseWidth: 66, nostrilY: 442 },
+    mouth: { lineY: 486, restWidth: 92, upperLipH: 10, lowerLipH: 14 },
+    neck: { topWidth: 182, baseWidth: 212, behindJawY: 540, collarTopY: 640, collarBaseY: 665, collarOverlap: 14 },
+    shoulders: { width: 724, leftX: 138, rightX: 862, leftY: 735, rightY: 741, trapTopLeftX: 408, trapTopRightX: 592, trapTopY: 655 },
+    arms: { upperLength: 192, forearmLength: 180, leftShoulderX: 182, rightShoulderX: 818, shoulderY: 786 },
+    palette: {
+      skinHighlight: '#E6BD9E', skinBase: '#CE9F7E', skinMid: '#B58563', skinShadow: '#8B6246', skinDeepShadow: '#63432E',
+      cheekBlush: '#C98374', lipUpper: '#8F5951', lipLower: '#A66D64', lipLine: '#5E342E',
+      hairBase: '#2F3034', hairDark: '#1C1D20', hairHighlight: '#90959D', hairGrey: '#D3D7DC',
+      brow: '#29292C', irisOuter: '#22282B', irisInner: '#56645F',
+      suitBase: '#23262B', suitMid: '#191B1F', suitDark: '#101215', suitHighlight: '#3B4048',
+      shirt: '#F4F4F5', accent: '#B89B63', accentDark: '#8E7546', metal: '#D4B77A', glassFrame: '#2A2522',
+    },
+  },
+  judge_priya: {
+    id: 'judge_priya',
+    name: 'Ms. Priya Deshmukh',
+    title: 'Director of People & Talent',
+    ageLabel: 'About 38',
+    voiceDesc: 'Crisp, upbeat alto',
+    isFemale: true,
+    hasStubble: false,
+    hasGlasses: false,
+    hasBindi: false,
+    hasEarrings: true,
+    hasNecklace: false,
+    hasAdamsApple: false,
+    hasPocketSquare: false,
+    hasSweaterVest: false,
+    asymmetryDeg: 0.3,
+    browAsymY: -0.9,
+    head: { cx: 500, width: 292, skullTop: 152, hairline: 204, browLine: 330, eyeLine: 355, cheekY: 394, cheekWidth: 292, noseBase: 446, jawAngleY: 466, jawAngleHalfW: 120, mouthLine: 482, chinWidth: 82, chinBottom: 556, pivotX: 500, pivotY: 575 },
+    ears: { top: 332, bottom: 444, width: 26, leftX: 341, rightX: 659 },
+    eyes: { width: 65, openHeight: 30, leftCx: 440, rightCx: 560, irisDiameter: 34, pupilBase: 14, pupilMin: 12, pupilMax: 17, maxGazeX: 9, maxGazeY: 6, upperLidCover: 0.15, lashThickness: 3.5 },
+    brows: { width: 70, innerThick: 8.5, tailThick: 4, innerY: 325, archY: 316 },
+    nose: { bridgeTop: 360, bridgeBottom: 426, baseWidth: 56, nostrilY: 436 },
+    mouth: { lineY: 482, restWidth: 88, upperLipH: 10, lowerLipH: 14 },
+    neck: { topWidth: 166, baseWidth: 196, behindJawY: 540, collarTopY: 636, collarBaseY: 662, collarOverlap: 14 },
+    shoulders: { width: 688, leftX: 156, rightX: 844, leftY: 735, rightY: 740, trapTopLeftX: 416, trapTopRightX: 584, trapTopY: 654 },
+    arms: { upperLength: 186, forearmLength: 178, leftShoulderX: 188, rightShoulderX: 812, shoulderY: 786 },
+    palette: {
+      skinHighlight: '#ECC3A4', skinBase: '#D6A682', skinMid: '#BD8B67', skinShadow: '#946848', skinDeepShadow: '#6C4932',
+      cheekBlush: '#D8837C', lipUpper: '#A75856', lipLower: '#BF6E6B', lipLine: '#693433',
+      hairBase: '#241B19', hairDark: '#140F0E', hairHighlight: '#503D37', hairGrey: '#7B7572',
+      brow: '#221A18', irisOuter: '#2A1E19', irisInner: '#634736',
+      suitBase: '#333A46', suitMid: '#252B34', suitDark: '#181C22', suitHighlight: '#4C5667',
+      shirt: '#FFFFFF', accent: '#2563EB', accentDark: '#1D4ED8', metal: '#CBD5E1', glassFrame: '#3D302A',
+    },
+  },
+  judge_harpreet: {
+    id: 'judge_harpreet',
+    name: 'Dr. Harpreet Singh Gill',
+    title: 'Chair of Public Speaking',
+    ageLabel: 'About 48',
+    voiceDesc: 'Warm, resonant baritone',
+    isFemale: false,
+    hasStubble: true,
+    hasGlasses: true,
+    hasBindi: false,
+    hasEarrings: false,
+    hasNecklace: false,
+    hasAdamsApple: true,
+    hasPocketSquare: true,
+    hasSweaterVest: false,
+    asymmetryDeg: -0.3,
+    browAsymY: -1.2,
+    head: { cx: 500, width: 304, skullTop: 150, hairline: 202, browLine: 330, eyeLine: 355, cheekY: 396, cheekWidth: 304, noseBase: 452, jawAngleY: 472, jawAngleHalfW: 130, mouthLine: 486, chinWidth: 92, chinBottom: 560, pivotX: 500, pivotY: 575 },
+    ears: { top: 330, bottom: 450, width: 28, leftX: 334, rightX: 666 },
+    eyes: { width: 66, openHeight: 29, leftCx: 440, rightCx: 560, irisDiameter: 34, pupilBase: 14, pupilMin: 12, pupilMax: 17, maxGazeX: 9, maxGazeY: 6, upperLidCover: 0.17, lashThickness: 2.6 },
+    brows: { width: 76, innerThick: 12, tailThick: 5, innerY: 324, archY: 317 },
+    nose: { bridgeTop: 360, bridgeBottom: 432, baseWidth: 66, nostrilY: 442 },
+    mouth: { lineY: 486, restWidth: 92, upperLipH: 10, lowerLipH: 14 },
+    neck: { topWidth: 184, baseWidth: 214, behindJawY: 540, collarTopY: 640, collarBaseY: 665, collarOverlap: 14 },
+    shoulders: { width: 726, leftX: 137, rightX: 863, leftY: 735, rightY: 741, trapTopLeftX: 408, trapTopRightX: 592, trapTopY: 655 },
+    arms: { upperLength: 192, forearmLength: 180, leftShoulderX: 180, rightShoulderX: 820, shoulderY: 786 },
+    palette: {
+      skinHighlight: '#EBC5A6', skinBase: '#D5A783', skinMid: '#BC8D69', skinShadow: '#93694A', skinDeepShadow: '#6B4A33',
+      cheekBlush: '#D18778', lipUpper: '#945B52', lipLower: '#AB7167', lipLine: '#633730',
+      hairBase: '#282626', hairDark: '#171515', hairHighlight: '#6E6E72', hairGrey: '#C5C8CE',
+      brow: '#232020', irisOuter: '#2B221D', irisInner: '#614C3D',
+      suitBase: '#21314A', suitMid: '#182437', suitDark: '#101826', suitHighlight: '#334A6E',
+      shirt: '#F8FAFC', accent: '#B45309', accentDark: '#7C2D12', metal: '#D4B77A', glassFrame: '#2A231E',
+    },
+  },
+  judge_lakshmi: {
+    id: 'judge_lakshmi',
+    name: 'Dr. Lakshmi Venkatesh',
+    title: 'Associate Professor',
+    ageLabel: 'About 34',
+    voiceDesc: 'Friendly, clear soprano',
+    isFemale: true,
+    hasStubble: false,
+    hasGlasses: true,
+    hasBindi: true,
+    hasEarrings: true,
+    hasNecklace: false,
+    hasAdamsApple: false,
+    hasPocketSquare: false,
+    hasSweaterVest: false,
+    asymmetryDeg: 0.4,
+    browAsymY: -0.8,
+    head: { cx: 500, width: 292, skullTop: 152, hairline: 204, browLine: 330, eyeLine: 355, cheekY: 394, cheekWidth: 292, noseBase: 446, jawAngleY: 466, jawAngleHalfW: 120, mouthLine: 482, chinWidth: 82, chinBottom: 556, pivotX: 500, pivotY: 575 },
+    ears: { top: 332, bottom: 444, width: 26, leftX: 341, rightX: 659 },
+    eyes: { width: 65, openHeight: 30, leftCx: 440, rightCx: 560, irisDiameter: 34, pupilBase: 14, pupilMin: 12, pupilMax: 17, maxGazeX: 9, maxGazeY: 6, upperLidCover: 0.15, lashThickness: 3.4 },
+    brows: { width: 70, innerThick: 9, tailThick: 4, innerY: 325, archY: 316 },
+    nose: { bridgeTop: 360, bridgeBottom: 426, baseWidth: 56, nostrilY: 436 },
+    mouth: { lineY: 482, restWidth: 88, upperLipH: 10, lowerLipH: 14 },
+    neck: { topWidth: 166, baseWidth: 196, behindJawY: 540, collarTopY: 636, collarBaseY: 662, collarOverlap: 14 },
+    shoulders: { width: 686, leftX: 157, rightX: 843, leftY: 735, rightY: 740, trapTopLeftX: 416, trapTopRightX: 584, trapTopY: 654 },
+    arms: { upperLength: 186, forearmLength: 178, leftShoulderX: 189, rightShoulderX: 811, shoulderY: 786 },
+    palette: {
+      skinHighlight: '#E3B48F', skinBase: '#CB9670', skinMid: '#B27E58', skinShadow: '#885B3C', skinDeepShadow: '#61402A',
+      cheekBlush: '#D17D74', lipUpper: '#98504B', lipLower: '#B36661', lipLine: '#5E2F2C',
+      hairBase: '#1C1716', hairDark: '#100C0C', hairHighlight: '#473B37', hairGrey: '#777576',
+      brow: '#1B1615', irisOuter: '#241B17', irisInner: '#593F30',
+      suitBase: '#4A6B5C', suitMid: '#385246', suitDark: '#263830', suitHighlight: '#648D7A',
+      shirt: '#FFFBF2', accent: '#D6A65A', accentDark: '#A87C39', metal: '#E5C57B', glassFrame: '#533B2A',
+    },
+  },
 };
 
-export const HAND_POSE_PRESETS: Record<Exclude<HandPoseId, 'hidden'>, HandPoseAngles> = {
+export const HAND_POSE_PRESETS: Record<'rest_desk' | 'hold_pen' | 'open_palm' | 'hold_glass' | 'steepled', HandPoseAngles> = {
   rest_desk: {
     index: { mcp: 24, pip: 28, dip: 16, splay: -3 },
     middle: { mcp: 28, pip: 32, dip: 18, splay: 0 },
@@ -694,7 +891,8 @@ export function validateRigRatios(spec: JudgeRigSpec): { allPass: boolean; check
 }
 
 export function validateHandPresets(): { allPass: boolean; errors: string[] } {
-  const errors: string[] = [];
+  const shapeRes = validateHandShapeKeys(360);
+  const errors = [...shapeRes.errors];
   const entries = Object.entries(HAND_POSE_PRESETS) as Array<[string, HandPoseAngles]>;
   for (const [poseName, pose] of entries) {
     for (const f of ['index', 'middle', 'ring', 'little'] as const) {
@@ -776,4 +974,10 @@ export const RASTER_ART_PARTS = [
 
 export function getJudgeArtUrl(judgeId: JudgeId, part: (typeof RASTER_ART_PARTS)[number]): string {
   return `/judges/${judgeId}/${part}`;
+}
+
+export const HAND_ART_PACK_FILES = HAND_POSE_IDS.map((id) => `${id}.webp`);
+
+export function getJudgeHandArtUrl(judgeId: JudgeId, poseId: HandShapePoseId): string {
+  return `/judges/${judgeId}/hands/${poseId}.webp`;
 }

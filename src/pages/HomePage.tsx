@@ -1,14 +1,18 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, Flame, MessageSquareHeart, Mic, Play, Sparkles, TrendingUp, Wrench } from 'lucide-react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { ArrowRight, BookOpen, Flame, Gift, Languages, MessageSquareHeart, Mic, Play, Sparkles, Store, TrendingUp, Wrench } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
 import { BUDDIES } from '@/src/constants/config';
 import { getBuddyLine } from '@/src/constants/buddyLines';
 import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
 import { RankEmblem } from '@/src/components/Progression/RankEmblem';
 import { WordOfTheDayCard } from '@/src/components/WordOfTheDay/WordOfTheDayCard';
+import { TodaysMissionCard } from '@/src/components/Eagerness/TodaysMissionCard';
+import type { ArcadeTab } from '@/src/components/Surprise/SurpriseArcadeModal';
 import { getRankForLevel } from '@/src/constants/progression';
 import { formatInterviewLabel, formatRelativeDate, todayISO, xpIntoLevel } from '@/src/utils/helpers';
 import { DataService } from '@/src/services/DataService';
+
+const SurpriseArcadeModal = lazy(() => import('@/src/components/Surprise/SurpriseArcadeModal'));
 
 export function HomePage() {
   const {
@@ -25,6 +29,7 @@ export function HomePage() {
   } = useAppStore();
 
   const [tapLine, setTapLine] = useState<string>('');
+  const [arcadeTab, setArcadeTab] = useState<ArcadeTab | null>(null);
   const defaultGreeting = useMemo(() => {
     if (!user) return '';
     const hour = new Date().getHours();
@@ -70,13 +75,13 @@ export function HomePage() {
 
   return (
     <div className="space-y-6">
-      {/* 1. HUGE "Start Interview" + Buddy Hero */}
-      <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-indigo-600 via-indigo-700 to-slate-900 text-white p-7 sm:p-10 shadow-xl">
+      {/* 1. HUGE "Start Interview" + Child-Friendly Comic Buddy Hero */}
+      <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-amber-300 via-pink-200 to-sky-300 dark:from-indigo-900 dark:via-purple-900 dark:to-slate-900 text-slate-900 dark:text-white p-7 sm:p-10 border-[3px] border-slate-900 shadow-[6px_6px_0_#0f172a]">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="space-y-4 text-center sm:text-left max-w-xl">
             <div>
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
-                <p className="text-indigo-200 text-sm font-semibold">
+                <p className="text-indigo-950 dark:text-indigo-200 text-sm font-extrabold">
                   {user.lastPracticeAt
                     ? `Welcome back, ${user.displayName}! Last practised ${formatRelativeDate(user.lastPracticeAt)}.`
                     : `Welcome to HILODUDE, ${user.displayName}!`}
@@ -84,23 +89,23 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => setRoute('profile')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/75 dark:bg-white/15 border border-slate-900/20 hover:bg-white transition-colors"
                 >
                   <RankEmblem levelNumber={user.levelNumber} size="xs" showTitle={false} />
-                  <span className="text-xs font-bold text-white">Lv {user.levelNumber} · {getRankForLevel(user.levelNumber).title}</span>
+                  <span className="text-xs font-bold text-slate-900 dark:text-white">Lv {user.levelNumber} · {getRankForLevel(user.levelNumber).title}</span>
                 </button>
               </div>
-              <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight">
+              <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight text-slate-950 dark:text-white">
                 {isKids ? 'Let’s practise talking today!' : 'Say hi to your next interview.'}
               </h1>
             </div>
-            <p className="text-indigo-100/90 text-base sm:text-lg">
+            <p className="text-slate-800 dark:text-indigo-100/90 text-base sm:text-lg font-semibold">
               {buddy.name}: “{tapLine || defaultGreeting}”
             </p>
             <div className="pt-1 flex flex-wrap justify-center sm:justify-start gap-3">
               <button
                 onClick={() => setRoute('interview')}
-                className={`inline-flex items-center gap-3 rounded-2xl bg-white text-indigo-700 hover:bg-indigo-50 font-bold shadow-lg transition-all active:scale-[0.98] ${
+                className={`inline-flex items-center gap-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold border-2 border-slate-900 shadow-[4px_4px_0_#0f172a] transition-all active:translate-y-[2px] ${
                   isKids ? 'px-8 py-5 text-xl' : 'px-7 py-4 text-lg'
                 }`}
               >
@@ -125,8 +130,62 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* Today's Mission (Eagerness Layer) */}
+      <TodaysMissionCard onOpenSurprise={(tab) => setArcadeTab(tab || 'box')} />
+
       {/* Word of the Day Compact Card */}
       <WordOfTheDayCard compact />
+
+      {/* Real-Life Talk + Tamil->English + Surprise Arcade Shortcuts */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <button
+          type="button"
+          onClick={() => setRoute('interview')}
+          className="pop-card text-left p-5 bg-gradient-to-br from-orange-50 to-teal-50 dark:from-orange-950/35 dark:to-teal-950/35 flex items-center gap-4"
+        >
+          <span className="w-12 h-12 rounded-2xl bg-orange-500 text-white border-2 border-slate-900 flex items-center justify-center shrink-0">
+            <Store className="w-6 h-6" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-orange-700 dark:text-orange-300">Real-Life Talk</p>
+            <h3 className="font-display font-bold text-xl leading-tight">12 Everyday Places</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 truncate">Bus Stand, Bookshop, Library, Party &amp; more</p>
+          </div>
+          <ArrowRight className="w-5 h-5 text-orange-600 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setRoute('tamil-zone')}
+          className="pop-card text-left p-5 bg-gradient-to-br from-amber-50 via-pink-50 to-sky-50 dark:from-amber-950/35 dark:via-pink-950/30 dark:to-sky-950/35 flex items-center gap-4"
+        >
+          <span className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 border-2 border-slate-900 flex items-center justify-center shrink-0">
+            <Languages className="w-6 h-6" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-pink-700 dark:text-pink-300">Separate Space</p>
+            <h3 className="font-display font-bold text-xl leading-tight">Learn English via Tamil</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 truncate">Optional Tamil-to-English phrases, audio &amp; quiz</p>
+          </div>
+          <ArrowRight className="w-5 h-5 text-pink-600 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setArcadeTab('box')}
+          className="pop-card text-left p-5 bg-gradient-to-br from-violet-50 to-amber-50 dark:from-violet-950/35 dark:to-amber-950/35 flex items-center gap-4"
+        >
+          <span className="w-12 h-12 rounded-2xl bg-violet-600 text-amber-200 border-2 border-slate-900 flex items-center justify-center shrink-0">
+            <Gift className="w-6 h-6" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-violet-700 dark:text-violet-300">Surprise Arcade</p>
+            <h3 className="font-display font-bold text-xl leading-tight">Box, Twisters &amp; Duels</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 truncate">5 fun games · 100% free rewards</p>
+          </div>
+          <ArrowRight className="w-5 h-5 text-violet-600 shrink-0" />
+        </button>
+      </section>
 
       {/* Teacher Encouragement Notes (if any) */}
       {notes.map((n) => (
@@ -272,6 +331,12 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      {arcadeTab && (
+        <Suspense fallback={null}>
+          <SurpriseArcadeModal initialTab={arcadeTab} onClose={() => setArcadeTab(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }
