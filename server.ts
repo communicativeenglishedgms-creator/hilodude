@@ -113,8 +113,16 @@ async function createServer() {
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
+    app.get('/', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
+    });
+    app.get('*', (_req, res) => {
+      const notFound = path.join(distPath, '404.html');
+      if (fs.existsSync(notFound)) {
+        res.status(404).sendFile(notFound);
+      } else {
+        res.status(404).send('Not Found');
+      }
     });
   }
 

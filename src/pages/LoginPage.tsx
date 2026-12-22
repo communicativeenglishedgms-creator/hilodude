@@ -259,15 +259,26 @@ export function LoginPage() {
         </div>
       </div>
 
-      {/* Subtle Teacher / Admin entry at bottom */}
-      <footer className="text-center pt-6">
-        <button
-          onClick={() => setAdminOpen(true)}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-        >
-          <ShieldCheck className="w-4 h-4" />
-          Teacher / Admin
-        </button>
+      {/* Public guides + subtle Teacher / Admin entry at bottom */}
+      <footer className="text-center pt-6 space-y-3">
+        <nav aria-label="Public guides" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <a href="/about/" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">About</a>
+          <a href="/real-life-talk/" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Real-Life Talk</a>
+          <a href="/interview-practice/" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Interviews</a>
+          <a href="/learn-english-through-tamil/" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">English via Tamil</a>
+          <a href="/vocabulary-and-games/" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Vocabulary &amp; Games</a>
+          <a href="/privacy/" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Privacy</a>
+          <a href="/terms/" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Terms</a>
+        </nav>
+        <div>
+          <button
+            onClick={() => setAdminOpen(true)}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            Teacher / Admin
+          </button>
+        </div>
       </footer>
 
       {/* Admin Passcode Modal */}

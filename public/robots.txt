@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+
+# Private, administrative, and internal endpoints
+Disallow: /api/
+Disallow: /admin/
+Disallow: /dashboard/
+Disallow: /profile/
+Disallow: /report/
+Disallow: /onboarding/
+Disallow: /judge-test
+
+Sitemap: https://hilo-dude.vercel.app/sitemap.xml
