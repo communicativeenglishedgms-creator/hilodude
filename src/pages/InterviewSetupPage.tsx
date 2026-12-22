@@ -14,7 +14,9 @@ import {
 } from 'lucide-react';
 import type { QuestionLimit } from '@/src/types';
 import type { ScenarioDef } from '@/src/constants/scenarios';
-import { RealLifeTalkHub } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
+import { loadScenarioProgress, RealLifeTalkHub } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
+import { ScenarioPreview } from '@/src/components/RealLifeTalk/ScenarioPreview';
+import type { ConversationMode } from '@/src/services/RealLifeConversationEngine';
 import { JUDGE_ROTATION } from '@/src/constants/config';
 
 const ScenarioSession = lazy(() => import('@/src/components/RealLifeTalk/ScenarioSession'));
@@ -56,8 +58,10 @@ function saveRememberedMode(mode: CaptureMode) {
 
 export function InterviewSetupPage() {
   const { user, reports, setActiveSetup, setRoute, pushToast } = useAppStore();
-  const [phase, setPhase] = useState<'setup' | 'check' | 'reallife' | 'scenario'>('setup');
+  const [phase, setPhase] = useState<'setup' | 'check' | 'reallife' | 'preview' | 'scenario'>('setup');
   const [activeScenario, setActiveScenario] = useState<ScenarioDef | null>(null);
+  const [scenarioMode, setScenarioMode] = useState<ConversationMode>('natural');
+  const [scenarioLowPerf, setScenarioLowPerf] = useState<boolean>(false);
   const [limit, setLimit] = useState<QuestionLimit>(5);
 
   // Two clear capture modes with remembered preference
@@ -200,6 +204,24 @@ export function InterviewSetupPage() {
         onBack={() => setPhase('setup')}
         onSelectScenario={(scene) => {
           setActiveScenario(scene);
+          setPhase('preview');
+        }}
+      />
+    );
+  }
+
+  if (phase === 'preview' && activeScenario) {
+    const progress = loadScenarioProgress();
+    return (
+      <ScenarioPreview
+        scene={activeScenario}
+        completedCount={Object.keys(progress.completed).length}
+        userXp={user?.xp ?? 0}
+        bypassLock={user?.role === 'admin'}
+        onBack={() => setPhase('reallife')}
+        onStart={(mode, lowPerf) => {
+          setScenarioMode(mode);
+          setScenarioLowPerf(lowPerf);
           setPhase('scenario');
         }}
       />
@@ -217,7 +239,9 @@ export function InterviewSetupPage() {
       >
         <ScenarioSession
           scene={activeScenario}
-          onExit={() => setPhase('reallife')}
+          initialMode={scenarioMode}
+          lowPerf={scenarioLowPerf}
+          onExit={() => setPhase('preview')}
           onPickAnother={() => setPhase('reallife')}
         />
       </Suspense>
@@ -463,7 +487,7 @@ export function InterviewSetupPage() {
           Ready for your conversation?
         </h1>
         <p className="text-slate-600 dark:text-slate-400 max-w-xl mx-auto">
-          Choose the formal English Interview Room or practice everyday conversations in 7 Real-Life Talk places.
+          Choose the formal English Interview Room or practice everyday conversations in 20 Real-Life Talk places.
         </p>
       </div>
 
@@ -537,14 +561,14 @@ export function InterviewSetupPage() {
             <div>
               <h2 className="font-display font-bold text-2xl">Real-Life Talk</h2>
               <p className="text-sm text-slate-700 dark:text-slate-300 mt-0.5">
-                Practice everyday English in 7 lively places: grocery shop, railway station, restaurant, clinic, airport, bank, and hotel.
+                Practice everyday English in 20 animated places: grocery shop, railway station, mall, classroom, airport, job interview, and more.
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
             <span className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-orange-200 dark:border-orange-800">
-              7 Illustrated Places
+              20 Animated Places
             </span>
             <span className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-teal-200 dark:border-teal-800">
               Mission Checklists

@@ -524,4 +524,5 @@ export type AdminTab =
   | 'quizzes'
   | 'questions'
   | 'inbox'
+  | 'testing-lab'
   | 'settings';

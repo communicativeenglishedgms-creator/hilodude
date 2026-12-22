@@ -1340,15 +1340,17 @@ export function JudgeAvatar({
           </g>
         </g>
 
-        {/* CONNECTED 2-BONE IK CATMULL-ROM SLEEVE TUBES + SHAPE-KEY MORPHED HANDS */}
+        {/* CONNECTED 2-BONE IK SLEEVE CAPSULES + TAILORED CUFFS + SHAPE-KEY MORPHED HANDS */}
         {pose.leftHandVisible && (() => {
           const sx = spec.arms.leftShoulderX;
           const sy = spec.arms.shoulderY + pose.breathShoulderY;
           const wx = spec.arms.leftShoulderX + 20 + pose.leftHandX;
           const wy = 1020 - pose.leftHandY;
           const elbow = solveTwoBoneElbow(sx, sy, wx, wy, spec.arms.upperLength, spec.arms.forearmLength, -1);
-          const rawTilt = ((Math.atan2(wy - elbow.ey, wx - elbow.ex) * 180) / Math.PI + 90) * 0.22;
-          const forearmTiltDeg = Math.max(-24, Math.min(24, rawTilt));
+          let ang = (Math.atan2(wy - elbow.ey, wx - elbow.ex) * 180) / Math.PI + 90;
+          if (ang > 180) ang -= 360;
+          if (ang < -180) ang += 360;
+          const forearmTiltDeg = Math.max(-22, Math.min(22, ang * 0.2));
           return (
             <g data-part="left-arm-chain">
               <CatmullSleeveTube
@@ -1363,6 +1365,7 @@ export function JudgeAvatar({
                 highlight="#FFFFFF"
               />
               <g transform={`translate(${wx.toFixed(1)}, ${wy.toFixed(1)}) rotate(${forearmTiltDeg.toFixed(1)})`}>
+                <rect x="-26" y="4" width="52" height="14" rx="5" fill="#F8FAFC" opacity="0.92" stroke={pal.suitDark} strokeWidth="1.4" strokeOpacity="0.25" />
                 <HandRig
                   side="left"
                   geometry={pose.leftHandGeom}
@@ -1382,8 +1385,10 @@ export function JudgeAvatar({
           const wx = spec.arms.rightShoulderX - 20 + pose.rightHandX;
           const wy = 1020 - pose.rightHandY;
           const elbow = solveTwoBoneElbow(sx, sy, wx, wy, spec.arms.upperLength, spec.arms.forearmLength, 1);
-          const rawTilt = ((Math.atan2(wy - elbow.ey, wx - elbow.ex) * 180) / Math.PI + 90) * 0.22;
-          const forearmTiltDeg = Math.max(-24, Math.min(24, rawTilt));
+          let ang = (Math.atan2(wy - elbow.ey, wx - elbow.ex) * 180) / Math.PI + 90;
+          if (ang > 180) ang -= 360;
+          if (ang < -180) ang += 360;
+          const forearmTiltDeg = Math.max(-22, Math.min(22, ang * 0.2));
           return (
             <g data-part="right-arm-chain">
               <CatmullSleeveTube
@@ -1398,6 +1403,7 @@ export function JudgeAvatar({
                 highlight="#DCEEFF"
               />
               <g transform={`translate(${wx.toFixed(1)}, ${wy.toFixed(1)}) rotate(${(forearmTiltDeg + pose.drinkGlassTiltDeg).toFixed(1)})`}>
+                <rect x="-26" y="4" width="52" height="14" rx="5" fill="#F8FAFC" opacity="0.92" stroke={pal.suitDark} strokeWidth="1.4" strokeOpacity="0.25" />
                 <HandRig
                   side="right"
                   geometry={pose.rightHandGeom}

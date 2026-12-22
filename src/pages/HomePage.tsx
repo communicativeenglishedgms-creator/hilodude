@@ -148,8 +148,8 @@ export function HomePage() {
           </span>
           <div className="flex-1 min-w-0">
             <p className="text-[11px] font-extrabold uppercase tracking-wider text-orange-700 dark:text-orange-300">Real-Life Talk</p>
-            <h3 className="font-display font-bold text-xl leading-tight">12 Everyday Places</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300 truncate">Bus Stand, Bookshop, Library, Party &amp; more</p>
+            <h3 className="font-display font-bold text-xl leading-tight">20 Everyday Places</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 truncate">Mall, Railway, Classroom, Job Interview &amp; more</p>
           </div>
           <ArrowRight className="w-5 h-5 text-orange-600 shrink-0" />
         </button>

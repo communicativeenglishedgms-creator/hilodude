@@ -1,23 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
+  Award,
   CheckCircle2,
   Circle,
+  FlaskConical,
   Mic,
   MicOff,
+  RotateCcw,
   Send,
+  Sparkles,
   Volume2,
   VolumeX,
-  Award,
-  RotateCcw,
+  Zap,
 } from 'lucide-react';
-import { matchScenarioReply, type ScenarioDef } from '@/src/constants/scenarios';
+import { REAL_LIFE_SCENARIOS, type ScenarioDef } from '@/src/constants/scenarios';
+import {
+  BUDDY_PERSONALITIES,
+  getBuddyReportReaction,
+  loadBuddyMemory,
+  saveBuddyMemory,
+} from '@/src/constants/buddyPersonalities';
+import {
+  createConversationMemory,
+  runRealLifeTurn,
+  type ConversationMemory,
+  type ConversationMode,
+} from '@/src/services/RealLifeConversationEngine';
 import { SIDE_CHARACTER_META, SideCharacterAvatar } from '@/src/components/Avatar/SideCharacters';
 import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
 import { getTrainingLabel, getTrainingStatus, VERDICT_DISCLAIMER } from '@/src/constants/rubrics';
 import { SpeechService } from '@/src/services/SpeechService';
 import { AmbienceService } from '@/src/services/AmbienceService';
 import { useAppStore } from '@/src/store/useAppStore';
+import { AnimatedSceneBackdrop } from './AnimatedSceneBackdrop';
 import { saveScenarioResult, SceneBadgeSvg } from './RealLifeTalkHub';
 
 interface TurnMessage {
@@ -25,36 +42,84 @@ interface TurnMessage {
   role: 'npc' | 'user';
   text: string;
   usedPolite?: boolean;
+  relevant?: boolean;
+  askedQuestion?: boolean;
+  microFeedback?: string;
+  suggestedCorrection?: string | null;
+  intent?: string;
+}
+
+export interface ScenarioReportData {
+  completed: boolean;
+  partial: boolean;
+  score: number | null;
+  status: string;
+  label: string;
+  confidence: number;
+  relevance: number;
+  vocabulary: number;
+  sentenceConstruction: number;
+  grammar: number;
+  continuity: number;
+  questionAsking: number;
+  politeness: number;
+  clarity: number;
+  doneCount: number;
+  usefulUsed: string[];
+  vocabLearned: string[];
+  strongestLines: string[];
+  corrections: Array<{ original: string; suggested: string; note: string }>;
+  practiceAreas: string[];
+  nextMission: ScenarioDef | null;
+  xp: number;
+  turns: number;
 }
 
 interface ScenarioSessionProps {
   scene: ScenarioDef;
+  initialMode?: ConversationMode;
+  testMode?: boolean;
+  lowPerf?: boolean;
+  onCompleteTest?: (report: ScenarioReportData) => void;
   onExit: () => void;
   onPickAnother: () => void;
 }
 
 const MAX_TURNS = 9;
 
-export default function ScenarioSession({ scene, onExit, onPickAnother }: ScenarioSessionProps) {
+export default function ScenarioSession({
+  scene,
+  initialMode = 'natural',
+  testMode = false,
+  lowPerf: initialLowPerf,
+  onCompleteTest,
+  onExit,
+  onPickAnother,
+}: ScenarioSessionProps) {
   const { user, settings, prefs, pushToast } = useAppStore();
   const level = user?.level || 'school';
-  const showHints = level === 'junior' || level === 'school';
   const npcMeta = SIDE_CHARACTER_META[scene.npcId];
+  const initialBuddyMem = useMemo(() => loadBuddyMemory(), []);
 
+  const [mode, setMode] = useState<ConversationMode>(initialMode);
+  const [lowPerf, setLowPerf] = useState<boolean>(initialLowPerf ?? initialBuddyMem.lowPerfMode);
   const [started, setStarted] = useState(false);
+  const [memory, setMemory] = useState<ConversationMemory>(() => createConversationMemory());
   const [messages, setMessages] = useState<TurnMessage[]>([]);
   const [taskQuotes, setTaskQuotes] = useState<Record<string, string>>({});
   const [input, setInput] = useState('');
-  const [listening, setListening] = useState(false);
+  const [micStatus, setMicStatus] = useState<'idle' | 'listening' | 'processing' | 'denied'>('idle');
   const [activeTaskMic, setActiveTaskMic] = useState<string | null>(null);
   const [interimHint, setInterimHint] = useState('');
   const [npcSpeaking, setNpcSpeaking] = useState(false);
   const [muted, setMuted] = useState(() => AmbienceService.isMuted());
   const [finished, setFinished] = useState(false);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
+  const [latestHint, setLatestHint] = useState<string | null>(scene.keyPhrases[0] || null);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const userTurnCount = useMemo(() => messages.filter((m) => m.role === 'user').length, [messages]);
+  const showHints = mode !== 'challenge' && (mode === 'guided' || level === 'junior' || level === 'school');
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
@@ -68,7 +133,14 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
     };
   }, []);
 
+  function toggleLowPerf() {
+    const next = !lowPerf;
+    setLowPerf(next);
+    if (!testMode) saveBuddyMemory({ lowPerfMode: next });
+  }
+
   function speakNpc(text: string) {
+    if (muted) return;
     setNpcSpeaking(true);
     AmbienceService.setDucked(true);
     SpeechService.speak(text, {
@@ -84,6 +156,9 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
 
   function handleStart() {
     setStarted(true);
+    setMemory(createConversationMemory());
+    setTaskQuotes({});
+    setLatestHint(mode === 'challenge' ? null : scene.tasks[0]?.hintPhrase || scene.keyPhrases[0] || null);
     AmbienceService.startSceneAmbience(scene.id);
     const opening: TurnMessage = { id: 'npc_0', role: 'npc', text: scene.openingLine };
     setMessages([opening]);
@@ -93,22 +168,20 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
   function toggleMute() {
     const next = AmbienceService.toggleMute();
     setMuted(next);
+    if (next) SpeechService.stopSpeaking();
   }
 
   function handleToggleMic(forTaskId?: string) {
-    if (listening) {
+    if (micStatus === 'listening') {
+      setMicStatus('processing');
       SpeechService.stopListening();
-      setListening(false);
+      window.setTimeout(() => setMicStatus('idle'), 350);
       setActiveTaskMic(null);
       setInterimHint('');
       return;
     }
     if (!started) {
-      setStarted(true);
-      AmbienceService.startSceneAmbience(scene.id);
-      if (messages.length === 0) {
-        setMessages([{ id: 'npc_0', role: 'npc', text: scene.openingLine }]);
-      }
+      handleStart();
     }
     SpeechService.stopSpeaking();
     setNpcSpeaking(false);
@@ -121,81 +194,196 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
         setInterimHint(interim || '');
       },
       onError: () => {
-        setListening(false);
+        setMicStatus('denied');
         setActiveTaskMic(null);
         setInterimHint('');
+        pushToast('Mic permission blocked or unavailable — type your answer instead.', 'info');
       },
       onEnd: () => {
-        setListening(false);
+        setMicStatus((prev) => (prev === 'denied' ? 'denied' : 'idle'));
         setActiveTaskMic(null);
         setInterimHint('');
       },
     });
     if (ok) {
-      setListening(true);
+      setMicStatus('listening');
       pushToast(
         forTaskId
-          ? 'Listening! Speak your sentence for that task, then tap Send.'
-          : 'Mic is ON! Speak clearly — your words will appear in the box.',
+          ? 'Listening! Speak your task sentence, review it, then tap Send.'
+          : 'Listening! Speak clearly — edit the text if needed before sending.',
         'info'
       );
     } else {
+      setMicStatus('denied');
       setActiveTaskMic(null);
-      pushToast('Voice input unavailable in this browser — type your reply below.', 'info');
+      pushToast('Voice input is not supported in this browser — type your reply below.', 'info');
     }
   }
 
-  function computeMissionReport(allMessages: TurnMessage[], quotes: Record<string, string>) {
+  function computeMissionReport(allMessages: TurnMessage[], quotes: Record<string, string>): ScenarioReportData {
     const userMsgs = allMessages.filter((m) => m.role === 'user');
+    const doneCount = Object.keys(quotes).length;
+    const allTasksDone = doneCount === scene.tasks.length;
+    const nextMission =
+      REAL_LIFE_SCENARIOS.find((s) => s.id !== scene.id && (s.tierLevel ?? 1) >= (scene.tierLevel ?? 1)) ||
+      REAL_LIFE_SCENARIOS.find((s) => s.id !== scene.id) ||
+      null;
+
+    if (userMsgs.length === 0) {
+      return {
+        completed: false,
+        partial: false,
+        score: null,
+        status: 'not_completed',
+        label: 'Not Completed',
+        confidence: 0,
+        relevance: 0,
+        vocabulary: 0,
+        sentenceConstruction: 0,
+        grammar: 0,
+        continuity: 0,
+        questionAsking: 0,
+        politeness: 0,
+        clarity: 0,
+        doneCount: 0,
+        usefulUsed: [],
+        vocabLearned: scene.vocabHints ?? [],
+        strongestLines: [],
+        corrections: [],
+        practiceAreas: ['Tap Start Talking and answer at least one turn using mic or text.'],
+        nextMission: scene,
+        xp: 0,
+        turns: 0,
+      };
+    }
+
+    const partial = !allTasksDone && userMsgs.length < 4;
     const politeCount = userMsgs.filter((m) => m.usedPolite).length;
+    const relevantCount = userMsgs.filter((m) => m.relevant !== false).length;
+    const questionCount = userMsgs.filter((m) => m.askedQuestion).length;
     const totalWords = userMsgs.reduce((acc, m) => acc + m.text.split(/\s+/).filter(Boolean).length, 0);
+    const avgWords = totalWords / userMsgs.length;
     const uniqueWords = new Set(
       userMsgs
         .flatMap((m) => m.text.toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/))
         .filter((w) => w.length > 2)
     );
-    const doneCount = Object.keys(quotes).length;
+    const corrections = userMsgs
+      .filter((m) => m.suggestedCorrection)
+      .map((m) => ({
+        original: m.text,
+        suggested: m.suggestedCorrection!,
+        note: m.microFeedback || 'Smoother natural phrasing.',
+      }));
+
     const taskPct = scene.tasks.length ? (doneCount / scene.tasks.length) * 100 : 0;
-    const politeness = Math.min(100, Math.round(userMsgs.length ? (politeCount / Math.max(1, Math.min(3, userMsgs.length))) * 100 : 0));
-    const clarity = Math.min(100, Math.round(Math.min(100, (totalWords / Math.max(1, userMsgs.length * 7)) * 100)));
+    const politeness = Math.min(100, Math.round((politeCount / Math.max(1, Math.min(3, userMsgs.length))) * 100));
+    const relevance = Math.round((relevantCount / userMsgs.length) * 100);
+    const clarity = Math.min(100, Math.round((avgWords / 7) * 100));
     const vocabulary = Math.min(100, Math.round((uniqueWords.size / 18) * 100));
-    const score = Math.round(taskPct * 0.45 + politeness * 0.25 + clarity * 0.15 + vocabulary * 0.15);
+    const sentenceConstruction = Math.min(100, Math.round(avgWords >= 5 ? 82 + Math.min(18, (avgWords - 5) * 4) : avgWords * 16));
+    const grammar = Math.max(35, Math.min(100, Math.round(100 - corrections.length * 14)));
+    const continuity = Math.min(100, Math.round((userMsgs.length / 4) * 70 + (relevance / 100) * 30));
+    const questionAsking = Math.min(100, Math.round((questionCount / Math.max(1, Math.min(2, userMsgs.length))) * 100));
+    const confidence = Math.round(clarity * 0.4 + politeness * 0.3 + continuity * 0.3);
+
+    const score = Math.round(
+      taskPct * 0.32 +
+        relevance * 0.16 +
+        politeness * 0.14 +
+        sentenceConstruction * 0.12 +
+        grammar * 0.1 +
+        vocabulary * 0.08 +
+        questionAsking * 0.08
+    );
     const status = getTrainingStatus(score);
-    const label = getTrainingLabel(status, level);
+    const label = partial ? 'PARTIALLY COMPLETED' : getTrainingLabel(status, level);
+
     const usefulUsed = scene.usefulPhrases.filter((p) => {
       const tokens = p.toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter((t) => t.length > 3);
       return userMsgs.some((m) => tokens.filter((t) => m.text.toLowerCase().includes(t)).length >= 2);
     });
-    return { score, status, label, politeness, clarity, vocabulary, doneCount, usefulUsed, xp: Math.max(15, Math.round(score * 0.6)) };
+
+    const strongestLines = [...userMsgs]
+      .sort((a, b) => (b.text.length + (b.usedPolite ? 25 : 0)) - (a.text.length + (a.usedPolite ? 25 : 0)))
+      .slice(0, 2)
+      .map((m) => m.text);
+
+    const practiceAreas: string[] = [];
+    if (doneCount < scene.tasks.length) practiceAreas.push('Complete every mission checklist goal.');
+    if (politeness < 65) practiceAreas.push('Add polite openers like "Excuse me", "Could you...", and "Thank you".');
+    if (questionAsking < 50) practiceAreas.push('Ask at least one curious follow-up question.');
+    if (corrections.length > 0) practiceAreas.push('Review the suggested sentence upgrades below.');
+    if (avgWords < 5) practiceAreas.push('Expand replies into full 5–8 word sentences.');
+    if (practiceAreas.length === 0) practiceAreas.push('Try Challenge Mode next to handle surprise twists!');
+
+    return {
+      completed: true,
+      partial,
+      score,
+      status,
+      label,
+      confidence,
+      relevance,
+      vocabulary,
+      sentenceConstruction,
+      grammar,
+      continuity,
+      questionAsking,
+      politeness,
+      clarity,
+      doneCount,
+      usefulUsed,
+      vocabLearned: scene.vocabHints ?? scene.usefulPhrases.slice(0, 4),
+      strongestLines,
+      corrections,
+      practiceAreas,
+      nextMission,
+      xp: partial ? Math.max(10, Math.round(score * 0.35)) : Math.max(20, Math.round(score * 0.65)),
+      turns: userMsgs.length,
+    };
   }
 
   function finishMission(finalMsgs: TurnMessage[], finalQuotes: Record<string, string>) {
     SpeechService.stopListening();
-    setListening(false);
+    setMicStatus('idle');
     const report = computeMissionReport(finalMsgs, finalQuotes);
-    saveScenarioResult(scene.id, {
-      bestScore: report.score,
-      status: report.label,
-      tasksDone: report.doneCount,
-      tasksTotal: scene.tasks.length,
-      badgeName: scene.badgeName,
-    });
-    pushToast(`+${report.xp} XP earned! Badge: ${scene.badgeName}`, 'success');
+    if (testMode) {
+      onCompleteTest?.(report);
+      pushToast('TEST MODE: Report generated without modifying learner XP or saved history.', 'info');
+    } else if (report.completed && report.score !== null) {
+      saveScenarioResult(scene.id, {
+        bestScore: report.score,
+        status: report.label,
+        tasksDone: report.doneCount,
+        tasksTotal: scene.tasks.length,
+        badgeName: scene.badgeName,
+      });
+      const mem = loadBuddyMemory();
+      saveBuddyMemory({
+        recentTopics: Array.from(new Set([scene.title, ...mem.recentTopics])).slice(0, 8),
+        recentAchievements: !report.partial
+          ? Array.from(new Set([scene.badgeName, ...mem.recentAchievements])).slice(0, 8)
+          : mem.recentAchievements,
+      });
+      pushToast(`+${report.xp} XP earned! Badge: ${scene.badgeName}`, 'success');
+    }
     setFinished(true);
   }
 
   function handleSend(rawText?: string) {
     const text = (rawText ?? input).trim();
     if (!text || finished) return;
-    if (listening) {
+    if (micStatus === 'listening') {
       SpeechService.stopListening();
-      setListening(false);
+      setMicStatus('idle');
     }
     setInput('');
+    setInterimHint('');
 
-    const matched = matchScenarioReply(scene, text, userTurnCount);
+    const result = runRealLifeTurn(scene, text, memory, mode);
     const nextQuotes = { ...taskQuotes };
-    for (const id of matched.newlyDoneIds) {
+    for (const id of result.newlyDoneIds) {
       if (!nextQuotes[id]) nextQuotes[id] = text;
     }
 
@@ -203,18 +391,25 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
       id: `user_${Date.now()}`,
       role: 'user',
       text,
-      usedPolite: matched.usedPolite,
+      usedPolite: result.usedPolite,
+      relevant: result.relevant,
+      askedQuestion: result.askedQuestion,
+      microFeedback: result.microFeedback,
+      suggestedCorrection: result.suggestedCorrection,
+      intent: result.intent,
     };
     const npcMsg: TurnMessage = {
       id: `npc_${Date.now() + 1}`,
       role: 'npc',
-      text: matched.reply,
+      text: result.reply,
     };
 
     const nextMessages = [...messages, userMsg, npcMsg];
+    setMemory(result.memory);
     setTaskQuotes(nextQuotes);
+    setLatestHint(result.nextHint);
     setMessages(nextMessages);
-    speakNpc(matched.reply);
+    speakNpc(result.reply);
 
     const nextUserCount = userTurnCount + 1;
     const allTasksDone = Object.keys(nextQuotes).length === scene.tasks.length;
@@ -225,157 +420,232 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
 
   if (finished) {
     const report = computeMissionReport(messages, taskQuotes);
-    const buddyJoke =
-      report.score >= 80
-        ? {
-            title: 'WHOA! Double Finger-Guns Legend! 😎',
-            line: `Wait a second — even ${scene.npcName} almost handed you the keys to the ${scene.title}! Smooth talking, super polite, zero stage fright!`,
-            gesture: 'Salute + Victory Wiggle',
-            bg: 'from-emerald-100 via-amber-100 to-sky-100 dark:from-emerald-950/50 dark:via-amber-950/40 dark:to-sky-950/50 border-emerald-400',
-          }
-        : report.score >= 55
-        ? {
-            title: 'Heyy! Not Bad, Almost a Superstar! 🤭',
-            line: `My ears did a happy little dance! You handled ${scene.npcName} nicely — just sneak in one more polite phrase next time and I’ll buy you imaginary samosas!`,
-            gesture: 'Playful Elbow Bump + Wink',
-            bg: 'from-amber-100 via-pink-100 to-violet-100 dark:from-amber-950/50 dark:via-pink-950/40 dark:to-violet-950/50 border-amber-400',
-          }
-        : {
-            title: 'Ooh, Warm-Up Mode Activated! 😄',
-            line: `Hahaha did your tongue take a tiny coffee break? No worries pal! Every champ starts shy — tap Replay, hit that bright Mic button, and surprise ${scene.npcName}!`,
-            gesture: 'Cheeky Giggle + High-Five Cheer',
-            bg: 'from-rose-100 via-orange-100 to-amber-100 dark:from-rose-950/50 dark:via-orange-950/40 dark:to-amber-950/50 border-rose-400',
-          };
+    const buddyMem = loadBuddyMemory();
+    const buddyDef = BUDDY_PERSONALITIES[buddyMem.primaryPersonality];
+    const buddyReactionLine =
+      report.score === null
+        ? buddyDef.struggleHelp[0]
+        : getBuddyReportReaction(buddyMem.primaryPersonality, report.score);
+
     return (
       <div className="max-w-3xl mx-auto space-y-6">
+        {testMode && (
+          <div className="rounded-2xl bg-purple-100 dark:bg-purple-950/60 border-2 border-purple-500 px-4 py-2.5 flex items-center gap-2 text-xs font-extrabold text-purple-900 dark:text-purple-200">
+            <FlaskConical className="w-4 h-4" />
+            TEST MODE — This report is a simulation and did NOT modify real learner XP or saved records.
+          </div>
+        )}
+
         <div className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-900 dark:border-slate-700 shadow-[5px_5px_0_#0f172a] p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
-            <SceneBadgeSvg scene={scene} size={92} />
-            <div className="space-y-1 flex-1">
+            <SceneBadgeSvg scene={scene} size={90} />
+            <div className="space-y-1.5 flex-1">
               <p className="text-xs font-extrabold uppercase tracking-widest text-teal-600 dark:text-teal-400">
-                Mission Report · {scene.title}
+                Mission Report · {scene.title} · {mode.toUpperCase()} MODE
               </p>
               <h1 className="font-display font-bold text-3xl">{scene.badgeName}</h1>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 text-sm font-bold">
-                <Award className="w-4 h-4" />
-                {report.label} · {report.score}/100 · +{report.xp} XP
-              </div>
-            </div>
-          </div>
-
-          {/* Playful Buddy Kidding Reaction & Gesture Card */}
-          <div className={`rounded-3xl p-4 sm:p-5 border-2 bg-gradient-to-r flex flex-col sm:flex-row items-center gap-4 ${buddyJoke.bg}`}>
-            <div className="relative shrink-0 buddy-bounce">
-              <div className="w-20 h-20 rounded-full overflow-hidden border-[3px] border-slate-900 shadow-[3px_3px_0_#0f172a] bg-amber-100 dark:bg-indigo-900 flex items-center justify-center">
-                <BuddyAvatar
-                  buddyId={user?.buddyId || 'balu'}
-                  emotion={report.score >= 80 ? 'happy' : report.score >= 55 ? 'pleased' : 'encouraging'}
-                  size="sm"
-                  interactive={false}
-                  accessory={String(prefs?.buddyAccessory || 'none')}
-                  customBuddies={settings.customBuddies}
-                  className="!w-16 !h-16"
-                />
-              </div>
-              <span className="absolute -bottom-1 -right-1 px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-900 text-[10px] font-black uppercase">
-                {report.score >= 80 ? '10/10' : report.score >= 55 ? 'Nice!' : 'Try!'}
-              </span>
-            </div>
-            <div className="flex-1 text-center sm:text-left space-y-1">
-              <p className="font-display font-bold text-lg text-slate-900 dark:text-white leading-tight">
-                {buddyJoke.title}
-              </p>
-              <p className="text-sm text-slate-700 dark:text-slate-200 leading-snug">
-                {buddyJoke.line}
-              </p>
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-                Gesture: {buddyJoke.gesture}
-              </p>
-            </div>
-          </div>
-
-          {/* Training progress meter */}
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-xs font-bold text-slate-600 dark:text-slate-400">
-              <span>Mission Readiness</span>
-              <span>{report.label}</span>
-            </div>
-            <div className="h-4 rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-900/20 overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-700"
-                style={{
-                  width: `${Math.max(8, report.score)}%`,
-                  background: report.score >= 75 ? '#10B981' : report.score >= 55 ? '#F59E0B' : '#F43F5E',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Sub-scores */}
-          <div className="grid grid-cols-3 gap-3 text-center">
-            {[
-              { label: 'Politeness', val: report.politeness, color: 'text-emerald-600' },
-              { label: 'Clarity', val: report.clarity, color: 'text-sky-600' },
-              { label: 'Vocabulary', val: report.vocabulary, color: 'text-violet-600' },
-            ].map((item) => (
-              <div key={item.label} className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-3.5 border border-slate-200 dark:border-slate-700">
-                <p className={`font-display font-bold text-2xl ${item.color}`}>{item.val}%</p>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{item.label}</p>
-              </div>
-            ))}
-          </div>
-
-          {/* Task evidence */}
-          <div className="space-y-2.5">
-            <h2 className="font-display font-bold text-lg">Tasks Done &amp; Missed</h2>
-            <ul className="space-y-2">
-              {scene.tasks.map((task) => {
-                const quote = taskQuotes[task.id];
-                return (
-                  <li
-                    key={task.id}
-                    className={`rounded-2xl p-3 border text-sm flex items-start gap-2.5 ${
-                      quote
-                        ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
+              {report.score === null ? (
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 text-sm font-bold">
+                  <AlertTriangle className="w-4 h-4" />
+                  Not Completed
+                </div>
+              ) : (
+                <div className="inline-flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-bold ${
+                      report.partial
+                        ? 'bg-amber-200 dark:bg-amber-950/70 text-amber-950 dark:text-amber-200'
+                        : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200'
                     }`}
                   >
-                    {quote ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                    ) : (
-                      <Circle className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
-                    )}
-                    <div>
-                      <p className="font-semibold">{task.label}</p>
-                      {quote ? (
-                        <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-0.5">
-                          You said: “{quote}”
-                        </p>
-                      ) : (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          Try next time: “{task.hintPhrase}”
-                        </p>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                    <Award className="w-4 h-4" />
+                    {report.label} · {report.score}/100
+                  </span>
+                  <span className="px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 text-xs font-extrabold">
+                    {testMode ? 'Simulated ' : '+'}{report.xp} XP
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
-          {report.usefulUsed.length > 0 && (
-            <div className="space-y-1.5">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-                Useful Phrases You Used
-              </h3>
-              <div className="flex flex-wrap gap-2">
-                {report.usefulUsed.map((p) => (
-                  <span key={p} className="px-3 py-1 rounded-full bg-teal-100 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 text-xs font-bold">
-                    {p}
-                  </span>
+          {/* Honest 0-reply Guard */}
+          {report.score === null ? (
+            <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/35 border-2 border-rose-300 dark:border-rose-800 p-5 text-center space-y-2">
+              <p className="font-display font-bold text-lg text-rose-900 dark:text-rose-100">
+                Interview not completed. No performance score has been generated.
+              </p>
+              <p className="text-sm text-rose-800 dark:text-rose-200">
+                Tap Replay Scene and share at least one spoken or typed reply so we can analyze your real communication skills.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Personality-matched Buddy Reaction */}
+              <div className={`rounded-3xl p-4 sm:p-5 border-2 border-slate-900 bg-gradient-to-r ${buddyDef.color} text-white flex flex-col sm:flex-row items-center gap-4`}>
+                <div className="w-16 h-16 rounded-full overflow-hidden border-[3px] border-white bg-amber-100 flex items-center justify-center shrink-0">
+                  <BuddyAvatar
+                    buddyId={user?.buddyId || 'balu'}
+                    emotion={report.score >= 78 ? 'happy' : report.score >= 52 ? 'pleased' : 'encouraging'}
+                    size="sm"
+                    interactive={false}
+                    accessory={String(prefs?.buddyAccessory || 'none')}
+                    customBuddies={settings.customBuddies}
+                    className="!w-14 !h-14"
+                  />
+                </div>
+                <div className="flex-1 text-center sm:text-left space-y-0.5">
+                  <p className="text-[11px] font-black uppercase tracking-wider text-white/85">
+                    {buddyDef.name} Reaction
+                  </p>
+                  <p className="font-display font-bold text-base sm:text-lg leading-snug">
+                    “{buddyReactionLine}”
+                  </p>
+                </div>
+              </div>
+
+              {/* Readiness Bar */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs font-bold text-slate-600 dark:text-slate-400">
+                  <span>{report.partial ? 'Partial Session Progress' : 'Overall Performance'}</span>
+                  <span>{report.score}/100 ({report.turns} turn{report.turns === 1 ? '' : 's'})</span>
+                </div>
+                <div className="h-4 rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-900/20 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-700"
+                    style={{
+                      width: `${Math.max(8, report.score)}%`,
+                      background: report.score >= 75 ? '#10B981' : report.score >= 52 ? '#F59E0B' : '#F43F5E',
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Detailed 8-Metric Evidence Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                {[
+                  { label: 'Confidence', val: report.confidence, color: 'text-indigo-600' },
+                  { label: 'Relevance', val: report.relevance, color: 'text-teal-600' },
+                  { label: 'Vocabulary', val: report.vocabulary, color: 'text-violet-600' },
+                  { label: 'Sentences', val: report.sentenceConstruction, color: 'text-sky-600' },
+                  { label: 'Grammar', val: report.grammar, color: 'text-emerald-600' },
+                  { label: 'Continuity', val: report.continuity, color: 'text-amber-600' },
+                  { label: 'Questions', val: report.questionAsking, color: 'text-pink-600' },
+                  { label: 'Politeness', val: report.politeness, color: 'text-orange-600' },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-3 border border-slate-200 dark:border-slate-700"
+                  >
+                    <p className={`font-display font-bold text-xl ${item.color}`}>{item.val}%</p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{item.label}</p>
+                  </div>
                 ))}
               </div>
-            </div>
+
+              {/* Strongest Responses */}
+              {report.strongestLines.length > 0 && (
+                <div className="space-y-2">
+                  <h2 className="font-display font-bold text-base flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+                    <Sparkles className="w-4 h-4" /> Strongest Responses
+                  </h2>
+                  <ul className="space-y-1.5">
+                    {report.strongestLines.map((line, i) => (
+                      <li key={i} className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2 text-sm italic">
+                        “{line}”
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Suggested Corrections */}
+              {report.corrections.length > 0 && (
+                <div className="space-y-2">
+                  <h2 className="font-display font-bold text-base text-amber-700 dark:text-amber-300">
+                    Suggested Corrections &amp; Polish
+                  </h2>
+                  <div className="space-y-2">
+                    {report.corrections.map((c, i) => (
+                      <div key={i} className="rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 text-xs sm:text-sm space-y-1">
+                        <p className="line-through text-slate-500">“{c.original}”</p>
+                        <p className="font-bold text-emerald-800 dark:text-emerald-300">→ “{c.suggested}”</p>
+                        <p className="text-[11px] text-amber-900 dark:text-amber-200">{c.note}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Objectives with Real Quotes */}
+              <div className="space-y-2.5">
+                <h2 className="font-display font-bold text-base">Objectives Done &amp; Missed</h2>
+                <ul className="space-y-2">
+                  {scene.tasks.map((task) => {
+                    const quote = taskQuotes[task.id];
+                    return (
+                      <li
+                        key={task.id}
+                        className={`rounded-2xl p-3 border text-sm flex items-start gap-2.5 ${
+                          quote
+                            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800'
+                            : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {quote ? (
+                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <Circle className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
+                        )}
+                        <div>
+                          <p className="font-semibold">{task.label}</p>
+                          {quote ? (
+                            <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-0.5">
+                              Evidence: “{quote}”
+                            </p>
+                          ) : (
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                              Try next time: “{task.hintPhrase}”
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+
+              {/* Vocab & Practice Areas */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-4 space-y-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+                    Useful Vocabulary
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {report.vocabLearned.map((v) => (
+                      <span key={v} className="px-2.5 py-1 rounded-full bg-teal-100 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 text-xs font-bold">
+                        {v}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-4 space-y-1.5">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                    What to Practice Next
+                  </h3>
+                  <ul className="text-xs space-y-1 text-slate-700 dark:text-slate-300 list-disc pl-4">
+                    {report.practiceAreas.map((p, i) => (
+                      <li key={i}>{p}</li>
+                    ))}
+                  </ul>
+                  {report.nextMission && (
+                    <p className="text-[11px] font-bold text-orange-700 dark:text-orange-300 pt-1">
+                      Suggested next mission: {report.nextMission.title}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </>
           )}
 
           <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -388,6 +658,7 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
               onClick={() => {
                 setMessages([]);
                 setTaskQuotes({});
+                setMemory(createConversationMemory());
                 setFinished(false);
                 setStarted(false);
               }}
@@ -412,21 +683,61 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
     <div
       className="max-w-5xl mx-auto space-y-4"
       onMouseMove={(e) => {
+        if (lowPerf) return;
         const rx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 14;
         const ry = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 8;
         setParallax({ x: rx, y: ry });
       }}
     >
+      {testMode && (
+        <div className="rounded-2xl bg-purple-100 dark:bg-purple-950/60 border-2 border-purple-500 px-4 py-2 flex items-center justify-between text-xs font-extrabold text-purple-900 dark:text-purple-200">
+          <span className="inline-flex items-center gap-1.5">
+            <FlaskConical className="w-4 h-4" /> TEST MODE — No real XP or learner records changed
+          </span>
+          <span className="uppercase">{mode}</span>
+        </div>
+      )}
+
       {/* Top Bar */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={onExit}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-800 dark:border-slate-700 text-sm font-bold"
         >
-          <ArrowLeft className="w-4 h-4" /> Scenes
+          <ArrowLeft className="w-4 h-4" /> Back
         </button>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Conversation Mode Switcher */}
+          <div className="inline-flex rounded-xl border-2 border-slate-800 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden text-[11px] font-extrabold">
+            {(['guided', 'natural', 'challenge'] as ConversationMode[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className={`px-2.5 py-1.5 capitalize transition-colors ${
+                  mode === m ? 'bg-indigo-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleLowPerf}
+            title="Toggle Lite / Low-Performance Mode"
+            className={`p-2 rounded-xl border-2 text-xs font-bold ${
+              lowPerf
+                ? 'bg-amber-200 border-amber-700 text-amber-950'
+                : 'bg-white dark:bg-slate-900 border-slate-800 dark:border-slate-700'
+            }`}
+          >
+            <Zap className="w-4 h-4" />
+          </button>
+
           <button
             type="button"
             onClick={toggleMute}
@@ -435,6 +746,7 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-teal-600" />}
           </button>
+
           {started && (
             <button
               type="button"
@@ -449,10 +761,9 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
 
       {/* Main Split Stage */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Illustrated Parallax Scene + NPC */}
+        {/* Living Animated Scene + NPC */}
         <div className="lg:col-span-2 rounded-3xl border-2 border-slate-900 overflow-hidden shadow-[5px_5px_0_#0f172a] bg-slate-900 relative min-h-[340px] flex flex-col">
           <div className="relative h-64 sm:h-72 overflow-hidden">
-            {/* Illustrated Parallax Background SVG */}
             <svg
               viewBox="0 0 800 320"
               className="absolute inset-0 w-full h-full object-cover"
@@ -465,127 +776,10 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
                 </linearGradient>
               </defs>
               <rect width="800" height="320" fill={`url(#sky_${scene.id})`} />
-              {/* Distant shapes with gentle parallax */}
-              <g transform={`translate(${-parallax.x * 0.6} ${-parallax.y * 0.4})`}>
-                <rect x="0" y="130" width="800" height="190" fill={scene.wallColor} opacity="0.88" />
-                {scene.id === 'grocery' && (
-                  <>
-                    <path d="M0 95 Q40 120 80 95 Q120 120 160 95 Q200 120 240 95 Q280 120 320 95 Q360 120 400 95 Q440 120 480 95 Q520 120 560 95 Q600 120 640 95 Q680 120 720 95 Q760 120 800 95 L800 50 L0 50 Z" fill="#EA580C" />
-                    <circle cx="150" cy="215" r="18" fill="#EF4444" />
-                    <circle cx="180" cy="218" r="16" fill="#F97316" />
-                    <circle cx="620" cy="215" r="19" fill="#22C55E" />
-                    <circle cx="655" cy="218" r="15" fill="#EAB308" />
-                  </>
-                )}
-                {scene.id === 'railway' && (
-                  <>
-                    <rect x="60" y="145" width="210" height="58" rx="6" fill="#1E3A8A" />
-                    <text x="165" y="180" textAnchor="middle" fill="#FDE047" fontSize="18" fontWeight="bold">PLATFORM 3</text>
-                    <g>
-                      <rect x="520" y="150" width="260" height="72" rx="10" fill="#2563EB" />
-                      <rect x="540" y="164" width="44" height="24" rx="4" fill="#DBEAFE" />
-                      <rect x="598" y="164" width="44" height="24" rx="4" fill="#DBEAFE" />
-                      <rect x="656" y="164" width="44" height="24" rx="4" fill="#DBEAFE" />
-                      <animateTransform attributeName="transform" type="translate" values="80 0; 0 0; 0 0; 80 0" dur="14s" repeatCount="indefinite" />
-                    </g>
-                  </>
-                )}
-                {scene.id === 'restaurant' && (
-                  <>
-                    <circle cx="160" cy="95" r="26" fill="#FDE68A" opacity="0.7" />
-                    <circle cx="640" cy="95" r="26" fill="#FDE68A" opacity="0.7" />
-                    <path d="M160 120 Q155 100 165 80" stroke="#FFF" strokeWidth="2.5" fill="none" opacity="0.55" />
-                    <rect x="90" y="155" width="120" height="75" rx="8" fill="#7C2D36" opacity="0.25" />
-                    <rect x="590" y="155" width="120" height="75" rx="8" fill="#7C2D36" opacity="0.25" />
-                  </>
-                )}
-                {scene.id === 'clinic' && (
-                  <>
-                    <rect x="115" y="150" width="110" height="70" rx="10" fill="#CCFBF1" stroke="#0F766E" strokeWidth="3" />
-                    <rect x="164" y="165" width="12" height="40" rx="2" fill="#0F766E" />
-                    <rect x="150" y="179" width="40" height="12" rx="2" fill="#0F766E" />
-                    <rect x="580" y="150" width="140" height="80" rx="8" fill="#E0F2FE" />
-                  </>
-                )}
-                {scene.id === 'airport' && (
-                  <>
-                    <path d="M110 85 L155 72 L135 89 L160 93 L122 96 Z" fill="#FFFFFF" opacity="0.85">
-                      <animateTransform attributeName="transform" type="translate" from="-180 0" to="780 -20" dur="18s" repeatCount="indefinite" />
-                    </path>
-                    <rect x="540" y="145" width="190" height="58" rx="6" fill="#0F172A" />
-                    <text x="635" y="179" textAnchor="middle" fill="#FDE047" fontSize="16" fontWeight="bold">GATE 7B · ON TIME</text>
-                  </>
-                )}
-                {scene.id === 'bank' && (
-                  <>
-                    <rect x="100" y="145" width="140" height="85" rx="6" fill="#CBD5E1" />
-                    <rect x="560" y="145" width="150" height="52" rx="6" fill="#1E293B" />
-                    <text x="635" y="177" textAnchor="middle" fill="#38BDF8" fontSize="15" fontWeight="bold">COUNTER 02</text>
-                  </>
-                )}
-                {scene.id === 'hotel' && (
-                  <>
-                    <circle cx="400" cy="60" r="18" fill="#FDE68A" opacity="0.6" />
-                    <rect x="90" y="140" width="160" height="90" rx="8" fill="#6B21A8" opacity="0.18" />
-                    <rect x="550" y="140" width="160" height="90" rx="8" fill="#6B21A8" opacity="0.18" />
-                  </>
-                )}
-                {scene.id === 'bus_stand' && (
-                  <>
-                    <rect x="70" y="142" width="180" height="54" rx="6" fill="#B45309" />
-                    <text x="160" y="175" textAnchor="middle" fill="#FEF08A" fontSize="16" fontWeight="bold">BAY 3 · 24A</text>
-                    <g>
-                      <rect x="530" y="150" width="230" height="72" rx="12" fill="#EA580C" />
-                      <rect x="548" y="164" width="44" height="24" rx="4" fill="#FEF9C3" />
-                      <rect x="606" y="164" width="44" height="24" rx="4" fill="#FEF9C3" />
-                      <rect x="664" y="164" width="44" height="24" rx="4" fill="#FEF9C3" />
-                    </g>
-                  </>
-                )}
-                {scene.id === 'bookshop' && (
-                  <>
-                    <rect x="65" y="128" width="175" height="98" rx="6" fill="#9A3412" opacity="0.22" />
-                    <rect x="82" y="144" width="18" height="32" rx="2" fill="#F59E0B" />
-                    <rect x="104" y="138" width="18" height="38" rx="2" fill="#10B981" />
-                    <rect x="126" y="148" width="18" height="28" rx="2" fill="#3B82F6" />
-                    <rect x="560" y="128" width="175" height="98" rx="6" fill="#9A3412" opacity="0.22" />
-                    <rect x="580" y="144" width="22" height="34" rx="2" fill="#EC4899" />
-                    <rect x="608" y="138" width="22" height="40" rx="2" fill="#8B5CF6" />
-                  </>
-                )}
-                {scene.id === 'post_office' && (
-                  <>
-                    <rect x="85" y="146" width="150" height="58" rx="6" fill="#991B1B" />
-                    <text x="160" y="180" textAnchor="middle" fill="#FEF08A" fontSize="15" fontWeight="bold">SPEED POST</text>
-                    <rect x="595" y="140" width="54" height="84" rx="14" fill="#DC2626" />
-                    <rect x="606" y="160" width="32" height="8" rx="2" fill="#1E293B" />
-                  </>
-                )}
-                {scene.id === 'library' && (
-                  <>
-                    <rect x="75" y="120" width="150" height="106" rx="6" fill="#0F766E" opacity="0.22" />
-                    <rect x="575" y="120" width="150" height="106" rx="6" fill="#0F766E" opacity="0.22" />
-                    <rect x="100" y="145" width="16" height="30" rx="2" fill="#0D9488" />
-                    <rect x="120" y="140" width="16" height="35" rx="2" fill="#F59E0B" />
-                    <rect x="140" y="148" width="16" height="27" rx="2" fill="#6366F1" />
-                    <rect x="600" y="140" width="16" height="35" rx="2" fill="#EC4899" />
-                    <rect x="620" y="146" width="16" height="29" rx="2" fill="#14B8A6" />
-                  </>
-                )}
-                {scene.id === 'birthday_party' && (
-                  <>
-                    <path d="M0 78 Q120 120 240 78 Q360 120 480 78 Q600 120 800 84" fill="none" stroke="#F43F5E" strokeWidth="4" />
-                    <circle cx="135" cy="145" r="24" fill="#F43F5E" opacity="0.85" />
-                    <circle cx="178" cy="128" r="22" fill="#FACC15" opacity="0.85" />
-                    <circle cx="628" cy="140" r="24" fill="#38BDF8" opacity="0.85" />
-                    <circle cx="668" cy="158" r="20" fill="#A855F7" opacity="0.85" />
-                    <path d="M135 169 L140 218 M178 150 L174 218 M628 164 L632 218 M668 178 L664 218" stroke="#94A3B8" strokeWidth="2" />
-                  </>
-                )}
-              </g>
+              <AnimatedSceneBackdrop scene={scene} parallax={parallax} lowPerf={lowPerf} />
 
               {/* NPC centered behind counter */}
-              <g transform={`translate(290 ${70 + (npcSpeaking ? -2 : 0)})`}>
+              <g transform={`translate(290 ${68 + (npcSpeaking ? -2 : 0)})`}>
                 <foreignObject x="0" y="0" width="220" height="240">
                   <SideCharacterAvatar id={scene.npcId} speaking={npcSpeaking} className="w-[220px] h-[240px]" />
                 </foreignObject>
@@ -593,10 +787,9 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
 
               {/* Foreground counter */}
               <rect x="0" y="232" width="800" height="88" fill={scene.counterColor} />
-              <rect x="0" y="232" width="800" height="10" fill={scene.accentColor} opacity="0.85" />
+              <rect x="0" y="232" width="800" height="10" fill={scene.accentColor} opacity="0.88" />
             </svg>
 
-            {/* Scene title pill */}
             <div className="absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-slate-950/75 text-white text-xs font-bold backdrop-blur-xs">
               {scene.title} · {scene.npcName}
             </div>
@@ -605,7 +798,6 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
             </div>
           </div>
 
-          {/* Start Overlay or Dialogue */}
           {!started ? (
             <div className="flex-1 p-6 bg-white dark:bg-slate-900 flex flex-col items-center justify-center text-center gap-4">
               <div>
@@ -622,11 +814,11 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
             </div>
           ) : (
             <div className="flex-1 bg-white dark:bg-slate-900 flex flex-col">
-              <div ref={scrollRef} className="flex-1 max-h-60 overflow-y-auto p-4 space-y-3">
+              <div ref={scrollRef} className="flex-1 max-h-64 overflow-y-auto p-4 space-y-3">
                 {messages.map((m) => (
-                  <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
                     <div
-                      className={`max-w-[82%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
+                      className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
                         m.role === 'user'
                           ? 'bg-teal-600 text-white rounded-br-sm'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-bl-sm'
@@ -637,14 +829,33 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
                       </p>
                       {m.text}
                     </div>
+                    {m.role === 'user' && (m.suggestedCorrection || m.microFeedback) && (
+                      <div className="max-w-[85%] mt-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-200">
+                        <span className="font-semibold">{m.microFeedback}</span>
+                        {m.suggestedCorrection && (
+                          <span className="block font-bold text-emerald-700 dark:text-emerald-300">
+                            Try: “{m.suggestedCorrection}”
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
 
-              {/* Key phrase chips (Junior & School) */}
+              {/* Guided / Natural phrase hints */}
               {showHints && (
                 <div className="px-4 py-2 bg-amber-50/70 dark:bg-amber-950/20 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5">
-                  {scene.keyPhrases.map((phrase) => (
+                  {latestHint && (
+                    <button
+                      type="button"
+                      onClick={() => handleSend(latestHint)}
+                      className="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-400 text-[11px] font-bold text-emerald-900 dark:text-emerald-200 hover:bg-emerald-200"
+                    >
+                      Try: {latestHint}
+                    </button>
+                  )}
+                  {scene.keyPhrases.slice(0, 3).map((phrase) => (
                     <button
                       key={phrase}
                       type="button"
@@ -657,32 +868,42 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
                 </div>
               )}
 
-              {/* Listening helper strip */}
-              {listening && (
+              {/* Enhanced Mic Status Strip */}
+              {micStatus === 'listening' && (
                 <div className="px-4 py-1.5 bg-rose-50 dark:bg-rose-950/40 border-t border-rose-200 dark:border-rose-800 flex items-center justify-between text-xs font-bold text-rose-700 dark:text-rose-200">
                   <span className="inline-flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-                    {activeTaskMic ? 'Listening for task answer...' : 'Listening! Speak into your microphone...'}
-                    {interimHint && <span className="font-normal italic opacity-80">“{interimHint}”</span>}
+                    {activeTaskMic ? 'Listening for task...' : 'Listening...'}
+                    {interimHint && <span className="font-normal italic opacity-85">“{interimHint}”</span>}
                   </span>
                   <button type="button" onClick={() => handleToggleMic()} className="underline">Stop</button>
                 </div>
               )}
+              {micStatus === 'processing' && (
+                <div className="px-4 py-1.5 bg-indigo-50 dark:bg-indigo-950/40 border-t border-indigo-200 dark:border-indigo-800 text-xs font-bold text-indigo-700 dark:text-indigo-200">
+                  Processing your speech... review below and tap Send!
+                </div>
+              )}
+              {micStatus === 'denied' && (
+                <div className="px-4 py-1.5 bg-amber-50 dark:bg-amber-950/40 border-t border-amber-300 dark:border-amber-800 text-xs font-semibold text-amber-900 dark:text-amber-200">
+                  Microphone permission denied or unavailable — you can safely type your answer below.
+                </div>
+              )}
 
-              {/* Input bar */}
+              {/* Editable Transcript + Input Bar */}
               <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleToggleMic()}
-                  aria-label={listening ? 'Stop microphone' : 'Speak answer'}
+                  aria-label={micStatus === 'listening' ? 'Stop microphone' : 'Tap to Speak'}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl border-2 shrink-0 font-extrabold text-xs transition-all ${
-                    listening
+                    micStatus === 'listening'
                       ? 'bg-rose-500 text-white border-rose-700 animate-pulse shadow-[0_0_0_4px_rgba(244,63,94,0.22)]'
                       : 'bg-indigo-600 hover:bg-indigo-700 text-white border-slate-900 shadow-[2px_2px_0_#0f172a]'
                   }`}
                 >
-                  {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                  <span className="hidden sm:inline">{listening ? 'Stop' : 'Speak'}</span>
+                  {micStatus === 'listening' ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  <span className="hidden sm:inline">{micStatus === 'listening' ? 'Stop' : 'Tap to Speak'}</span>
                 </button>
                 <input
                   type="text"
@@ -691,7 +912,7 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSend();
                   }}
-                  placeholder={`Tap Speak or type your reply to ${scene.npcName}...`}
+                  placeholder={`Speak or edit your reply to ${scene.npcName}...`}
                   className="flex-1 px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                 />
                 <button
@@ -723,7 +944,7 @@ export default function ScenarioSession({ scene, onExit, onPickAnother }: Scenar
           <ul className="space-y-2.5">
             {scene.tasks.map((t) => {
               const done = Boolean(taskQuotes[t.id]);
-              const isTaskListening = listening && activeTaskMic === t.id;
+              const isTaskListening = micStatus === 'listening' && activeTaskMic === t.id;
               return (
                 <li
                   key={t.id}

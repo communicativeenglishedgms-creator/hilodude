@@ -348,6 +348,14 @@ class RoomAmbienceService {
         post_office: { cutoff: 310, q: 0.8, toneHz: 74, chimeEveryMs: 15000, chimeNotes: [494, 587] },
         library: { cutoff: 210, q: 0.5, toneHz: 60, chimeEveryMs: 22000, chimeNotes: [392, 523] },
         birthday_party: { cutoff: 660, q: 0.9, toneHz: 142, chimeEveryMs: 9500, chimeNotes: [523, 659, 784, 1046] },
+        shopping_mall: { cutoff: 520, q: 0.8, toneHz: 118, chimeEveryMs: 12000, chimeNotes: [659, 784] },
+        classroom: { cutoff: 280, q: 0.6, toneHz: 70, chimeEveryMs: 19000, chimeNotes: [440, 554] },
+        police_help: { cutoff: 270, q: 0.7, toneHz: 68, chimeEveryMs: 20000, chimeNotes: [392, 494] },
+        college_admission: { cutoff: 310, q: 0.7, toneHz: 76, chimeEveryMs: 17000, chimeNotes: [523, 659] },
+        job_interview: { cutoff: 230, q: 0.5, toneHz: 62, chimeEveryMs: 24000, chimeNotes: [440] },
+        tourist_info: { cutoff: 430, q: 0.8, toneHz: 102, chimeEveryMs: 13000, chimeNotes: [587, 740] },
+        asking_directions: { cutoff: 500, q: 0.9, toneHz: 94, chimeEveryMs: 14000, chimeNotes: [523, 659] },
+        meeting_friends: { cutoff: 470, q: 0.8, toneHz: 108, chimeEveryMs: 13500, chimeNotes: [523, 659, 784] },
       };
       const p = sceneParams[sceneId] || sceneParams.grocery;
 

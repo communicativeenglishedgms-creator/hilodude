@@ -1,0 +1,1150 @@
+# HILO DUDE v3 – MAJOR DEVELOPMENT UPDATE
+## Real-Life Experience 2.0 | Intelligent Conversations | Advanced Character Animation | Personality-Based Buddy System | Admin Testing Lab
+
+You are acting as a SENIOR FULL-STACK GAME DEVELOPER, UI/UX DESIGNER, CHARACTER ANIMATOR, AI CONVERSATION ENGINEER, EDUCATIONAL GAME DESIGNER, and SOFTWARE TEST ENGINEER.
+
+Your task is to upgrade my existing production application:
+
+LIVE WEBSITE: https://hilo-dude.vercel.app/
+
+PROJECT: HILO DUDE v3
+
+This is an existing application, NOT a new project.
+
+You must first inspect the entire existing codebase, understand its architecture, identify the current problems, and then implement the following improvements directly into the existing application.
+
+Do not simply provide suggestions, mockups, plans, or code snippets. Actually implement the working features.
+
+---
+
+# ABSOLUTE RULE 1: PROTECT THE EXISTING APPLICATION
+
+The following systems must remain functional and must not be unnecessarily modified, replaced, renamed, or deleted:
+
+1. Existing login and authentication system.
+2. Existing user accounts.
+3. Existing database tables and stored user information.
+4. Existing database storage keys.
+5. Existing API routing structure, especially /api/*.
+6. Existing vercel.json configuration.
+7. Existing /api/health endpoint.
+8. Existing interview engine and question bank.
+9. Existing English learning zone.
+10. Existing Tamil-to-English learning section.
+11. Existing Word of the Day.
+12. Existing Surprise Arcade games.
+13. Existing Real-Life Talk badges and mission reports.
+14. Existing buddy selection system.
+15. Existing admin functionality.
+16. Existing user progress and achievements.
+
+Use additive database migrations and backward-compatible changes wherever possible.
+
+Never delete existing user data to implement a new feature.
+
+Do not replace a working feature with a static demonstration.
+
+All new functionality must work with the existing architecture.
+
+---
+
+# STAGE 1 – REAL-LIFE EXPERIENCE PREVIEW SYSTEM
+
+Create a completely improved Real-Life Experience section.
+
+Before entering a scenario, learners should see an attractive PREVIEW PAGE.
+
+Each scenario should have:
+
+- Scenario title.
+- Beautiful illustrated preview.
+- Animated background preview.
+- Location description.
+- Characters present.
+- What the learner will experience.
+- Skills they will practise.
+- Difficulty level.
+- Estimated completion time.
+- Mission objectives.
+- Rewards and badges.
+- Start Experience button.
+- Back button.
+
+Example scenarios:
+
+1. Railway Station.
+2. Bus Stand.
+3. Shopping Mall.
+4. Restaurant.
+5. Hospital Reception.
+6. Post Office.
+7. Bookshop.
+8. School Classroom.
+9. School Library.
+10. Birthday Party.
+11. Airport.
+12. Hotel Reception.
+13. Police Station – general public communication.
+14. College Admission Office.
+15. Job Interview.
+16. Bank.
+17. Supermarket.
+18. Tourist Information Centre.
+19. Asking Directions.
+20. Meeting New Friends.
+
+Every scenario must have its own identity, environment, characters, and conversation logic.
+
+IMPORTANT:
+
+Do not use the same question template across all scenarios.
+
+A railway station experience must feel different from a restaurant experience.
+
+A job interview must feel different from a birthday party.
+
+Each environment must have its own objectives, vocabulary, conversation flow, and character behaviour.
+
+---
+
+# STAGE 2 – INTELLIGENT REAL-LIFE CONVERSATION ENGINE
+
+THIS IS ONE OF THE MOST IMPORTANT UPDATES.
+
+Currently, when a learner gives an unrelated answer, the interviewer fails to understand it and continues asking the same predefined questions.
+
+FIX THIS COMPLETELY.
+
+Build a context-aware conversational engine.
+
+The interviewer must:
+
+1. Understand the learner's response.
+2. Identify the meaning and intent.
+3. Determine whether the response is relevant.
+4. Identify missing information.
+5. Respond naturally.
+6. Ask an appropriate follow-up question.
+7. Remember previous answers within the current conversation.
+8. Avoid repeating questions unnecessarily.
+9. Adapt the conversation according to the learner's ability.
+
+Example:
+
+Interviewer:
+"Where would you like to travel?"
+
+Learner:
+"I want to visit Japan because I like anime."
+
+BAD BEHAVIOUR:
+"Where would you like to travel?"
+
+GOOD BEHAVIOUR:
+"Japan! That's interesting. What would you like to see first when you visit?"
+
+Another example:
+
+Interviewer:
+"Can I help you find something?"
+
+Learner:
+"I am looking for a birthday gift for my brother."
+
+Interviewer:
+"Of course! What does your brother enjoy?"
+
+The interviewer must recognise the meaning and continue the conversation naturally.
+
+### Conversation understanding requirements
+
+Implement:
+
+- Intent recognition.
+- Context tracking.
+- Response relevance detection.
+- Entity extraction.
+- Follow-up generation.
+- Conversation memory.
+- Duplicate-question detection.
+- Topic transition handling.
+- Graceful handling of unclear answers.
+
+### Handle unrelated answers intelligently
+
+If a learner changes the topic, do not simply repeat the previous question.
+
+Instead:
+
+- Acknowledge the learner's statement.
+- Decide whether it can naturally fit the conversation.
+- If appropriate, continue from the new topic.
+- Otherwise, gently guide the learner back.
+
+Example:
+
+Interviewer:
+"What would you like to order?"
+
+Learner:
+"I watched a funny movie yesterday."
+
+Interviewer:
+"Sounds like you had a good time! Now, let's get you something delicious. What would you like to order?"
+
+The system must never get stuck in an endless loop.
+
+### Conversation modes
+
+Support three conversation styles:
+
+A. Guided Mode
+- Beginner-friendly.
+- More hints.
+- Simpler questions.
+- Gentle corrections.
+
+B. Natural Mode
+- Realistic conversations.
+- Flexible responses.
+- Contextual follow-up questions.
+
+C. Challenge Mode
+- Less assistance.
+- Unexpected questions.
+- More complex communication situations.
+
+Use the existing AI/API architecture where appropriate.
+
+If an AI service is unavailable, provide a meaningful offline fallback using scenario-specific branching conversations.
+
+Never pretend that the AI understood an answer if it did not.
+
+---
+
+# STAGE 3 – REALISTIC ANIMATED ENVIRONMENTS
+
+Every Real-Life Experience must have a living animated background.
+
+The environment should feel like an actual place, not a static wallpaper.
+
+Use lightweight 2D or 2.5D animation, layered illustrations, CSS animations, SVG, or Canvas according to the existing application architecture.
+
+Prioritise performance and mobile compatibility.
+
+## Example 1: Railway Station
+
+Create a detailed animated railway station.
+
+Background elements:
+
+- Railway platform.
+- Railway tracks.
+- Platform number boards.
+- Digital arrival/departure board.
+- Vendors walking around.
+- Passengers moving.
+- People waiting on benches.
+- A train approaching in the distance.
+- Train arriving at the platform.
+- Train doors opening.
+- Passengers boarding and exiting.
+- Station clock.
+- Announcement display.
+- Moving environmental elements.
+
+Add ambient railway sounds with independent sound controls.
+
+The learner should feel as if they are communicating inside a railway station.
+
+## Example 2: Bus Stand
+
+Include:
+
+- Buses arriving and departing.
+- Passengers waiting.
+- Ticket counters.
+- Bus route boards.
+- Vendors.
+- Moving traffic.
+- Bus doors opening.
+- Animated destination displays.
+
+## Example 3: Restaurant
+
+Include:
+
+- Restaurant interior.
+- Moving waiters.
+- Customers eating.
+- Kitchen activity.
+- Food-serving animations.
+- Table interactions.
+- Menu boards.
+
+## Example 4: Shopping Mall
+
+Include:
+
+- Escalators.
+- Walking shoppers.
+- Shop displays.
+- Shopping carts.
+- Elevators.
+- Store signs.
+- Animated advertisements.
+
+## Example 5: Airport
+
+Include:
+
+- Airport departure boards.
+- Moving luggage carts.
+- Passengers.
+- Airport staff.
+- Security counters.
+- Boarding gate.
+- Aircraft visible through windows.
+
+## Example 6: Hospital Reception
+
+Include:
+
+- Reception counter.
+- Waiting area.
+- Hospital staff.
+- Information boards.
+- Patient queue indicators.
+
+## Example 7: Birthday Party
+
+Include:
+
+- Animated balloons.
+- Birthday decorations.
+- Guests.
+- Cake table.
+- Moving party lights.
+- Character reactions.
+
+All remaining scenarios must also have their own meaningful animated environments.
+
+IMPORTANT:
+Do not create one background and reuse it everywhere.
+
+Each environment should have its own visual identity.
+
+Use randomised but controlled NPC movements.
+
+Ensure that animations do not distract from the conversation.
+
+Add a low-performance mode that reduces animation intensity for weaker devices.
+
+---
+
+# STAGE 4 – FIX THE MAIN INTERVIEW CHARACTER ANIMATIONS
+
+The current interviewer animation looks odd and unnatural.
+
+The hands fold irregularly, arm movements are strange, and character movements lack natural coordination.
+
+Completely audit and improve the interviewer animation system.
+
+### Hand animation
+
+Fix:
+
+- Incorrect elbow bending.
+- Hands folding inward.
+- Wrist rotation errors.
+- Incorrect shoulder positioning.
+- Arm clipping.
+- Sudden position changes.
+- Unnatural hand gestures.
+- Incorrect hand proportions.
+
+### Character rig
+
+Implement or improve:
+
+- Consistent joint positioning.
+- Correct shoulder-elbow-wrist connections.
+- Natural elbow movement.
+- Proper arm lengths.
+- Stable hand orientation.
+- Smooth transitions.
+- Idle animation.
+- Speaking animation.
+- Listening animation.
+- Thinking animation.
+- Greeting animation.
+- Encouragement animation.
+- Celebration animation.
+
+### Animation behaviour
+
+The interviewer should:
+
+- Maintain eye contact when appropriate.
+- Move naturally while speaking.
+- Use hand gestures to explain.
+- Nod when listening.
+- React when the learner answers.
+- Avoid continuous repetitive movement.
+
+Use proper animation state management.
+
+Animations must be time-based rather than dependent on frame rate.
+
+Prevent overlapping animation states.
+
+Add smooth transitions between animation states.
+
+### Character design improvements
+
+Redesign the interviewer characters to look polished, friendly, and professionally illustrated.
+
+They should not look like unfinished geometric objects.
+
+Improve:
+
+- Face design.
+- Eye placement.
+- Mouth movements.
+- Hair.
+- Clothing.
+- Body proportions.
+- Hands.
+- Accessories.
+- Character silhouettes.
+
+Give the eight existing interview judges visually distinct identities.
+
+Maintain consistent character proportions across different animations and outfits.
+
+Do not change the existing judge selection system or remove existing outfits.
+
+---
+
+# STAGE 5 – PERSONALITY-BASED BUDDY PAIR SYSTEM
+
+This is another major feature.
+
+Currently, buddy conversations feel repetitive and template-based.
+
+Completely redesign the buddy interaction engine.
+
+When a learner selects a buddy or buddy pair, the selected character must develop a unique communication personality.
+
+The buddy should not simply change its name or avatar.
+
+Its speaking style, humour, approach, reactions, and teaching method must change.
+
+### Personality types
+
+Implement the following personalities:
+
+1. FUNNY BUDDY
+   - Loves jokes.
+   - Makes playful comments.
+   - Uses humorous comparisons.
+   - Encourages through comedy.
+
+2. RUGGED BUDDY
+   - Confident.
+   - Direct.
+   - Energetic.
+   - Encourages learners to face challenges.
+
+3. THUG-LIFE / COOL BUDDY
+   - Stylish and confident.
+   - Uses playful slang.
+   - Makes funny comebacks.
+   - Has a relaxed communication style.
+   - Remains friendly and respectful.
+
+4. ROMANTIC-COMEDY STYLE BUDDY
+   - Uses dramatic movie-style expressions.
+   - Playfully exaggerates everyday situations.
+   - Uses wholesome, non-romantic comedy.
+   - Never creates romantic relationships with learners.
+
+5. CHILDISH BUDDY
+   - Curious.
+   - Energetic.
+   - Excited.
+   - Uses simple and playful language.
+
+6. PROFESSIONAL BUDDY
+   - Polite.
+   - Organised.
+   - Practical.
+   - Gives structured guidance.
+
+7. MOTIVATIONAL BUDDY
+   - Positive.
+   - Encouraging.
+   - Helps learners overcome hesitation.
+
+8. MYSTERY BUDDY
+   - Curious.
+   - Uses riddles.
+   - Creates interesting conversation openings.
+
+9. CALM BUDDY
+   - Patient.
+   - Gentle.
+   - Gives learners time to think.
+
+10. SARCASTIC-COMEDY BUDDY
+   - Uses harmless sarcasm.
+   - Makes clever jokes.
+   - Never insults or humiliates the learner.
+
+### Personality engine
+
+Each personality must have:
+
+- Unique vocabulary.
+- Different sentence structures.
+- Different greeting styles.
+- Unique jokes.
+- Different encouragement methods.
+- Different correction methods.
+- Different conversation openings.
+- Different celebration reactions.
+- Different struggling-learner assistance.
+- Unique farewell messages.
+
+### Example
+
+Learner makes a mistake.
+
+FUNNY BUDDY:
+"Whoa! English just did a backflip there. Let's fix that sentence together!"
+
+PROFESSIONAL BUDDY:
+"Good attempt. Let's improve the sentence structure slightly."
+
+CHILDISH BUDDY:
+"Almost! Let's try one more time. We can do this!"
+
+MOTIVATIONAL BUDDY:
+"You're getting better. Mistakes are part of learning."
+
+COOL BUDDY:
+"Not bad! Let's upgrade that sentence."
+
+These are examples only. Generate a large library of unique responses.
+
+### Buddy memory
+
+The buddy should remember:
+
+- Selected personality.
+- Learner's current level.
+- Previous conversation topics.
+- Common learning difficulties.
+- Recent achievements.
+- Preferred assistance style.
+
+Keep memory privacy-conscious and use only the information necessary for learning.
+
+Do not make every buddy respond with the same sentence.
+
+---
+
+# STAGE 6 – PROGRESSIVE UNLOCKING OF REAL-LIFE EXPERIENCES
+
+The learner should not receive every Real-Life Experience immediately.
+
+Create a progression-based unlocking system.
+
+Experiences must unlock gradually as the learner completes smaller learning activities.
+
+### Example progression
+
+LEVEL 1 – BEGINNER EXPLORER
+
+Available:
+- Introducing Yourself.
+- Meeting a Friend.
+- Asking Basic Questions.
+
+Unlocks:
+- Railway Station.
+
+LEVEL 2 – CONFIDENT SPEAKER
+
+Available:
+- Railway Station.
+- Bus Stand.
+- Bookshop.
+
+Unlocks:
+- Restaurant.
+- Shopping Mall.
+
+LEVEL 3 – DAILY COMMUNICATOR
+
+Available:
+- Restaurant.
+- Shopping Mall.
+- Post Office.
+- School Library.
+
+Unlocks:
+- Airport.
+- Hotel Reception.
+
+LEVEL 4 – INDEPENDENT SPEAKER
+
+Available:
+- Airport.
+- Hotel Reception.
+- Hospital Reception.
+- Asking Directions.
+
+Unlocks:
+- College Admission Office.
+- Job Interview.
+
+LEVEL 5 – CONFIDENT COMMUNICATOR
+
+Available:
+- All previous experiences.
+- Advanced conversations.
+- Challenge scenarios.
+- Unexpected conversation missions.
+
+IMPORTANT:
+
+These are suggested progression stages.
+
+Adapt the exact requirements to the existing learning and XP system.
+
+### Unlocking requirements
+
+Unlocks can depend on:
+
+- Completed missions.
+- Conversation participation.
+- Vocabulary practice.
+- Speaking practice.
+- Previous scenario performance.
+- Consistent learning progress.
+
+Do not force a learner to achieve perfect English before unlocking content.
+
+Allow learners to make mistakes.
+
+Reward effort and improvement, not just correctness.
+
+### Locked experience design
+
+Locked scenarios should display:
+
+- Scenario preview.
+- Required level.
+- Unlock condition.
+- Progress indicator.
+- A friendly buddy explanation.
+
+Never show a completely blank or inaccessible card.
+
+---
+
+# STAGE 7 – BUDDY ROAMING AND INTERFACE INTERACTION 2.0
+
+Improve the existing roaming buddy.
+
+The buddy should act as a friendly learning navigator.
+
+It should not merely sit in a corner and display repetitive messages.
+
+### New behaviour
+
+The buddy should:
+
+- Explore different safe positions around the interface.
+- Greet the learner after login.
+- Notice when a learner enters a new section.
+- Explain unfamiliar features.
+- Give helpful tips.
+- React to achievements.
+- Encourage learners after mistakes.
+- Make occasional harmless jokes.
+- Celebrate mission completion.
+- Provide navigation shortcuts.
+
+### Context-aware assistance
+
+Examples:
+
+When the learner opens Real-Life Talk:
+
+"Ready for today's adventure? Let's see how well you can handle a real-world conversation!"
+
+When the learner struggles:
+
+"Take your time. You don't have to speak perfect English. Let's try it together."
+
+When the learner completes a mission:
+
+"Mission complete! Your English just earned another XP boost!"
+
+### Animation library
+
+Include:
+
+- Wave.
+- Bounce.
+- Peek.
+- Walk.
+- Sit.
+- Think.
+- Celebrate.
+- Laugh.
+- Confused reaction.
+- Point towards buttons.
+- Victory dance.
+
+Do not let the buddy cover important buttons, text, or navigation elements.
+
+Provide an option to mute, minimise, or disable roaming behaviour.
+
+---
+
+# STAGE 8 – ADVANCED PERFORMANCE REPORTING
+
+Create a detailed and meaningful report after each completed experience.
+
+The report should evaluate the actual conversation, not just the number of correct answers.
+
+### Report sections
+
+1. Overall performance.
+2. Communication confidence.
+3. Response relevance.
+4. Vocabulary usage.
+5. Sentence construction.
+6. Grammar.
+7. Conversational continuity.
+8. Ability to understand questions.
+9. Ability to ask questions.
+10. Pronunciation, only when reliable audio analysis is available.
+11. Listening and response skills, when measurable.
+12. Mission objective completion.
+13. Strongest responses.
+14. Sentences that could be improved.
+15. Suggested corrected sentences.
+16. New vocabulary learned.
+17. Areas to practise.
+18. Personalised next mission.
+19. Buddy feedback.
+20. XP and badge rewards.
+
+### Important reporting rules
+
+Never invent performance data.
+
+Never give an attendance-based score to a learner who did not participate.
+
+If the learner exits before answering:
+
+Display:
+
+"Interview not completed. No performance score has been generated."
+
+If partially completed:
+
+Clearly mark the report as PARTIALLY COMPLETED.
+
+Only evaluate evidence from actual learner responses.
+
+Provide specific examples from the learner's conversation.
+
+### Buddy reactions after reports
+
+Make the selected buddy react according to actual performance.
+
+Examples:
+
+High performance:
+"That was smooth! You handled that conversation like a pro!"
+
+Average performance:
+"Nice effort! You've got the basics. Let's polish a few things."
+
+Needs improvement:
+"No worries. Every expert starts somewhere. Let's practise together!"
+
+Avoid insulting or embarrassing learners.
+
+---
+
+# STAGE 9 – ADMIN GAMEPLAY TESTING LAB
+
+Create an advanced ADMIN TESTING ZONE.
+
+The admin must be able to access and test every gameplay and interview mode without needing to complete the normal learner progression.
+
+The admin testing environment must be protected by existing admin authentication and role permissions.
+
+Do not create an insecure public admin bypass.
+
+### Admin capabilities
+
+The admin must be able to:
+
+1. Preview every Real-Life Experience.
+2. Start every scenario directly.
+3. Test every interviewer.
+4. Test all eight judges.
+5. Test all available buddy personalities.
+6. Switch between buddy personalities.
+7. Test buddy pairs.
+8. Test Guided Mode.
+9. Test Natural Mode.
+10. Test Challenge Mode.
+11. Test mic-only mode.
+12. Test camera and mic mode.
+13. Test offline conversation mode.
+14. Test AI-powered conversation mode.
+15. Test every animation state.
+16. Test background animations.
+17. Test NPC movement.
+18. Test audio and ambient sounds.
+19. Test report generation.
+20. Test mission rewards.
+21. Test locked and unlocked experiences.
+22. Test learner progression.
+23. Test responsive mobile layouts.
+
+### Testing controls
+
+Add:
+
+- Reset scenario.
+- Restart conversation.
+- Skip dialogue.
+- Trigger animation.
+- Change character.
+- Change personality.
+- Simulate learner response.
+- Simulate incorrect answer.
+- Simulate unrelated answer.
+- Simulate silence.
+- Simulate microphone permission denial.
+- Simulate AI service failure.
+- Complete scenario.
+- Generate test report.
+
+Add a TEST MODE label so administrators can distinguish testing data from actual learner activity.
+
+Do not contaminate real user XP, achievements, or progress with admin testing.
+
+Provide clear visual indicators for simulated data.
+
+---
+
+# STAGE 10 – AUDIO AND MICROPHONE EXPERIENCE
+
+Improve microphone integration throughout Real-Life Talk.
+
+Each experience should have an easy-to-find microphone button.
+
+Implement:
+
+- Clear listening status.
+- Recording permission handling.
+- Microphone permission-denied fallback.
+- Speech-to-text integration.
+- Editable transcribed text.
+- Speak-again option.
+- Text input alternative.
+- Audio playback where supported.
+
+Display useful states:
+
+- Tap to Speak.
+- Listening...
+- Processing...
+- I couldn't hear that clearly.
+- Try Again.
+- Permission Required.
+
+Never leave the learner waiting indefinitely.
+
+Provide a clear explanation if microphone access is unavailable.
+
+The application must remain usable without a microphone.
+
+---
+
+# STAGE 11 – UNIQUE SCENARIO CONVERSATION CONTENT
+
+Create separate conversation banks for each environment.
+
+Do not reuse generic questions everywhere.
+
+For each experience, implement:
+
+- At least 20 scenario-specific conversation prompts.
+- Multiple possible learner responses.
+- Contextual follow-up questions.
+- Alternative conversation paths.
+- Unexpected situations.
+- Difficulty variations.
+- Vocabulary hints.
+- Helpful sentence suggestions.
+- Mission completion conditions.
+
+Examples:
+
+RAILWAY STATION:
+- Asking about train timings.
+- Finding the correct platform.
+- Asking about ticket availability.
+- Asking about delays.
+- Understanding announcements.
+- Asking for directions.
+
+RESTAURANT:
+- Requesting a menu.
+- Ordering food.
+- Asking about ingredients.
+- Asking for recommendations.
+- Requesting the bill.
+- Explaining a problem politely.
+
+SHOPPING MALL:
+- Asking about prices.
+- Finding a store.
+- Asking about sizes.
+- Comparing products.
+- Asking about discounts.
+
+JOB INTERVIEW:
+- Introducing yourself.
+- Explaining your interests.
+- Discussing skills.
+- Answering situational questions.
+- Asking the interviewer questions.
+
+Every scenario must feel like a different experience.
+
+---
+
+# STAGE 12 – VISUAL DESIGN AND USER EXPERIENCE
+
+Maintain the existing friendly pastel-comic identity.
+
+Do not completely redesign the website.
+
+Improve consistency across:
+
+- Scenario previews.
+- Experience environments.
+- Interview panels.
+- Buddy conversations.
+- Results.
+- Progress indicators.
+- Unlock cards.
+- Admin testing pages.
+
+Use:
+
+- Smooth transitions.
+- Consistent typography.
+- Friendly illustrations.
+- Clear visual hierarchy.
+- Accessible contrast.
+- Responsive layouts.
+- Proper spacing.
+- Lightweight animations.
+
+Do not overload the screen with excessive moving elements.
+
+Maintain a clean, enjoyable learning environment.
+
+The website should look like a polished educational adventure game rather than an ordinary form-based English learning website.
+
+---
+
+# STAGE 13 – DATABASE AND TECHNICAL ARCHITECTURE
+
+Before implementation, inspect the existing database and application architecture.
+
+Implement new data structures only when necessary.
+
+Potential new data:
+
+- Scenario unlock progress.
+- Scenario completion history.
+- Buddy personality preference.
+- Buddy interaction history.
+- Scenario conversation context.
+- Performance evidence.
+- Admin test session records.
+
+Use additive, backward-compatible database migrations.
+
+Do not duplicate existing information unnecessarily.
+
+Do not store sensitive microphone recordings without an explicit need and appropriate consent.
+
+Do not expose API secrets in frontend code.
+
+Protect admin-only routes on the server, not merely by hiding frontend buttons.
+
+Use appropriate error handling and loading states.
+
+---
+
+# STAGE 14 – REQUIRED TESTING
+
+Do not finish after writing code.
+
+Run the actual project checks.
+
+### Animation tests
+
+- Hands do not fold inward.
+- Elbows bend correctly.
+- Wrists remain aligned.
+- Animations transition smoothly.
+- No overlapping animation states.
+- No visible character clipping.
+
+### Conversation tests
+
+- Relevant responses are recognised.
+- Unrelated responses are handled naturally.
+- Follow-up questions use conversation context.
+- Previous questions are not repeatedly asked.
+- Conversation loops are prevented.
+- Offline fallback works.
+
+### Buddy tests
+
+- Every personality has a different speaking style.
+- Personalities have unique greetings.
+- Reactions are appropriate.
+- Buddy switching works.
+- Buddy pairs work.
+- Navigation assistance works.
+
+### Progression tests
+
+- Experiences unlock correctly.
+- Locked scenarios display proper information.
+- Completed progress persists.
+- Existing user progress remains unchanged.
+
+### Admin tests
+
+- Admin can access all gameplay modes.
+- Normal users cannot access admin-only controls.
+- Test data does not affect real learner progress.
+
+### Performance tests
+
+- Background animations remain smooth.
+- Mobile devices remain usable.
+- Low-performance mode works.
+- Audio can be muted.
+- No unnecessary memory or CPU consumption.
+
+### Existing application regression tests
+
+Verify:
+
+- Login.
+- Authentication.
+- Home page.
+- Interview setup.
+- Main interview.
+- Word of the Day.
+- Tamil Learning Zone.
+- Surprise Arcade.
+- Real-Life Talk.
+- Mission Reports.
+- Existing database operations.
+- API endpoints.
+- Deployment configuration.
+
+Run:
+
+npm run check:deploy
+
+Also run the existing TypeScript, lint, and test commands supported by the project.
+
+Resolve all new errors.
+
+---
+
+# STAGE 15 – FINAL DELIVERY REPORT
+
+After implementation, provide a detailed report containing:
+
+1. Features successfully implemented.
+2. Existing files modified.
+3. New files created.
+4. Database changes.
+5. Conversation engine improvements.
+6. Animation improvements.
+7. Buddy personality system.
+8. Scenario background animations.
+9. Progressive unlocking.
+10. Admin testing capabilities.
+11. Performance improvements.
+12. Test results.
+13. Remaining limitations.
+14. Deployment readiness.
+
+Clearly distinguish between:
+
+- Fully implemented.
+- Partially implemented.
+- Not implemented.
+
+Never claim that a feature is complete merely because its interface exists.
+
+A feature is complete only when its actual functionality works and has been tested.
+
+If an external AI or speech service requires an API key, identify that dependency instead of pretending it works.
+
+---
+
+# FINAL DEVELOPMENT INSTRUCTION
+
+Work systematically through all stages.
+
+First inspect the current application.
+
+Then implement the improvements in a safe order.
+
+Do not stop after the first few features.
+
+Do not replace existing working systems.
+
+Do not produce a static prototype.
+
+Do not remove existing user data.
+
+Do not change the entire website's visual identity.
+
+Prioritise these five things above everything else:
+
+1. NATURAL, INTELLIGENT REAL-LIFE CONVERSATIONS.
+2. BEAUTIFUL, REALISTIC ANIMATED SCENARIOS.
+3. NATURAL AND STABLE INTERVIEWER ANIMATIONS.
+4. COMPLETELY UNIQUE PERSONALITY-BASED BUDDIES.
+5. A FULL ADMIN TESTING ENVIRONMENT.
+
+The final result should make HILO DUDE feel like an interactive English-learning adventure where learners experience real-world situations, communicate naturally, receive friendly guidance, and gradually become confident English speakers.
+
+IMPLEMENT, TEST, VERIFY, AND REPORT.
+
+DO NOT JUST DESCRIBE WHAT YOU WOULD DO.

@@ -1,5 +1,12 @@
-import { ArrowLeft, Award, CheckCircle2, Sparkles, MessageSquareText } from 'lucide-react';
-import { REAL_LIFE_SCENARIOS, type ScenarioDef, type ScenarioId } from '@/src/constants/scenarios';
+import { ArrowLeft, Award, CheckCircle2, Lock, MessageSquareText, Sparkles } from 'lucide-react';
+import {
+  getScenarioDetails,
+  getScenarioUnlockStatus,
+  REAL_LIFE_SCENARIOS,
+  TIER_REQUIREMENTS,
+  type ScenarioDef,
+  type ScenarioId,
+} from '@/src/constants/scenarios';
 import { SideCharacterAvatar } from '@/src/components/Avatar/SideCharacters';
 import { useAppStore } from '@/src/store/useAppStore';
 
@@ -155,6 +162,62 @@ export function SceneBadgeSvg({ scene, size = 64 }: { scene: ScenarioDef; size?:
           <circle cx="46" cy="27" r="3" fill="#FB923C" />
         </g>
       )}
+      {scene.id === 'shopping_mall' && (
+        <g fill={scene.badgeAccent}>
+          <path d="M26 32 L54 32 L57 58 L23 58 Z" />
+          <path d="M32 32 C32 22 48 22 48 32" fill="none" stroke={scene.badgeAccent} strokeWidth="3.5" />
+          <circle cx="40" cy="45" r="5" fill="#0F172A" />
+        </g>
+      )}
+      {scene.id === 'classroom' && (
+        <g fill={scene.badgeAccent}>
+          <rect x="22" y="25" width="36" height="24" rx="3" />
+          <line x1="28" y1="33" x2="52" y2="33" stroke="#0F172A" strokeWidth="2.5" strokeLinecap="round" />
+          <line x1="28" y1="40" x2="46" y2="40" stroke="#0F172A" strokeWidth="2.5" strokeLinecap="round" />
+          <rect x="26" y="51" width="28" height="4" rx="2" />
+        </g>
+      )}
+      {scene.id === 'police_help' && (
+        <g fill={scene.badgeAccent}>
+          <path d="M40 20 L55 27 L52 46 Q40 58 40 58 Q40 58 28 46 L25 27 Z" />
+          <circle cx="40" cy="37" r="5.5" fill="#0F172A" />
+        </g>
+      )}
+      {scene.id === 'college_admission' && (
+        <g fill={scene.badgeAccent}>
+          <path d="M18 35 L40 24 L62 35 L40 46 Z" />
+          <path d="M27 40 L27 51 Q40 58 53 51 L53 40 L40 47 Z" />
+          <line x1="59" y1="37" x2="59" y2="52" stroke={scene.badgeAccent} strokeWidth="3" strokeLinecap="round" />
+        </g>
+      )}
+      {scene.id === 'job_interview' && (
+        <g fill={scene.badgeAccent}>
+          <rect x="22" y="31" width="36" height="25" rx="4" />
+          <path d="M33 31 L33 26 Q40 23 47 26 L47 31" fill="none" stroke={scene.badgeAccent} strokeWidth="3.5" />
+          <rect x="36" y="40" width="8" height="5" rx="1" fill="#0F172A" />
+        </g>
+      )}
+      {scene.id === 'tourist_info' && (
+        <g fill={scene.badgeAccent}>
+          <circle cx="40" cy="36" r="14" />
+          <circle cx="40" cy="36" r="6" fill="#0F172A" />
+          <path d="M32 48 L40 60 L48 48 Z" />
+        </g>
+      )}
+      {scene.id === 'asking_directions' && (
+        <g fill={scene.badgeAccent}>
+          <rect x="38" y="23" width="4" height="35" rx="1" />
+          <path d="M24 27 L52 27 L58 32 L52 37 L24 37 Z" />
+          <path d="M56 41 L28 41 L22 46 L28 51 L56 51 Z" opacity="0.85" />
+        </g>
+      )}
+      {scene.id === 'meeting_friends' && (
+        <g fill={scene.badgeAccent}>
+          <circle cx="32" cy="34" r="7" />
+          <circle cx="48" cy="34" r="7" />
+          <path d="M22 54 Q32 42 40 50 Q48 42 58 54" fill="none" stroke={scene.badgeAccent} strokeWidth="5" strokeLinecap="round" />
+        </g>
+      )}
     </svg>
   );
 }
@@ -168,9 +231,21 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
   const { user } = useAppStore();
   const level = user?.level || 'school';
   const progress = loadScenarioProgress();
+  const completedCount = Object.keys(progress.completed).length;
+  const userXp = user?.xp ?? 0;
+  const isAdmin = user?.role === 'admin';
 
   const recommended =
-    REAL_LIFE_SCENARIOS.find((s) => s.recommendedFor?.includes(level)) ?? REAL_LIFE_SCENARIOS[0];
+    REAL_LIFE_SCENARIOS.find(
+      (s) =>
+        s.recommendedFor?.includes(level) &&
+        !progress.completed[s.id] &&
+        getScenarioUnlockStatus(s, completedCount, userXp, isAdmin).unlocked
+    ) ??
+    REAL_LIFE_SCENARIOS.find((s) => s.recommendedFor?.includes(level)) ??
+    REAL_LIFE_SCENARIOS[0];
+
+  const tiers: Array<1 | 2 | 3 | 4 | 5> = [1, 2, 3, 4, 5];
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -185,19 +260,19 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
         </button>
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-100 dark:bg-orange-950/60 border border-orange-300 dark:border-orange-700 text-xs font-bold text-orange-800 dark:text-orange-200 self-start sm:self-auto">
           <MessageSquareText className="w-3.5 h-3.5" />
-          {Object.keys(progress.completed).length} / {REAL_LIFE_SCENARIOS.length} Missions Completed
+          {completedCount} / {REAL_LIFE_SCENARIOS.length} Missions Completed · {userXp} XP
         </div>
       </div>
 
       <div className="space-y-1.5">
         <p className="text-xs font-bold uppercase tracking-widest text-orange-600 dark:text-orange-400">
-          Real-Life Talk
+          Real-Life Talk 2.0
         </p>
         <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight">
-          Practice English in 12 Everyday Places
+          Practice English in 20 Everyday Places
         </h1>
         <p className="text-slate-600 dark:text-slate-400 max-w-2xl">
-          Step into a lively shop, bus stand, bookshop, library, birthday party, or airport. Use the mic to complete speaking tasks, enjoy funny friendly reactions, and unlock every badge!
+          Preview any living animated place before stepping in! Complete missions to unlock higher levels — every card shows its friendly preview, objectives, and badge.
         </p>
       </div>
 
@@ -217,66 +292,117 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
           <h2 className="font-display font-bold text-2xl sm:text-3xl">{recommended.title}</h2>
           <p className="text-sm text-white/90">{recommended.subtitle}</p>
           <p className="text-xs font-semibold text-amber-100">
-            Meet {recommended.npcName} · {recommended.tasks.length} mission tasks · Earn “{recommended.badgeName}”
+            Meet {recommended.npcName} · {recommended.tasks.length} tasks · Earn “{recommended.badgeName}”
           </p>
         </div>
         <div className="shrink-0 px-5 py-3 rounded-2xl bg-white text-slate-900 font-extrabold text-sm shadow-[3px_3px_0_#0f172a]">
-          Start Mission →
+          Preview Place →
         </div>
       </button>
 
-      {/* Scrollable grid of all 7 scenes */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {REAL_LIFE_SCENARIOS.map((scene) => {
-          const done = progress.completed[scene.id];
-          const isRec = scene.id === recommended.id;
+      {/* Progressive Unlock Levels 1-5 */}
+      <div className="space-y-8">
+        {tiers.map((tier) => {
+          const req = TIER_REQUIREMENTS[tier];
+          const scenesInTier = REAL_LIFE_SCENARIOS.filter((s) => getScenarioDetails(s).tier === tier);
+          if (!scenesInTier.length) return null;
+          const sampleUnlock = getScenarioUnlockStatus(scenesInTier[0], completedCount, userXp, isAdmin);
           return (
-            <button
-              key={scene.id}
-              type="button"
-              onClick={() => onSelectScenario(scene)}
-              className={`group rounded-3xl p-5 text-left bg-white dark:bg-slate-900 border-2 transition-all hover:translate-y-[-2px] flex flex-col gap-3 ${
-                isRec
-                  ? 'border-orange-500 shadow-[4px_4px_0_#ea580c]'
-                  : 'border-slate-800 dark:border-slate-700 shadow-[4px_4px_0_#1e293b]'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div
-                  className="rounded-2xl p-1.5 border border-slate-200 dark:border-slate-700"
-                  style={{ background: `linear-gradient(180deg, ${scene.skyTop}, ${scene.skyBottom})` }}
-                >
-                  <SideCharacterAvatar id={scene.npcId} className="w-20 h-24" />
+            <section key={tier} className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b-2 border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`w-8 h-8 rounded-xl border-2 border-slate-900 flex items-center justify-center font-display font-bold text-sm ${
+                      sampleUnlock.unlocked ? 'bg-emerald-400 text-slate-950' : 'bg-amber-200 text-slate-900'
+                    }`}
+                  >
+                    {tier}
+                  </span>
+                  <div>
+                    <h2 className="font-display font-bold text-xl leading-tight">
+                      Level {tier}: {req.title}
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+                      {sampleUnlock.unlocked
+                        ? isAdmin && tier > 1 && completedCount < req.minMissions && userXp < req.minXp
+                          ? 'Unlocked via Admin Testing Access'
+                          : 'Unlocked — tap any place to preview'
+                        : `${sampleUnlock.reason} (${sampleUnlock.progressPct}% ready)`}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex flex-col items-end gap-1.5">
-                  <SceneBadgeSvg scene={scene} size={46} />
-                  {done && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
-                      <CheckCircle2 className="w-3 h-3" /> {done.bestScore}%
-                    </span>
-                  )}
-                </div>
+                {!sampleUnlock.unlocked && (
+                  <div className="w-32 h-2.5 rounded-full bg-amber-100 dark:bg-amber-950 border border-amber-300 dark:border-amber-700 overflow-hidden">
+                    <div
+                      className="h-full bg-amber-500 rounded-full"
+                      style={{ width: `${Math.max(8, sampleUnlock.progressPct)}%` }}
+                    />
+                  </div>
+                )}
               </div>
 
-              <div className="flex-1 space-y-1">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-display font-bold text-xl leading-tight">{scene.title}</h3>
-                </div>
-                <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">
-                  with {scene.npcName}
-                </p>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-snug">
-                  {scene.subtitle}
-                </p>
-              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {scenesInTier.map((scene) => {
+                  const done = progress.completed[scene.id];
+                  const unlock = getScenarioUnlockStatus(scene, completedCount, userXp, isAdmin);
+                  const details = getScenarioDetails(scene);
+                  return (
+                    <button
+                      key={scene.id}
+                      type="button"
+                      onClick={() => onSelectScenario(scene)}
+                      className={`group rounded-3xl p-4 text-left border-2 transition-all hover:translate-y-[-2px] flex flex-col gap-2.5 relative ${
+                        unlock.unlocked
+                          ? scene.id === recommended.id
+                            ? 'bg-white dark:bg-slate-900 border-orange-500 shadow-[4px_4px_0_#ea580c]'
+                            : 'bg-white dark:bg-slate-900 border-slate-800 dark:border-slate-700 shadow-[4px_4px_0_#1e293b]'
+                          : 'bg-slate-50/90 dark:bg-slate-900/70 border-amber-400/80 dark:border-amber-700/80 shadow-[3px_3px_0_#d97706]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div
+                          className={`rounded-2xl p-1 border border-slate-200 dark:border-slate-700 ${
+                            unlock.unlocked ? '' : 'opacity-75 grayscale-[25%]'
+                          }`}
+                          style={{ background: `linear-gradient(180deg, ${scene.skyTop}, ${scene.skyBottom})` }}
+                        >
+                          <SideCharacterAvatar id={scene.npcId} className="w-16 h-20" />
+                        </div>
+                        <div className="flex flex-col items-end gap-1.5">
+                          <SceneBadgeSvg scene={scene} size={42} />
+                          {done ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
+                              <CheckCircle2 className="w-3 h-3" /> {done.bestScore}%
+                            </span>
+                          ) : !unlock.unlocked ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-900 dark:text-amber-200 bg-amber-200/80 dark:bg-amber-950 px-2 py-0.5 rounded-full">
+                              <Lock className="w-3 h-3" /> Locked
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-                <span>{scene.tasks.length} tasks · 8–10 turns</span>
-                <span className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-300 group-hover:underline">
-                  <Award className="w-3.5 h-3.5" /> {scene.badgeName}
-                </span>
+                      <div className="flex-1 space-y-0.5">
+                        <h3 className="font-display font-bold text-base leading-tight">{scene.title}</h3>
+                        <p className="text-[11px] font-semibold text-orange-600 dark:text-orange-400">
+                          with {scene.npcName} · {details.difficulty}
+                        </p>
+                        <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug line-clamp-2">
+                          {scene.subtitle}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                        <span>{unlock.unlocked ? `~${details.estimatedMinutes} min` : 'Tap to preview'}</span>
+                        <span className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-300 group-hover:underline truncate">
+                          <Award className="w-3 h-3 shrink-0" /> {scene.badgeName}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-            </button>
+            </section>
           );
         })}
       </div>

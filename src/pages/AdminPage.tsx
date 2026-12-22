@@ -3,6 +3,7 @@ import {
   BarChart3,
   BookOpen,
   Download,
+  FlaskConical,
   Inbox,
   LogOut,
   MessageSquarePlus,
@@ -23,6 +24,7 @@ import { DataService, type AdminOverviewResponse } from '@/src/services/DataServ
 import { AIService } from '@/src/services/AIService';
 import { useAppStore } from '@/src/store/useAppStore';
 import { QuizBuilderTab } from '@/src/components/AdminPanel/QuizBuilderTab';
+import { AdminTestingLab } from '@/src/components/Admin/AdminTestingLab';
 import { downloadCsv, downloadJson, formatInterviewLabel, formatShortDate, uid } from '@/src/utils/helpers';
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
@@ -33,6 +35,7 @@ const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
   { id: 'quizzes', label: 'Quizzes', icon: BookOpen },
   { id: 'questions', label: 'Questions', icon: MessageSquarePlus },
   { id: 'inbox', label: 'Shared Reports', icon: Inbox },
+  { id: 'testing-lab', label: 'Testing Lab', icon: FlaskConical },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -460,6 +463,9 @@ export function AdminPage() {
             )}
           </div>
         )}
+
+        {/* ADMIN TESTING LAB */}
+        {tab === 'testing-lab' && <AdminTestingLab />}
 
         {/* SETTINGS (includes Custom Buddy Image Upload!) */}
         {tab === 'settings' && draftSettings && (

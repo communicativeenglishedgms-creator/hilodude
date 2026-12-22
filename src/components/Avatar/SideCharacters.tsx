@@ -13,7 +13,14 @@ export type SideCharacterId =
   | 'kavya_books'
   | 'das_post'
   | 'lakshmi_library'
-  | 'arjun_friend';
+  | 'arjun_friend'
+  | 'maya_mall'
+  | 'nair_teacher'
+  | 'inspector_ravi'
+  | 'dean_kulkarni'
+  | 'hr_sonia'
+  | 'guide_karthik'
+  | 'walker_divya';
 
 interface SideCharacterProps {
   id: SideCharacterId;
@@ -35,6 +42,13 @@ export const SIDE_CHARACTER_META: Record<SideCharacterId, { name: string; role: 
   das_post: { name: 'Mr. Das', role: 'Post Office Clerk', voicePitch: 0.87, preferFemale: false },
   lakshmi_library: { name: 'Ms. Lakshmi', role: 'Head Librarian', voicePitch: 1.03, preferFemale: true },
   arjun_friend: { name: 'Arjun', role: 'Birthday Host & Friend', voicePitch: 1.0, preferFemale: false },
+  maya_mall: { name: 'Ms. Maya', role: 'Mall Help Desk Host', voicePitch: 1.08, preferFemale: true },
+  nair_teacher: { name: 'Mr. Nair', role: 'English Class Teacher', voicePitch: 0.89, preferFemale: false },
+  inspector_ravi: { name: 'Officer Ravi', role: 'Public Help Desk Officer', voicePitch: 0.84, preferFemale: false },
+  dean_kulkarni: { name: 'Dr. Kulkarni', role: 'Admissions Officer', voicePitch: 0.86, preferFemale: false },
+  hr_sonia: { name: 'Ms. Sonia', role: 'Hiring Manager', voicePitch: 1.05, preferFemale: true },
+  guide_karthik: { name: 'Karthik', role: 'Tourist Info Guide', voicePitch: 0.96, preferFemale: false },
+  walker_divya: { name: 'Divya', role: 'Friendly Local Guide', voicePitch: 1.09, preferFemale: true },
 };
 
 /**
@@ -43,9 +57,9 @@ export const SIDE_CHARACTER_META: Record<SideCharacterId, { name: string; role: 
  */
 export function SideCharacterAvatar({ id, speaking = false, className = 'w-44 h-48' }: SideCharacterProps): React.ReactElement {
   const skin =
-    id === 'raju_grocer' || id === 'sharma_clerk' || id === 'iyer_bank' || id === 'murugan_bus' || id === 'das_post'
+    id === 'raju_grocer' || id === 'sharma_clerk' || id === 'iyer_bank' || id === 'murugan_bus' || id === 'das_post' || id === 'inspector_ravi' || id === 'dean_kulkarni'
       ? '#C9936D'
-      : id === 'fatima_hotel' || id === 'kavya_books'
+      : id === 'fatima_hotel' || id === 'kavya_books' || id === 'maya_mall' || id === 'hr_sonia'
       ? '#E3B694'
       : '#DDA982';
   const skinDark = '#A87451';
@@ -64,6 +78,13 @@ export function SideCharacterAvatar({ id, speaking = false, className = 'w-44 h-
     das_post: { body: '#475569', accent: '#DC2626', hair: '#64748B', extra: 'tie' },
     lakshmi_library: { body: '#0F766E', accent: '#FCD34D', hair: '#231A16', extra: 'saree' },
     arjun_friend: { body: '#2563EB', accent: '#FACC15', hair: '#1E1B18', extra: 'scarf' },
+    maya_mall: { body: '#BE185D', accent: '#FBCFE8', hair: '#231A16', extra: 'lanyard' },
+    nair_teacher: { body: '#334155', accent: '#0D9488', hair: '#52525B', extra: 'tie' },
+    inspector_ravi: { body: '#92400E', accent: '#FDE047', hair: '#1E1B18', extra: 'lanyard' },
+    dean_kulkarni: { body: '#1E3A8A', accent: '#F59E0B', hair: '#64748B', extra: 'tie' },
+    hr_sonia: { body: '#312E81', accent: '#C4B5FD', hair: '#1E1B18', extra: 'scarf' },
+    guide_karthik: { body: '#047857', accent: '#FDE68A', hair: '#2B1F19', extra: 'lanyard' },
+    walker_divya: { body: '#0284C7', accent: '#FEF08A', hair: '#231A16', extra: 'scarf' },
   };
 
   const style = outfitMap[id];
@@ -171,8 +192,8 @@ export function SideCharacterAvatar({ id, speaking = false, className = 'w-44 h-
       <circle cx="96.2" cy="75.8" r="1.2" fill="#FFFFFF" />
       <circle cx="126.2" cy="75.8" r="1.2" fill="#FFFFFF" />
 
-      {/* Glasses for clerk / banker / receptionist / doctor / librarian / post */}
-      {(id === 'rekha_reception' || id === 'sharma_clerk' || id === 'iyer_bank' || id === 'anita_doctor' || id === 'lakshmi_library' || id === 'das_post') && (
+      {/* Glasses */}
+      {(id === 'rekha_reception' || id === 'sharma_clerk' || id === 'iyer_bank' || id === 'anita_doctor' || id === 'lakshmi_library' || id === 'das_post' || id === 'nair_teacher' || id === 'dean_kulkarni' || id === 'hr_sonia') && (
         <g stroke="#334155" strokeWidth="2.4" fill="none">
           <rect x="83" y="69" width="23" height="15" rx="6" />
           <rect x="114" y="69" width="23" height="15" rx="6" />
@@ -180,8 +201,8 @@ export function SideCharacterAvatar({ id, speaking = false, className = 'w-44 h-
         </g>
       )}
 
-      {/* Moustache for Sharma, Raju, Murugan & Das */}
-      {(id === 'raju_grocer' || id === 'sharma_clerk' || id === 'murugan_bus' || id === 'das_post') && (
+      {/* Moustache */}
+      {(id === 'raju_grocer' || id === 'sharma_clerk' || id === 'murugan_bus' || id === 'das_post' || id === 'inspector_ravi' || id === 'dean_kulkarni') && (
         <path d="M 94 96 Q 110 90 126 96 Q 110 100 94 96 Z" fill={style.hair} />
       )}
 

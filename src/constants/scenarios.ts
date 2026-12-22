@@ -13,7 +13,15 @@ export type ScenarioId =
   | 'bookshop'
   | 'post_office'
   | 'library'
-  | 'birthday_party';
+  | 'birthday_party'
+  | 'shopping_mall'
+  | 'classroom'
+  | 'police_help'
+  | 'college_admission'
+  | 'job_interview'
+  | 'tourist_info'
+  | 'asking_directions'
+  | 'meeting_friends';
 
 export interface ScenarioTask {
   id: string;
@@ -48,6 +56,13 @@ export interface ScenarioDef {
     general: string[];
   };
   usefulPhrases: string[];
+  tierLevel?: 1 | 2 | 3 | 4 | 5;
+  difficulty?: 'Easy' | 'Medium' | 'Challenging';
+  estimatedMinutes?: number;
+  skills?: string[];
+  locationDescription?: string;
+  unexpectedTwist?: string;
+  vocabHints?: string[];
 }
 
 export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
@@ -602,6 +617,430 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     },
     usefulPhrases: ['Happy birthday! Hope you have a super year!', 'That looks delicious!', 'Can I join the next game?', 'Thank you for a wonderful party!'],
   },
+  {
+    id: 'shopping_mall',
+    title: 'Shopping Mall',
+    subtitle: 'Find a store, compare sizes or prices, ask for a discount, and pay politely.',
+    npcId: 'maya_mall',
+    npcName: 'Ms. Maya',
+    badgeName: 'Mall Navigator',
+    badgeColor: '#BE185D',
+    badgeAccent: '#FBCFE8',
+    recommendedFor: ['school', 'college'],
+    skyTop: '#FCE7F3',
+    skyBottom: '#F5D0FE',
+    wallColor: '#FDF2F8',
+    counterColor: '#831843',
+    accentColor: '#EC4899',
+    openingLine: 'Hi! Welcome to Sunshine Mall help desk. Which store or gift are you searching for today?',
+    tasks: [
+      { id: 'find_store', label: 'Ask where a store or floor is located', keywords: ['where', 'floor', 'store', 'shop', 'escalator', 'lift', 'gift', 'shoe', 'clothes', 'toy', 'find'], hintPhrase: 'Excuse me, which floor is the gift shop on?' },
+      { id: 'ask_size_price', label: 'Ask about price, size, or comparison', keywords: ['price', 'cost', 'how much', 'size', 'medium', 'large', 'small', 'cheaper', 'discount', 'compare', 'better'], hintPhrase: 'Do you have this in medium size, and how much is it?' },
+      { id: 'pay_thank', label: 'Ask about billing or thank Ms. Maya', keywords: ['bill', 'card', 'upi', 'cash', 'exchange', 'return', 'bag', 'thank', 'thanks'], hintPhrase: 'Can I pay by card? Thank you for your help!' },
+    ],
+    keyPhrases: ['Which floor is...?', 'Do you have this in medium?', 'Is there a discount?', 'Thank you for helping me!'],
+    offlineReplies: {
+      priceOrInfo: [
+        'Take the escalator to the second floor — the gift and apparel shops are right past the fountain! Most items start around 499 rupees.',
+        'Yes, they carry small, medium, and large, and there is a 20% weekend discount on selected styles.',
+      ],
+      polite: [
+        'Of course! Let me check the directory — turn left after the glass elevator and you will spot the bright pink sign.',
+        'Happy to help! Keep your receipt for an easy 7-day size exchange.',
+      ],
+      clarify: [
+        'Are you looking for clothes, electronics, books, or a birthday gift?',
+        'Would you prefer something budget-friendly or a special gift box?',
+      ],
+      closing: [
+        'Enjoy shopping at Sunshine Mall! Have a sparkling day!',
+        'You are all set — let me know anytime if you need directions to the food court!',
+      ],
+      general: [
+        'The food court is on the third floor if you want a quick snack break.',
+        'UPI, cards, and cash are accepted at every store counter.',
+      ],
+    },
+    usefulPhrases: ['Where is the nearest escalator?', 'Do you have this in another colour?', 'Is exchange allowed within 7 days?', 'Thank you for pointing me there!'],
+    tierLevel: 3,
+    difficulty: 'Medium',
+    estimatedMinutes: 5,
+    skills: ['Asking directions', 'Comparing options', 'Polite shopping'],
+    locationDescription: 'A bright multi-floor mall with moving escalators, shop windows, and lively shoppers.',
+    unexpectedTwist: 'The size you wanted is sold out on display — ask if they have one in stock or suggest another option!',
+    vocabHints: ['escalator', 'exchange', 'receipt', 'discount', 'available'],
+  },
+  {
+    id: 'classroom',
+    title: 'School Classroom',
+    subtitle: 'Join class politely, ask a thoughtful question, and explain an idea clearly.',
+    npcId: 'nair_teacher',
+    npcName: 'Mr. Nair',
+    badgeName: 'Class Captain',
+    badgeColor: '#0F766E',
+    badgeAccent: '#FDE047',
+    recommendedFor: ['junior', 'school'],
+    skyTop: '#E0F2FE',
+    skyBottom: '#CCFBF1',
+    wallColor: '#F8FAFC',
+    counterColor: '#334155',
+    accentColor: '#0D9488',
+    openingLine: 'Good morning everyone! Welcome to English speaking class. Have you completed today’s short topic?',
+    tasks: [
+      { id: 'greet_ask', label: 'Greet Mr. Nair and ask permission or share status', keywords: ['good morning', 'sir', 'may i', 'permission', 'ready', 'sorry', 'late', 'homework', 'finished', 'completed'], hintPhrase: 'Good morning sir, I have finished my work.' },
+      { id: 'ask_question', label: 'Ask a question to clarify a word or rule', keywords: ['question', 'mean', 'explain', 'example', 'repeat', 'spell', 'understand', 'how', 'why', 'what'], hintPhrase: 'Excuse me sir, could you explain that with an example?' },
+      { id: 'share_idea', label: 'Share one short idea or thank the teacher', keywords: ['think', 'idea', 'agree', 'team', 'partner', 'thank', 'thanks', 'learned', 'try'], hintPhrase: 'I think teamwork helps us learn faster. Thank you!' },
+    ],
+    keyPhrases: ['May I ask a question?', 'Could you give an example?', 'I think that...', 'Thank you, sir!'],
+    offlineReplies: {
+      priceOrInfo: [
+        'Great question! A polite request usually starts with "Could you..." or "May I..." — try using it in a sentence!',
+        'Sure! For example, "Could you repeat that slowly?" sounds warm and respectful.',
+      ],
+      polite: [
+        'Wonderful manners! That clear greeting sets a positive tone for the whole class.',
+        'Well said — go ahead and share your idea with your partner too!',
+      ],
+      clarify: [
+        'Which part felt tricky — the meaning of the word or how to start the sentence?',
+        'Take a calm breath and try sharing it in one short sentence.',
+      ],
+      closing: [
+        'Fantastic participation today! Keep speaking up in class — you are improving fast!',
+        'Thank you for being curious and polite! See you in the next session.',
+      ],
+      general: [
+        'Write that new phrase in your notebook so you remember it tomorrow.',
+        'Anyone can give an example from home or the playground!',
+      ],
+    },
+    usefulPhrases: ['May I come in, sir?', 'Could you write that on the board?', 'I did not catch the last part.', 'Thank you for explaining!'],
+    tierLevel: 2,
+    difficulty: 'Easy',
+    estimatedMinutes: 4,
+    skills: ['Classroom etiquette', 'Asking questions', 'Sharing opinions'],
+    locationDescription: 'A cheerful sunlit classroom with a green chalkboard, tidy desks, and an encouraging teacher.',
+    unexpectedTwist: 'Mr. Nair asks you to explain the word in your own words to a classmate!',
+    vocabHints: ['permission', 'example', 'explain', 'curious', 'participate'],
+  },
+  {
+    id: 'police_help',
+    title: 'Police Station Help Desk',
+    subtitle: 'Report a lost item calmly, give clear details, and ask for next steps.',
+    npcId: 'inspector_ravi',
+    npcName: 'Officer Ravi',
+    badgeName: 'Calm Reporter',
+    badgeColor: '#92400E',
+    badgeAccent: '#FDE047',
+    recommendedFor: ['school', 'college'],
+    skyTop: '#FEF3C7',
+    skyBottom: '#E2E8F0',
+    wallColor: '#FFFBEB',
+    counterColor: '#78350F',
+    accentColor: '#D97706',
+    openingLine: 'Good day, please have a seat at the public help desk. How can we assist you today?',
+    tasks: [
+      { id: 'state_issue', label: 'Clearly explain what item was lost or what help is needed', keywords: ['lost', 'missing', 'bag', 'phone', 'wallet', 'cycle', 'bicycle', 'card', 'help', 'report', 'found'], hintPhrase: 'Excuse me sir, I lost my blue backpack near the bus stand.' },
+      { id: 'give_details', label: 'Give time, place, or colour details', keywords: ['morning', 'evening', 'yesterday', 'today', 'near', 'blue', 'black', 'red', 'time', 'bus', 'station', 'park', 'name', 'number'], hintPhrase: 'It happened this morning near the central market around 9 AM.' },
+      { id: 'ask_followup', label: 'Ask about a reference number or next steps', keywords: ['reference', 'slip', 'contact', 'call', 'next', 'process', 'form', 'complaint', 'thank', 'thanks'], hintPhrase: 'Could I get a reference slip and know the next steps? Thank you.' },
+    ],
+    keyPhrases: ['I would like to report a lost item.', 'It happened near...', 'Here is my contact detail.', 'Thank you for your help, officer.'],
+    offlineReplies: {
+      priceOrInfo: [
+        'Thank you for staying calm and clear. Please write the place, approximate time, and one unique detail of the item on this slip.',
+        'We have logged the description carefully. You will receive a reference number right away so you can check updates.',
+      ],
+      polite: [
+        'Appreciate how clearly you spoke. Clear details help us check lost-and-found reports much faster!',
+        'Of course — keep this acknowledgement slip safely, and we will contact you if it is turned in.',
+      ],
+      clarify: [
+        'Could you tell me the colour or where you last remember seeing it?',
+        'Roughly what time did you notice it was missing?',
+      ],
+      closing: [
+        'All recorded! Stay calm and keep the slip safe — thank you for reporting responsibly.',
+        'Take care and travel safely! Dial the helpline anytime you need public assistance.',
+      ],
+      general: [
+        'Was there any ID card or label with your name inside it?',
+        'Please double-check the phone number written on the form.',
+      ],
+    },
+    usefulPhrases: ['I need to report a lost item.', 'I last saw it near...', 'Could I receive a receipt?', 'Thank you for assisting me.'],
+    tierLevel: 5,
+    difficulty: 'Challenging',
+    estimatedMinutes: 6,
+    skills: ['Staying calm', 'Clear factual details', 'Public communication'],
+    locationDescription: 'A calm community help desk where citizens politely report lost items or ask for public assistance.',
+    unexpectedTwist: 'Officer Ravi asks for a quick unique detail (sticker, keychain, or name tag) to distinguish your item!',
+    vocabHints: ['report', 'description', 'approximate', 'acknowledgement', 'contact'],
+  },
+  {
+    id: 'college_admission',
+    title: 'College Admission Office',
+    subtitle: 'Ask about courses, fees, scholarships, deadlines, and documents clearly.',
+    npcId: 'dean_kulkarni',
+    npcName: 'Dr. Kulkarni',
+    badgeName: 'Campus Ready',
+    badgeColor: '#1E3A8A',
+    badgeAccent: '#F59E0B',
+    recommendedFor: ['college'],
+    skyTop: '#DBEAFE',
+    skyBottom: '#E0E7FF',
+    wallColor: '#F8FAFC',
+    counterColor: '#1E3A8A',
+    accentColor: '#F59E0B',
+    openingLine: 'Welcome to the Admissions Office! Congratulations on taking the next step. Which programme are you interested in?',
+    tasks: [
+      { id: 'state_course', label: 'Introduce yourself and name a course or interest', keywords: ['course', 'degree', 'science', 'computer', 'arts', 'commerce', 'engineering', 'medicine', 'study', 'interested', 'apply', 'admission'], hintPhrase: 'Good morning, I am interested in applying for Computer Science.' },
+      { id: 'ask_req', label: 'Ask about eligibility, documents, or deadlines', keywords: ['document', 'marks', 'eligibility', 'deadline', 'date', 'form', 'last', 'entrance', 'exam', 'require', 'need'], hintPhrase: 'What documents and deadlines should I keep in mind?' },
+      { id: 'ask_scholarship', label: 'Ask about fees, hostel, or scholarships', keywords: ['fee', 'scholarship', 'hostel', 'financial', 'library', 'campus', 'placement', 'thank', 'thanks'], hintPhrase: 'Are merit scholarships available for first-year students?' },
+    ],
+    keyPhrases: ['I am interested in...', 'What is the last date to apply?', 'Which documents are needed?', 'Thank you for your guidance!'],
+    offlineReplies: {
+      priceOrInfo: [
+        'That is a strong programme! Applications close on the 30th of this month. You will need your marksheet, ID proof, and two photos.',
+        'Yes! Merit scholarships cover up to 50% of tuition fees for eligible first-year students.',
+      ],
+      polite: [
+        'Thank you for preparing thoughtful questions! I am happy to hand you our printed brochure and fee schedule.',
+        'I appreciate your clear interest — campus tours run every Wednesday and Friday morning.',
+      ],
+      clarify: [
+        'Are you applying for an undergraduate degree or a diploma course?',
+        'Would you also like information about hostel facilities or transport?',
+      ],
+      closing: [
+        'Wishing you every success with your application! We look forward to welcoming you on campus.',
+        'Thank you for visiting! Keep checking your email for the counselling date.',
+      ],
+      general: [
+        'Our student clubs and language labs are open to all first-year students.',
+        'Be sure to submit self-attested copies with the application form.',
+      ],
+    },
+    usefulPhrases: ['Could you share the eligibility criteria?', 'When do classes begin?', 'How do I apply for a scholarship?', 'Thank you for your time, sir.'],
+    tierLevel: 5,
+    difficulty: 'Challenging',
+    estimatedMinutes: 6,
+    skills: ['Formal introductions', 'Asking detailed questions', 'Academic planning'],
+    locationDescription: 'A crisp university admissions office with campus banners, brochures, and a helpful dean.',
+    unexpectedTwist: 'Dr. Kulkarni asks why you chose this field and what club you hope to join!',
+    vocabHints: ['eligibility', 'scholarship', 'deadline', 'marksheet', 'counselling'],
+  },
+  {
+    id: 'job_interview',
+    title: 'Job Interview',
+    subtitle: 'Introduce yourself smoothly, highlight skills, answer a scenario, and ask smart questions.',
+    npcId: 'hr_sonia',
+    npcName: 'Ms. Sonia',
+    badgeName: 'Career Starter',
+    badgeColor: '#312E81',
+    badgeAccent: '#C4B5FD',
+    recommendedFor: ['college'],
+    skyTop: '#E0E7FF',
+    skyBottom: '#EDE9FE',
+    wallColor: '#F5F3FF',
+    counterColor: '#312E81',
+    accentColor: '#7C3AED',
+    openingLine: 'Good afternoon! Thank you for joining us today. Could you start by telling me a little about yourself?',
+    tasks: [
+      { id: 'intro_self', label: 'Introduce yourself clearly (education / interest)', keywords: ['name', 'hello', 'good afternoon', 'student', 'graduate', 'background', 'interest', 'enjoy', 'passion', 'myself', 'i am'], hintPhrase: 'Good afternoon, I am a final-year student who enjoys solving problems.' },
+      { id: 'share_skill', label: 'Share a strength, skill, or teamwork example', keywords: ['skill', 'strength', 'team', 'project', 'learn', 'fast', 'communicate', 'organized', 'help', 'work', 'experience'], hintPhrase: 'My strength is teamwork — during a college project, I organized our presentation.' },
+      { id: 'ask_role', label: 'Ask a thoughtful question about the role or team', keywords: ['role', 'team', 'day', 'expect', 'learn', 'grow', 'culture', 'next', 'question', 'thank', 'opportunity'], hintPhrase: 'What skills help someone succeed most in this role? Thank you!' },
+    ],
+    keyPhrases: ['Let me briefly introduce myself.', 'My strength is...', 'For example, once I...', 'Thank you for this opportunity!'],
+    offlineReplies: {
+      priceOrInfo: [
+        'Great question! In this role you will collaborate with a friendly team of six and learn hands-on skills during your first 90 days.',
+        'We value curiosity, clear communication, and reliability more than knowing everything on day one.',
+      ],
+      polite: [
+        'Thank you for sharing a specific example — concrete stories always stand out!',
+        'I appreciate your thoughtful question and polite closing. You communicated very clearly.',
+      ],
+      clarify: [
+        'Could you share one real example when you worked with a team or solved a tricky task?',
+        'How do you usually stay organized when you have two deadlines close together?',
+      ],
+      closing: [
+        'Thank you so much for interviewing with us today! We will share the next steps within three working days.',
+        'Pleasure speaking with you — best wishes for your journey ahead!',
+      ],
+      general: [
+        'Tell me one new skill you would love to learn this year.',
+        'How do you handle feedback when someone suggests a change?',
+      ],
+    },
+    usefulPhrases: ['I am eager to learn and contribute.', 'A challenge I handled was...', 'Could you tell me about the team?', 'Thank you for your valuable time.'],
+    tierLevel: 5,
+    difficulty: 'Challenging',
+    estimatedMinutes: 7,
+    skills: ['Structured answers', 'Storytelling', 'Professional manners'],
+    locationDescription: 'A calm modern interview studio overlooking the city skyline with a warm hiring manager.',
+    unexpectedTwist: 'Ms. Sonia gives a quick surprise: "What would you do if you disagreed with a teammate’s idea?"',
+    vocabHints: ['strength', 'collaborate', 'deadline', 'feedback', 'opportunity'],
+  },
+  {
+    id: 'tourist_info',
+    title: 'Tourist Information Centre',
+    subtitle: 'Ask about local sights, opening hours, entry tickets, and best routes.',
+    npcId: 'guide_karthik',
+    npcName: 'Karthik',
+    badgeName: 'City Explorer',
+    badgeColor: '#047857',
+    badgeAccent: '#FDE68A',
+    recommendedFor: ['school', 'college'],
+    skyTop: '#D1FAE5',
+    skyBottom: '#BAE6FD',
+    wallColor: '#F0FDF4',
+    counterColor: '#065F46',
+    accentColor: '#10B981',
+    openingLine: 'Welcome to the city! First time visiting? I can help you plan a fun sightseeing day!',
+    tasks: [
+      { id: 'ask_sight', label: 'Ask for places to visit or recommendations', keywords: ['visit', 'see', 'place', 'museum', 'park', 'temple', 'beach', 'recommend', 'famous', 'best', 'tour'], hintPhrase: 'What are the best places to visit in one day?' },
+      { id: 'ask_timing', label: 'Ask about opening hours or ticket cost', keywords: ['open', 'close', 'time', 'ticket', 'entry', 'price', 'cost', 'hour', 'how much'], hintPhrase: 'What time does the museum open, and is there an entry ticket?' },
+      { id: 'ask_route', label: 'Ask how to get there and thank Karthik', keywords: ['how', 'reach', 'bus', 'walk', 'map', 'direction', 'far', 'auto', 'metro', 'thank', 'thanks'], hintPhrase: 'Could I have a map and know how to get there? Thank you!' },
+    ],
+    keyPhrases: ['What do you recommend seeing?', 'What are the opening hours?', 'How far is it from here?', 'Could I get a city map?'],
+    offlineReplies: {
+      priceOrInfo: [
+        'Start at the Heritage Museum at 9:30 AM (student entry is 20 rupees), stroll through the Botanical Park, and catch sunset at the lake!',
+        'It is just a 10-minute bus ride or a pleasant 20-minute walk along the shaded avenue.',
+      ],
+      polite: [
+        'Here is a free pocket map with the walking route highlighted in green! Enjoy exploring!',
+        'Love the curiosity — try the local filter coffee stall near the park gate!',
+      ],
+      clarify: [
+        'Do you enjoy history museums, nature parks, or lively local food markets?',
+        'How many hours do you have to explore today?',
+      ],
+      closing: [
+        'Have an unforgettable trip and snap lots of happy photos!',
+        'Enjoy our city — drop by anytime if you need another route!',
+      ],
+      general: [
+        'Monday is a holiday for the museum, so plan gardens or beaches on Mondays.',
+        'Carry a water bottle and cap if walking in the afternoon sun.',
+      ],
+    },
+    usefulPhrases: ['Which places are family-friendly?', 'Is photography allowed inside?', 'How long does the visit take?', 'Thank you for the great tips!'],
+    tierLevel: 4,
+    difficulty: 'Medium',
+    estimatedMinutes: 5,
+    skills: ['Planning trips', 'Time & ticket inquiries', 'Asking for maps'],
+    locationDescription: 'A sunny visitor desk packed with colorful city maps, landmark photos, and travel brochures.',
+    unexpectedTwist: 'It might rain this afternoon — ask Karthik for a fun indoor backup place!',
+    vocabHints: ['heritage', 'entry fee', 'itinerary', 'landmark', 'map'],
+  },
+  {
+    id: 'asking_directions',
+    title: 'Asking Directions',
+    subtitle: 'Stop someone politely, understand left/right turns, and confirm landmarks.',
+    npcId: 'walker_divya',
+    npcName: 'Divya',
+    badgeName: 'Compass Champ',
+    badgeColor: '#0284C7',
+    badgeAccent: '#FEF08A',
+    recommendedFor: ['junior', 'school'],
+    skyTop: '#BAE6FD',
+    skyBottom: '#DCFCE7',
+    wallColor: '#F0F9FF',
+    counterColor: '#0369A1',
+    accentColor: '#FACC15',
+    openingLine: 'Oh hi! You look like you’re checking the street signs — are you looking for a place nearby?',
+    tasks: [
+      { id: 'ask_polite', label: 'Start politely and name your destination', keywords: ['excuse me', 'hello', 'where', 'way', 'find', 'go', 'looking', 'lost', 'park', 'station', 'school', 'hospital', 'pharmacy', 'bakery'], hintPhrase: 'Excuse me, could you tell me the way to the town park?' },
+      { id: 'confirm_turns', label: 'Ask about turns, distance, or a landmark', keywords: ['left', 'right', 'straight', 'turn', 'far', 'minutes', 'walk', 'landmark', 'signal', 'bridge', 'repeat'], hintPhrase: 'Should I turn left at the traffic signal? How far is it?' },
+      { id: 'thank_close', label: 'Repeat back briefly and thank Divya', keywords: ['got it', 'understand', 'thank', 'thanks', 'helpful', 'nice day', 'bye'], hintPhrase: 'Straight ahead, then left at the bakery — thank you so much!' },
+    ],
+    keyPhrases: ['Excuse me, am I going the right way?', 'Is it walking distance?', 'Which landmark should I look for?', 'Thank you, that was super clear!'],
+    offlineReplies: {
+      priceOrInfo: [
+        'Walk straight past two traffic lights, then turn right near the bright yellow bakery. You will reach it in about 7 minutes!',
+        'Yes, it is very close — just look for the tall clock tower on your left.',
+      ],
+      polite: [
+        'Not a problem at all! I love helping people find their way around this neighbourhood.',
+        'Spot on! You repeated the directions perfectly — you won’t miss it!',
+      ],
+      clarify: [
+        'Are you walking or taking an auto?',
+        'Did you mean the new park near the library or the old one by the pond?',
+      ],
+      closing: [
+        'You’re welcome! Have a cheerful walk and enjoy the rest of your day!',
+        'Happy to help — stay on the shaded sidewalk!',
+      ],
+      general: [
+        'Wait for the green walk signal before crossing the main road.',
+        'If you reach the red post office, you went one street too far.',
+      ],
+    },
+    usefulPhrases: ['Could you repeat that turn?', 'Is it on the left or right side?', 'About how many minutes on foot?', 'Thanks a lot for your kindness!'],
+    tierLevel: 2,
+    difficulty: 'Easy',
+    estimatedMinutes: 4,
+    skills: ['Polite interruptions', 'Spatial vocabulary', 'Repeating to confirm'],
+    locationDescription: 'A breezy tree-lined neighbourhood corner with street signs, shops, and friendly passersby.',
+    unexpectedTwist: 'One road is under repair — ask Divya for a safe shortcut!',
+    vocabHints: ['straight', 'landmark', 'signal', 'corner', 'opposite'],
+  },
+  {
+    id: 'meeting_friends',
+    title: 'Meeting New Friends',
+    subtitle: 'Say hi warmly, share hobbies, ask follow-up questions, and swap smiles.',
+    npcId: 'arjun_friend',
+    npcName: 'Arjun',
+    badgeName: 'Friendship Star',
+    badgeColor: '#7C3AED',
+    badgeAccent: '#A7F3D0',
+    recommendedFor: ['junior', 'school', 'college'],
+    skyTop: '#EDE9FE',
+    skyBottom: '#CCFBF1',
+    wallColor: '#F5F3FF',
+    counterColor: '#5B21B6',
+    accentColor: '#10B981',
+    openingLine: 'Hey! I haven’t seen you around before — I’m Arjun! What’s your name and what brings you here today?',
+    tasks: [
+      { id: 'intro_self', label: 'Say hi, share your name, and greet Arjun', keywords: ['hi', 'hello', 'hey', 'name', 'nice to meet', 'i am', 'call me', 'from'], hintPhrase: 'Hi Arjun! Nice to meet you — my name is...' },
+      { id: 'share_hobby', label: 'Share a hobby or favorite movie/sport/food', keywords: ['like', 'love', 'enjoy', 'hobby', 'music', 'cricket', 'football', 'read', 'draw', 'game', 'movie', 'food', 'anime'], hintPhrase: 'I love drawing and playing badminton on weekends!' },
+      { id: 'ask_back', label: 'Ask Arjun a friendly question back', keywords: ['you', 'what about', 'favorite', 'favourite', 'do you', 'where', 'weekend', 'fun', 'hang', 'bye', 'see you'], hintPhrase: 'What about you? What do you like doing for fun?' },
+    ],
+    keyPhrases: ['Nice to meet you!', 'In my free time, I love...', 'What about you?', 'Hope to chat again soon!'],
+    offlineReplies: {
+      priceOrInfo: [
+        'That sounds super cool! I enjoy cricket, comic books, and trying funny riddles. How long have you liked that?',
+        'Whoa, awesome taste! We should totally swap recommendations sometime!',
+      ],
+      polite: [
+        'So nice to meet you too! Talking with friendly people always makes the day brighter!',
+        'Haha I love chatting with curious folks — thanks for asking about me too!',
+      ],
+      clarify: [
+        'Ooh tell me more! What is your favorite thing about it?',
+        'Which game, song, or snack makes you smile fastest?',
+      ],
+      closing: [
+        'Really glad we met today! Catch you around soon — keep smiling!',
+        'Awesome chatting with you! Have a fantastic rest of the day!',
+      ],
+      general: [
+        'Do you prefer sunny outdoor games or cozy indoor board games?',
+        'If you ever need a buddy to laugh with, you know where to find me!',
+      ],
+    },
+    usefulPhrases: ['It is great to meet you!', 'We have a lot in common!', 'Tell me more about that!', 'Let’s talk again soon!'],
+    tierLevel: 1,
+    difficulty: 'Easy',
+    estimatedMinutes: 4,
+    skills: ['Small talk', 'Active listening', 'Asking follow-up questions'],
+    locationDescription: 'A cheerful park bench & campus courtyard where making a new friend feels effortless.',
+    unexpectedTwist: 'Arjun invites you to play a quick word game — respond enthusiastically or politely suggest another!',
+    vocabHints: ['hobby', 'weekend', 'in common', 'recommend', 'catch up'],
+  },
 ];
 
 export function matchScenarioReply(
@@ -650,5 +1089,101 @@ export function matchScenarioReply(
     reply: scene.offlineReplies.general[turnIndex % scene.offlineReplies.general.length],
     newlyDoneIds,
     usedPolite,
+  };
+}
+
+export const SCENARIO_TIER_MAP: Record<ScenarioId, 1 | 2 | 3 | 4 | 5> = {
+  grocery: 1,
+  meeting_friends: 1,
+  birthday_party: 1,
+  bookshop: 1,
+  railway: 2,
+  bus_stand: 2,
+  classroom: 2,
+  asking_directions: 2,
+  restaurant: 3,
+  shopping_mall: 3,
+  post_office: 3,
+  library: 3,
+  clinic: 4,
+  airport: 4,
+  hotel: 4,
+  tourist_info: 4,
+  bank: 5,
+  police_help: 5,
+  college_admission: 5,
+  job_interview: 5,
+};
+
+export const TIER_REQUIREMENTS: Record<1 | 2 | 3 | 4 | 5, { title: string; minMissions: number; minXp: number }> = {
+  1: { title: 'Beginner Explorer', minMissions: 0, minXp: 0 },
+  2: { title: 'Confident Speaker', minMissions: 1, minXp: 40 },
+  3: { title: 'Daily Communicator', minMissions: 2, minXp: 120 },
+  4: { title: 'Independent Speaker', minMissions: 3, minXp: 240 },
+  5: { title: 'Confident Communicator', minMissions: 4, minXp: 360 },
+};
+
+export function getScenarioTier(scene: ScenarioDef): 1 | 2 | 3 | 4 | 5 {
+  return scene.tierLevel ?? SCENARIO_TIER_MAP[scene.id] ?? 1;
+}
+
+export function getScenarioUnlockStatus(
+  scene: ScenarioDef,
+  completedMissionsCount: number,
+  userXp: number,
+  bypassForAdmin = false
+): {
+  unlocked: boolean;
+  tier: 1 | 2 | 3 | 4 | 5;
+  tierTitle: string;
+  requiredMissions: number;
+  requiredXp: number;
+  progressPct: number;
+  reason: string;
+} {
+  const tier = getScenarioTier(scene);
+  const req = TIER_REQUIREMENTS[tier];
+  if (bypassForAdmin || tier === 1 || completedMissionsCount >= req.minMissions || userXp >= req.minXp) {
+    return {
+      unlocked: true,
+      tier,
+      tierTitle: req.title,
+      requiredMissions: req.minMissions,
+      requiredXp: req.minXp,
+      progressPct: 100,
+      reason: bypassForAdmin ? 'Admin Testing Access' : 'Unlocked',
+    };
+  }
+  const mPct = req.minMissions > 0 ? Math.min(1, completedMissionsCount / req.minMissions) : 1;
+  const xPct = req.minXp > 0 ? Math.min(1, userXp / req.minXp) : 1;
+  return {
+    unlocked: false,
+    tier,
+    tierTitle: req.title,
+    requiredMissions: req.minMissions,
+    requiredXp: req.minXp,
+    progressPct: Math.round(Math.max(mPct, xPct) * 100),
+    reason: `Complete ${req.minMissions} mission${req.minMissions === 1 ? '' : 's'} (or earn ${req.minXp} XP)`,
+  };
+}
+
+export function getScenarioDetails(scene: ScenarioDef) {
+  const tier = getScenarioTier(scene);
+  return {
+    tier,
+    tierTitle: TIER_REQUIREMENTS[tier].title,
+    difficulty: scene.difficulty ?? (tier <= 2 ? 'Easy' : tier <= 4 ? 'Medium' : 'Challenging'),
+    estimatedMinutes: scene.estimatedMinutes ?? (tier <= 2 ? 4 : tier <= 4 ? 5 : 6),
+    skills: scene.skills ?? ['Clear speaking', 'Polite requests', 'Listening & reply'],
+    locationDescription: scene.locationDescription ?? scene.subtitle,
+    unexpectedTwist:
+      scene.unexpectedTwist ??
+      `During the conversation, ${scene.npcName} may ask a surprise follow-up question — stay calm and answer naturally!`,
+    vocabHints:
+      scene.vocabHints ??
+      scene.tasks
+        .flatMap((t) => t.keywords.slice(0, 2))
+        .filter((v, i, arr) => arr.indexOf(v) === i)
+        .slice(0, 5),
   };
 }
