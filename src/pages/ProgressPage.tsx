@@ -17,6 +17,8 @@ import { GRAMMAR_TOPICS } from '@/src/constants/config';
 import { BadgeArtwork } from '@/src/components/Badges/BadgeArtwork';
 import { RankEmblem } from '@/src/components/Progression/RankEmblem';
 import { formatInterviewLabel, formatShortDate, todayISO, xpIntoLevel } from '@/src/utils/helpers';
+import { GRAMMAR_LESSONS } from '@/src/constants/grammarLessons';
+import { PLATFORM_BADGES, getTopWeakTopics, loadLearningStats } from '@/src/utils/learningStats';
 
 export function ProgressPage() {
   const { user, reports, attempts, grammarProgress, setActiveReport, setRoute } = useAppStore();
@@ -26,6 +28,13 @@ export function ProgressPage() {
   const latest = reports[0];
   const previous = reports[1];
   const readiness = latest?.overallScore ?? 0;
+  const learnStats = loadLearningStats();
+  const learnAccuracy = learnStats.totalAnswers > 0 ? Math.round((learnStats.correctAnswers / learnStats.totalAnswers) * 100) : 0;
+  const weakLearnTopics = getTopWeakTopics(learnStats, 3);
+  const completedLessons = learnStats.completedLessons.length;
+  const totalLessons = GRAMMAR_LESSONS.length;
+  const learnPct = Math.round((completedLessons / Math.max(1, totalLessons)) * 100);
+  const totalMins = Math.max(0, learnStats.totalMinutes);
 
   const weekStart = todayISO(-6);
   const weekSessions = reports.filter((r) => r.createdAt.slice(0, 10) >= weekStart).length;
@@ -122,6 +131,72 @@ export function ProgressPage() {
           <p className="text-xs text-slate-500">Quiz average: <strong className="font-mono-num">{quizAvg}%</strong> ({attempts.length} quizzes)</p>
         </div>
       </div>
+
+      {/* Learn Hub Stats & 6 Platform Badges */}
+      <section className="rounded-3xl bg-gradient-to-br from-[#0a1633] via-[#102554] to-[#1e3a8a] text-white p-6 shadow-lg space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-widest text-sky-300">
+              Interactive Learning Milestones
+            </p>
+            <h2 className="font-display font-bold text-2xl">
+              {completedLessons} of {totalLessons} Lessons Completed ({learnPct}%)
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRoute('learn')}
+            className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shrink-0"
+          >
+            Open Learn Hub →
+          </button>
+        </div>
+
+        <div className="h-2.5 rounded-full bg-white/15 overflow-hidden">
+          <div className="h-full bg-gradient-to-r from-sky-400 to-amber-300 rounded-full transition-all duration-700" style={{ width: `${learnPct}%` }} />
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            ['Total Points', String(learnStats.totalPoints)],
+            ['Quiz Accuracy', `${learnAccuracy}%`],
+            ['Time Spent', `${totalMins} min`],
+            ['Weak Focus', weakLearnTopics.length > 0 ? weakLearnTopics[0].topic : 'None yet'],
+          ].map(([lbl, val]) => (
+            <div key={lbl} className="rounded-2xl bg-white/10 border border-white/15 p-3">
+              <p className="text-[10px] font-black uppercase tracking-wider text-blue-200">{lbl}</p>
+              <p className="font-display font-bold text-lg text-white truncate capitalize">{val}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {PLATFORM_BADGES.map((b) => {
+            const unlocked = learnStats.unlockedBadges.includes(b.id);
+            return (
+              <div
+                key={b.id}
+                className={`rounded-2xl p-3 border text-center space-y-1.5 transition-all ${
+                  unlocked
+                    ? 'bg-amber-400/20 border-amber-300/70 text-white'
+                    : 'bg-white/5 border-white/10 text-blue-200/70'
+                }`}
+              >
+                <div className="flex justify-center">
+                  <span
+                    className="w-8 h-8 rounded-full flex items-center justify-center"
+                    style={{ backgroundColor: unlocked ? b.accent : 'rgba(255,255,255,0.12)' }}
+                  >
+                    <Award className="w-4 h-4 text-white" />
+                  </span>
+                </div>
+                <p className="font-bold text-[11px] leading-tight">{b.title}</p>
+                <p className="text-[9px] leading-tight opacity-80">{unlocked ? 'Unlocked' : b.description}</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Empty state if brand new student */}
       {reports.length === 0 ? (

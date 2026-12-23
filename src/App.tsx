@@ -14,12 +14,12 @@ import { ProgressPage } from '@/src/pages/ProgressPage';
 import { ProfilePage } from '@/src/pages/ProfilePage';
 import { AdminPage } from '@/src/pages/AdminPage';
 import { JudgeTestPage } from '@/src/pages/JudgeTestPage';
+import { LearnHub } from '@/src/components/Learn/LearnHub';
 import { ServerSetupScreen } from '@/src/components/Setup/ServerSetupScreen';
 import { LevelUpModal } from '@/src/components/Progression/LevelUpModal';
 import { HatTrickDanceModal } from '@/src/components/Celebration/HatTrickDanceModal';
 
 const TamilEnglishZone = lazy(() => import('@/src/components/TamilZone/TamilEnglishZone'));
-const LearnHub = lazy(() => import('@/src/components/Learn/LearnHub'));
 
 export default function App() {
   const {
@@ -99,6 +99,8 @@ export default function App() {
       <AppShell>
         {route === 'interview' ? (
           <InterviewSetupPage />
+        ) : route === 'learn' ? (
+          <LearnHub />
         ) : route === 'report' ? (
           <ReportPage />
         ) : route === 'practice' ? (
@@ -109,16 +111,6 @@ export default function App() {
           <ProgressPage />
         ) : route === 'profile' ? (
           <ProfilePage />
-        ) : route === 'learn' ? (
-          <Suspense
-            fallback={
-              <div className="py-20 text-center text-sm font-semibold text-slate-500">
-                Loading Animated Grammar Studio...
-              </div>
-            }
-          >
-            <LearnHub />
-          </Suspense>
         ) : route === 'tamil-zone' ? (
           <Suspense
             fallback={

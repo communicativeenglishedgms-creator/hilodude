@@ -15,7 +15,7 @@ import {
   disposeObjectTree,
   getDayPhase,
 } from './ThreeInterviewerMaterials';
-import { buildThreeInterviewerRig, type InterviewActionCue } from './ThreeInterviewerRig';
+import { buildThreeInterviewerRig } from './ThreeInterviewerRig';
 
 interface ThreeInterviewerSceneProps {
   judgeId: JudgeId;
@@ -25,7 +25,6 @@ interface ThreeInterviewerSceneProps {
   viseme: Viseme;
   micLevel: number;
   reducedMotion: boolean;
-  actionCue?: InterviewActionCue | null;
   onWebGLUnavailable?: () => void;
   className?: string;
 }
@@ -49,7 +48,6 @@ export function ThreeInterviewerScene({
   viseme,
   micLevel,
   reducedMotion,
-  actionCue,
   onWebGLUnavailable,
   className = 'w-full h-full',
 }: ThreeInterviewerSceneProps) {
@@ -57,8 +55,8 @@ export function ThreeInterviewerScene({
   const [failed, setFailed] = useState(false);
 
   // Live refs so animation loop reads newest React state with zero scene rebuilds
-  const stateRef = useRef({ activity, emotion, viseme, micLevel, reducedMotion, actionCue });
-  stateRef.current = { activity, emotion, viseme, micLevel, reducedMotion, actionCue };
+  const stateRef = useRef({ activity, emotion, viseme, micLevel, reducedMotion });
+  stateRef.current = { activity, emotion, viseme, micLevel, reducedMotion };
 
   const pointerRef = useRef({ x: 0, y: 0 });
 
@@ -118,38 +116,21 @@ export function ThreeInterviewerScene({
     scene.environment = envTarget.texture;
     pmrem.dispose();
 
-    const applyCameraForAspect = (w: number, h: number) => {
-      const aspect = w / Math.max(1, h);
-      camera.aspect = aspect;
-      // Widen vertical FOV nicely on portrait phones so face stays big, warm & centered
-      camera.fov = aspect < 0.8 ? 44 : aspect < 1.15 ? 38 : 33;
-      camera.updateProjectionMatrix();
-    };
+    const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 30);
+    camera.position.set(0, 1.48, 2.75);
+    camera.lookAt(0, 1.24, -0.1);
 
-    const camera = new THREE.PerspectiveCamera(33, width / height, 0.1, 30);
-    applyCameraForAspect(width, height);
-    camera.position.set(0, 1.48, 2.58);
-    camera.lookAt(0, 1.32, -0.1);
-
-    // Handle WebGL context loss gracefully by falling back to 2D Lite mode
-    const onCtxLost = (ev: Event) => {
-      ev.preventDefault();
-      setFailed(true);
-      onWebGLUnavailable?.();
-    };
-    renderer.domElement.addEventListener('webglcontextlost', onCtxLost, false);
-
-    // ---- FLATTERING PORTRAIT LIGHTING (warm key + cool fill + rim + hemisphere) ----
+    // ---- LIGHTING ----
     const phase = getDayPhase(new Date().getHours());
     const hemi = new THREE.HemisphereLight(
-      phase === 'night' ? '#A8BFE5' : '#FFF7EA',
-      '#7C5A41',
-      phase === 'night' ? 0.92 : 1.18
+      phase === 'night' ? '#8BA6D8' : '#FFF1D9',
+      '#463122',
+      phase === 'night' ? 0.65 : 0.92
     );
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(phase === 'evening' ? '#FFD7AA' : '#FFF8EC', 1.85);
-    keyLight.position.set(-2.0, 2.75, 3.0);
+    const keyLight = new THREE.DirectionalLight(phase === 'evening' ? '#FFD09A' : '#FFF4E0', 2.0);
+    keyLight.position.set(-2.6, 3.2, 2.6);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
       keyLight.shadow.mapSize.set(1024, 1024);
@@ -164,23 +145,13 @@ export function ThreeInterviewerScene({
     }
     scene.add(keyLight);
 
-    // Soft cool fill on opposite front cheek so eyes & smile never fall into dark shadow
-    const fillLight = new THREE.DirectionalLight('#E8F1FF', 0.85);
-    fillLight.position.set(2.4, 1.9, 2.4);
-    scene.add(fillLight);
-
-    // Gentle straight-on portrait fill so eyes, brows, and lip expressions read crystal clear
-    const eyeFill = new THREE.DirectionalLight('#FFFBF4', 0.55);
-    eyeFill.position.set(0, 1.58, 3.0);
-    scene.add(eyeFill);
-
-    // Crisp rim light behind shoulders for clean animated-film figure separation
-    const rimLight = new THREE.DirectionalLight('#DCEBFF', 0.95);
-    rimLight.position.set(1.8, 2.4, -2.1);
+    // Gentle cool rim light behind interviewer shoulders for crisp figure separation
+    const rimLight = new THREE.DirectionalLight('#CBE0FF', 0.85);
+    rimLight.position.set(2.0, 2.6, -2.2);
     scene.add(rimLight);
 
     // Warm desk lamp fill on right
-    const lampLight = new THREE.PointLight('#FFCD86', 1.3, 5, 2);
+    const lampLight = new THREE.PointLight('#FFC97A', 1.4, 5, 2);
     lampLight.position.set(1.18, 1.22, 0.34);
     scene.add(lampLight);
 
@@ -429,8 +400,8 @@ export function ThreeInterviewerScene({
     chair.add(chairSeat);
     roomGroup.add(chair);
 
-    // ---- INTERVIEWER 3D RIG (toon-3D with subtle inverted-hull outlines) ----
-    const rig = buildThreeInterviewerRig(judgeId, outfitId, !isSoftwareGl);
+    // ---- INTERVIEWER 3D RIG ----
+    const rig = buildThreeInterviewerRig(judgeId, outfitId);
     scene.add(rig.root);
 
     // ---- POLISHED WOODEN DESK & PROPS ----
@@ -543,7 +514,8 @@ export function ThreeInterviewerScene({
       for (const entry of entries) {
         const w = Math.max(240, Math.floor(entry.contentRect.width));
         const h = Math.max(200, Math.floor(entry.contentRect.height));
-        applyCameraForAspect(w, h);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
         renderer?.setSize(w, h);
       }
     });
@@ -593,8 +565,8 @@ export function ThreeInterviewerScene({
 
       const s = stateRef.current;
 
-      // Update interviewer rig with live movable action cue
-      rig.update(dt, elapsed, s.activity, s.emotion, s.viseme, s.micLevel, s.reducedMotion, s.actionCue);
+      // Update interviewer rig
+      rig.update(dt, elapsed, s.activity, s.emotion, s.viseme, s.micLevel, s.reducedMotion);
 
       // Spin 3D ceiling fan smoothly
       const fanSpeed = s.reducedMotion ? 0.5 : 4.2;
@@ -609,16 +581,12 @@ export function ThreeInterviewerScene({
       minHandPivot.rotation.z = -(min / 60) * Math.PI * 2;
       hourHandPivot.rotation.z = -(hr / 12) * Math.PI * 2;
 
-      // Steady, clear medium close-up camera framing face, eyes & above-desk actions cleanly
-      const pX = s.reducedMotion ? 0 : pointerRef.current.x * 0.045;
-      const pY = s.reducedMotion ? 0 : pointerRef.current.y * -0.02;
-      const baseZ = 2.38;
-      const isPortrait = camera.aspect < 0.8;
-      const zTarget = isPortrait ? baseZ + 0.36 : baseZ;
+      // Gentle camera parallax
+      const pX = s.reducedMotion ? 0 : pointerRef.current.x * 0.14;
+      const pY = s.reducedMotion ? 0 : pointerRef.current.y * -0.06;
       camera.position.x = THREE.MathUtils.damp(camera.position.x, pX, 3.2, dt);
-      camera.position.y = THREE.MathUtils.damp(camera.position.y, 1.46 + pY, 3.2, dt);
-      camera.position.z = THREE.MathUtils.damp(camera.position.z, zTarget, 2.5, dt);
-      camera.lookAt(0, isPortrait ? 1.35 : 1.30, -0.06);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, 1.48 + pY, 3.2, dt);
+      camera.lookAt(0, 1.24, -0.1);
 
       renderer.render(scene, camera);
       afterDraw(tick);
@@ -631,7 +599,6 @@ export function ThreeInterviewerScene({
       cancelAnimationFrame(rafId);
       clearTimeout(timerId);
       ro.disconnect();
-      renderer?.domElement.removeEventListener('webglcontextlost', onCtxLost);
       disposeObjectTree(scene);
       envTarget.dispose();
       renderer?.dispose();

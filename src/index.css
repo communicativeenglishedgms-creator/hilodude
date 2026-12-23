@@ -3,10 +3,9 @@
 
 @layer base {
   :root {
-    --font-display: "Baloo 2", "Fredoka", "Noto Sans Tamil", ui-rounded, system-ui, sans-serif;
-    --font-body: "Nunito", "Noto Sans Tamil", "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Baloo 2", "Fredoka", ui-rounded, system-ui, sans-serif;
+    --font-body: "Nunito", "Inter", ui-sans-serif, system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-    --app-height: 100dvh;
     --pop-border: #1e293b;
     --pop-shadow: 4px 4px 0 #1e293b;
     --pop-shadow-sm: 2px 2px 0 #1e293b;
@@ -53,10 +52,6 @@
     --world-accent: #7c3aed;
     --world-gold: #fb7185;
   }
-  [data-world="learn"] {
-    --world-accent: #4f46e5;
-    --world-gold: #10b981;
-  }
   [data-world="profile"] {
     --world-accent: #ea580c;
     --world-gold: #facc15;
@@ -66,7 +61,6 @@
     font-family: var(--font-body);
     font-size: 16px;
     scroll-behavior: smooth;
-    overscroll-behavior: none;
   }
 
   body {
@@ -268,90 +262,6 @@
 .think-dot-3 { animation: thinkDot 1.3s ease-in-out infinite 0.4s; }
 .mic-ring { animation: micPulseRing 1.5s ease-out infinite; }
 
-@keyframes gramBob {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-7px); }
-}
-@keyframes gramRun {
-  0% { transform: translateX(-14px); }
-  50% { transform: translateX(14px); }
-  100% { transform: translateX(-14px); }
-}
-@keyframes gramFast {
-  0% { transform: translateX(-38px); }
-  50% { transform: translateX(38px); }
-  100% { transform: translateX(-38px); }
-}
-@keyframes gramSlow {
-  0% { transform: translateX(-28px); }
-  50% { transform: translateX(18px); }
-  100% { transform: translateX(-28px); }
-}
-@keyframes gramPulseScale {
-  0%, 100% { transform: scale(0.92); }
-  50% { transform: scale(1.1); }
-}
-@keyframes gramBallPrep {
-  0%, 100% { transform: translate(0px, -28px); }
-  25% { transform: translate(42px, -4px); }
-  50% { transform: translate(0px, 24px); }
-  75% { transform: translate(-42px, -4px); }
-}
-@keyframes gramWiggleNo {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-7px); }
-  40% { transform: translateX(7px); }
-  60% { transform: translateX(-4px); }
-  80% { transform: translateX(4px); }
-}
-@keyframes gramPopYes {
-  0% { transform: scale(0.96); }
-  45% { transform: scale(1.04); }
-  100% { transform: scale(1); }
-}
-@keyframes gramTilt {
-  0%, 100% { transform: rotate(-4deg); }
-  50% { transform: rotate(4deg); }
-}
-@keyframes gramFloatSpark {
-  0%, 100% { transform: translateY(0) scale(1); opacity: 0.7; }
-  50% { transform: translateY(-6px) scale(1.15); opacity: 1; }
-}
-@keyframes gramWag {
-  0%, 100% { transform: rotate(-12deg); }
-  50% { transform: rotate(18deg); }
-}
-@keyframes gramSwap {
-  0%, 40% { opacity: 1; transform: translateY(0); }
-  50%, 90% { opacity: 0; transform: translateY(-8px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-@keyframes gramSwapAlt {
-  0%, 40% { opacity: 0; transform: translateY(8px); }
-  50%, 90% { opacity: 1; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(8px); }
-}
-
-.gram-bob { animation: gramBob 2.2s ease-in-out infinite; }
-.gram-run { animation: gramRun 2.0s ease-in-out infinite; }
-.gram-fast { animation: gramFast 1.5s ease-in-out infinite; }
-.gram-slow { animation: gramSlow 4.2s ease-in-out infinite; }
-.gram-pulse { animation: gramPulseScale 2.4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
-.gram-ball { animation: gramBallPrep 5.2s ease-in-out infinite; }
-.gram-wag { animation: gramWag 0.7s ease-in-out infinite; transform-origin: left center; transform-box: fill-box; }
-.gram-tilt { animation: gramTilt 2.8s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
-.gram-spark { animation: gramFloatSpark 2.1s ease-in-out infinite; }
-.gram-swap { animation: gramSwap 4.4s ease-in-out infinite; }
-.gram-swap-alt { animation: gramSwapAlt 4.4s ease-in-out infinite; }
-.quiz-pop-yes { animation: gramPopYes 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
-.quiz-wiggle-no { animation: gramWiggleNo 0.36s ease-in-out; }
-
-@media (prefers-reduced-motion: reduce) {
-  .gram-bob, .gram-run, .gram-fast, .gram-slow, .gram-pulse, .gram-ball, .gram-wag, .gram-tilt, .gram-spark, .gram-swap, .gram-swap-alt {
-    animation: none !important;
-  }
-}
-
 body.tab-hidden .fan-spin,
 body.tab-hidden .fan-wobble,
 body.tab-hidden .fan-shadow,
@@ -366,16 +276,7 @@ body.tab-hidden .badge-shine,
 body.tab-hidden .think-dot-1,
 body.tab-hidden .think-dot-2,
 body.tab-hidden .think-dot-3,
-body.tab-hidden .mic-ring,
-body.tab-hidden .gram-bob,
-body.tab-hidden .gram-run,
-body.tab-hidden .gram-fast,
-body.tab-hidden .gram-slow,
-body.tab-hidden .gram-pulse,
-body.tab-hidden .gram-ball,
-body.tab-hidden .gram-wag,
-body.tab-hidden .gram-tilt,
-body.tab-hidden .gram-spark {
+body.tab-hidden .mic-ring {
   animation-play-state: paused;
 }
 
@@ -389,3 +290,78 @@ body.tab-hidden .gram-spark {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.55); }
+
+/* Responsive mobile viewport & Android safe-area utilities */
+html, body {
+  overflow-x: hidden;
+  min-height: 100dvh;
+}
+.safe-pb {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+.safe-pt {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+/* Interactive grammar scenes, Buddy gestures & quiz feedback animations */
+@keyframes gramBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes gramWag {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(12deg); }
+}
+@keyframes gramPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.08); opacity: 0.88; }
+}
+@keyframes gramRun {
+  0%, 100% { transform: translateX(0px); }
+  50% { transform: translateX(8px); }
+}
+@keyframes gramBall {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-9px) rotate(120deg); }
+}
+@keyframes gramTilt {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+@keyframes gramSpark {
+  0%, 100% { transform: scale(0.9); opacity: 0.7; }
+  50% { transform: scale(1.25); opacity: 1; }
+}
+@keyframes gramSwap {
+  0%, 100% { transform: translateX(0px); }
+  50% { transform: translateX(6px); }
+}
+@keyframes gramSwapAlt {
+  0%, 100% { transform: translateX(0px); }
+  50% { transform: translateX(-6px); }
+}
+@keyframes quizPopYes {
+  0% { transform: scale(0.94); opacity: 0.75; }
+  65% { transform: scale(1.025); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes quizWiggleNo {
+  0%, 100% { transform: translateX(0px); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+.gram-bob { animation: gramBob 2.6s ease-in-out infinite; }
+.gram-wag { animation: gramWag 1.1s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.gram-pulse { animation: gramPulse 2.1s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.gram-run { animation: gramRun 1.9s ease-in-out infinite; }
+.gram-ball { animation: gramBall 1.5s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.gram-tilt { animation: gramTilt 2.4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.gram-spark { animation: gramSpark 1.6s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.gram-swap { animation: gramSwap 2.2s ease-in-out infinite; }
+.gram-swap-alt { animation: gramSwapAlt 2.2s ease-in-out infinite; }
+.quiz-pop-yes { animation: quizPopYes 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.quiz-wiggle-no { animation: quizWiggleNo 0.38s ease-in-out; }
+

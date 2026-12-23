@@ -1,98 +1,105 @@
-import type { AppRoute, StudentLevel } from '@/src/types';
+import type { StudentLevel } from '@/src/types';
 
-export const RECENT_PROFILES_KEY = 'hilodude_recent_profiles_v1';
-
-export interface RecentProfile {
-  nameKey: string;
-  displayName: string;
+export interface SavedProfileCard {
+  id: string;
+  name: string;
   level: StudentLevel;
-  levelNumber: number;
+  completedLessons: number;
+  totalLessons: number;
   streak: number;
-  lastRoute: AppRoute;
-  lastUsedAt: string;
+  xp: number;
+  progressPct: number;
+  lastActiveAt: string;
 }
 
-export function loadRecentProfiles(): RecentProfile[] {
+const STORAGE_KEY = 'hilodude_saved_profile_cards_v5';
+const MAX_CARDS = 8;
+
+export function loadSavedProfileCards(): SavedProfileCard[] {
+  if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(RECENT_PROFILES_KEY);
+    const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((p) => p && typeof p.displayName === 'string' && p.displayName.trim().length >= 2)
-      .slice(0, 6);
+      .filter((c): c is SavedProfileCard => Boolean(c && typeof c.name === 'string' && c.name.trim()))
+      .slice(0, MAX_CARDS);
   } catch {
     return [];
   }
 }
 
-export function saveRecentProfile(profile: Omit<RecentProfile, 'nameKey' | 'lastUsedAt'>): void {
-  const cleanName = profile.displayName.trim();
-  if (cleanName.length < 2) return;
-  const nameKey = cleanName.toLowerCase().replace(/\s+/g, ' ');
-  const existing = loadRecentProfiles().filter((p) => p.nameKey !== nameKey);
-  const next: RecentProfile[] = [
-    {
-      nameKey,
-      displayName: cleanName,
-      level: profile.level,
-      levelNumber: profile.levelNumber,
-      streak: profile.streak,
-      lastRoute: profile.lastRoute,
-      lastUsedAt: new Date().toISOString(),
-    },
-    ...existing,
-  ].slice(0, 6);
+/** Saves non-sensitive profile summary metadata ONLY. Never stores PINs or tokens. */
+export function saveProfileCard(card: Omit<SavedProfileCard, 'lastActiveAt'>): SavedProfileCard[] {
+  if (typeof window === 'undefined') return [];
+  const existing = loadSavedProfileCards();
+  const normalizedName = card.name.trim().toLowerCase();
+  const entry: SavedProfileCard = {
+    id: card.id,
+    name: card.name.trim(),
+    level: card.level,
+    completedLessons: Math.max(0, Math.floor(card.completedLessons)),
+    totalLessons: Math.max(1, Math.floor(card.totalLessons)),
+    streak: Math.max(0, Math.floor(card.streak)),
+    xp: Math.max(0, Math.floor(card.xp)),
+    progressPct: Math.max(0, Math.min(100, Math.round(card.progressPct))),
+    lastActiveAt: new Date().toISOString(),
+  };
+  const next = [entry, ...existing.filter((c) => c.name.trim().toLowerCase() !== normalizedName && c.id !== card.id)].slice(
+    0,
+    MAX_CARDS
+  );
   try {
-    localStorage.setItem(RECENT_PROFILES_KEY, JSON.stringify(next));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
-    // ignore storage limits
+    // ignore storage quota errors
   }
+  return next;
 }
 
-export function removeRecentProfile(nameKey: string): void {
+export function removeProfileCard(id: string): SavedProfileCard[] {
+  if (typeof window === 'undefined') return [];
+  const next = loadSavedProfileCards().filter((c) => c.id !== id);
   try {
-    const next = loadRecentProfiles().filter((p) => p.nameKey !== nameKey);
-    localStorage.setItem(RECENT_PROFILES_KEY, JSON.stringify(next));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
     // ignore
   }
+  return next;
 }
 
-/** Suggest a saved account if a returning student mistypes a letter or misses a last name */
-export function findClosestRecentProfile(input: string, profiles: RecentProfile[]): RecentProfile | null {
-  const q = input.trim().toLowerCase().replace(/\s+/g, ' ');
-  if (q.length < 2 || profiles.length === 0) return null;
-  if (profiles.some((p) => p.nameKey === q)) return null; // exact match already
-
-  for (const p of profiles) {
-    if (p.nameKey.startsWith(q) || q.startsWith(p.nameKey)) return p;
-    const firstWord = p.nameKey.split(' ')[0];
-    if (firstWord && firstWord === q.split(' ')[0] && q !== p.nameKey) return p;
-  }
-
-  // Simple edit-distance <= 2 guard for tiny typos
-  const editDist = (a: string, b: string) => {
-    const dp: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-    for (let i = 0; i <= a.length; i++) dp[i][0] = i;
-    for (let j = 0; j <= b.length; j++) dp[0][j] = j;
-    for (let i = 1; i <= a.length; i++) {
-      for (let j = 1; j <= b.length; j++) {
-        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-      }
-    }
-    return dp[a.length][b.length];
-  };
-
-  let best: RecentProfile | null = null;
-  let bestD = 3;
-  for (const p of profiles) {
-    const d = editDist(q, p.nameKey);
-    if (d > 0 && d < bestD) {
-      bestD = d;
-      best = p;
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
     }
   }
-  return best;
+  return dp[n];
+}
+
+/** Returns matching saved profile if name is identical or likely a typo (Typo Guard). */
+export function findMatchingSavedProfile(inputName: string, cards: SavedProfileCard[]): SavedProfileCard | null {
+  const clean = inputName.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (clean.length < 2) return null;
+  for (const card of cards) {
+    const target = card.name.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (clean === target) return card;
+    const dist = levenshtein(clean, target);
+    const maxLen = Math.max(clean.length, target.length);
+    if (maxLen >= 4 && dist <= (maxLen >= 8 ? 2 : 1)) {
+      return card;
+    }
+  }
+  return null;
 }

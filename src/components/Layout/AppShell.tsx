@@ -2,15 +2,15 @@ import { useState, type ReactNode } from 'react';
 import {
   BookOpen,
   Flame,
+  GraduationCap,
   Home,
   LogOut,
   Mic,
   Moon,
-  PlayCircle,
   Sparkles,
   Sun,
   TrendingUp,
-  User as UserIcon,
+  User,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -27,7 +27,7 @@ import { HilodudeLogo } from '@/src/components/Brand/HilodudeLogo';
 const DESKTOP_NAV_ITEMS: Array<{ route: AppRoute; label: string; icon: typeof Home }> = [
   { route: 'home', label: 'Home', icon: Home },
   { route: 'interview', label: 'Interview', icon: Mic },
-  { route: 'learn', label: 'Learn', icon: PlayCircle },
+  { route: 'learn', label: 'Learn', icon: GraduationCap },
   { route: 'practice', label: 'Practice', icon: BookOpen },
   { route: 'progress', label: 'Progress', icon: TrendingUp },
 ];
@@ -35,9 +35,9 @@ const DESKTOP_NAV_ITEMS: Array<{ route: AppRoute; label: string; icon: typeof Ho
 const MOBILE_NAV_ITEMS: Array<{ route: AppRoute; label: string; icon: typeof Home }> = [
   { route: 'home', label: 'Home', icon: Home },
   { route: 'interview', label: 'Interview', icon: Mic },
-  { route: 'learn', label: 'Learn', icon: PlayCircle },
+  { route: 'learn', label: 'Learn', icon: GraduationCap },
   { route: 'practice', label: 'Practice', icon: BookOpen },
-  { route: 'profile', label: 'Me', icon: UserIcon },
+  { route: 'profile', label: 'Me', icon: User },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -92,9 +92,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <button
                   key={r}
                   onClick={() => setRoute(r)}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                      ? 'bg-[#0c1a3a] text-sky-300 dark:bg-blue-950/90 dark:text-sky-200'
                       : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -200,31 +200,27 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {/* Mobile 5-tab bottom nav with Android safe-area padding */}
+      {/* Mobile 5-icon bottom nav (Home, Interview, Learn, Practice, Me) */}
       <nav
         aria-label="Bottom navigation"
-        className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] no-print"
+        className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-[#0a142c]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] no-print"
       >
         {MOBILE_NAV_ITEMS.map(({ route: r, label, icon: Icon }) => {
-          const active =
-            route === r ||
-            (r === 'practice' && route === 'grammar-fix') ||
-            (r === 'interview' && route === 'report') ||
-            (r === 'profile' && route === 'progress');
+          const active = route === r || (r === 'practice' && route === 'grammar-fix');
           return (
             <button
               key={r}
               onClick={() => setRoute(r)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl font-semibold transition-colors min-h-[48px] ${
-                isKids ? 'text-[11px]' : 'text-[11px]'
+              className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl font-bold transition-colors ${
+                isKids ? 'text-[12px]' : 'text-[11px]'
               } ${
                 active
-                  ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50'
+                  ? 'text-blue-700 dark:text-sky-300 bg-blue-50/90 dark:bg-blue-950/70'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               <Icon className={isKids ? 'w-5 h-5' : 'w-5 h-5'} />
-              <span className="truncate">{label}</span>
+              <span className="leading-tight">{label}</span>
             </button>
           );
         })}

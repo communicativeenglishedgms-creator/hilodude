@@ -29,7 +29,7 @@ import {
   type BuddyPersonalityId,
 } from '@/src/constants/buddyPersonalities';
 import { useAppStore } from '@/src/store/useAppStore';
-import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
+import { Buddy3DGuide } from '@/src/components/Avatar/Buddy3DGuide';
 import { SpeechService } from '@/src/services/SpeechService';
 import { UiSoundService } from '@/src/services/UiSoundService';
 
@@ -88,12 +88,6 @@ export function RoamingHelper({ onOpenTamilZone }: RoamingHelperProps) {
   const isLiveInterview = route === 'interview-live';
 
   const currentTip = useMemo(() => {
-    if (route === 'learn') {
-      return 'Watch the moving pictures, tap "Reveal Hint" if you get stuck, and try the Word Builder game before the quiz!';
-    }
-    if (route === 'grammar-fix') {
-      return 'Spot one clue at a time! Tap the word chips to snap the sentence together, then click Check My Fix.';
-    }
     return (
       primary.routeTips[route] ||
       primary.routeTips.home ||
@@ -249,14 +243,7 @@ export function RoamingHelper({ onOpenTamilZone }: RoamingHelperProps) {
         title="Open your friendly buddy guide"
         className="fixed bottom-20 md:bottom-5 right-4 z-40 w-12 h-12 rounded-full overflow-hidden border-[3px] border-slate-900 shadow-[3px_3px_0_#0f172a] bg-amber-100 dark:bg-indigo-900 flex items-center justify-center hover:scale-110 transition-transform no-print"
       >
-        <BuddyAvatar
-          buddyId={user.buddyId}
-          size="sm"
-          interactive={false}
-          accessory={String(prefs?.buddyAccessory || 'none')}
-          customBuddies={settings.customBuddies}
-          className="!w-10 !h-10"
-        />
+        <Buddy3DGuide expression="happy" size="xs" />
       </button>
     );
   }
@@ -294,14 +281,10 @@ export function RoamingHelper({ onOpenTamilZone }: RoamingHelperProps) {
         <div className="mb-3 w-[320px] sm:w-[350px] max-h-[76vh] flex flex-col rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-[3px] border-slate-900 shadow-[5px_5px_0_#0f172a] overflow-hidden">
           <div className={`px-4 py-3 bg-gradient-to-r ${primary.color} text-white border-b-2 border-slate-900 flex items-center justify-between gap-2`}>
             <div className="flex items-center gap-2.5">
-              <div className={`w-10 h-10 rounded-full overflow-hidden border-2 border-white bg-amber-100 flex items-center justify-center ${gestureAnimClass}`}>
-                <BuddyAvatar
-                  buddyId={user.buddyId}
-                  size="sm"
-                  interactive={false}
-                  accessory={String(prefs?.buddyAccessory || 'none')}
-                  customBuddies={settings.customBuddies}
-                  className="!w-9 !h-9"
+              <div className={`w-10 h-10 rounded-full overflow-hidden border-2 border-white bg-[#0c1a3a] flex items-center justify-center ${gestureAnimClass}`}>
+                <Buddy3DGuide
+                  expression={gesture === 'cheer' ? 'celebrate' : gesture === 'giggle' ? 'happy' : 'waving'}
+                  size="xs"
                 />
               </div>
               <div>
@@ -483,11 +466,11 @@ export function RoamingHelper({ onOpenTamilZone }: RoamingHelperProps) {
             <div className="grid grid-cols-3 gap-1.5">
               {[
                 { label: 'Home', icon: Home, onClick: () => handleNavigate('home') },
+                { label: 'Learn', icon: BookOpen, onClick: () => handleNavigate('learn') },
                 { label: 'Interview', icon: Mic, onClick: () => handleNavigate('interview') },
-                { label: 'Learn', icon: Sparkles, onClick: () => handleNavigate('learn') },
-                { label: 'Practice', icon: BookOpen, onClick: () => handleNavigate('practice') },
+                { label: 'Practice', icon: Sparkles, onClick: () => handleNavigate('practice') },
                 {
-                  label: 'Language Learn',
+                  label: 'Tamil Zone',
                   icon: Languages,
                   onClick: () => {
                     setOpen(false);
@@ -523,15 +506,10 @@ export function RoamingHelper({ onOpenTamilZone }: RoamingHelperProps) {
           aria-label="Open roaming buddy helper"
           className={`group relative w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-full p-0.5 bg-gradient-to-br ${primary.color} border-[3px] border-slate-900 shadow-[4px_4px_0_#0f172a] hover:scale-105 transition-transform ${gestureAnimClass}`}
         >
-          <div className="w-full h-full rounded-full overflow-hidden bg-amber-100 dark:bg-indigo-900 flex items-center justify-center">
-            <BuddyAvatar
-              buddyId={user.buddyId}
-              emotion={gesture === 'cheer' ? 'happy' : 'neutral'}
+          <div className="w-full h-full rounded-full overflow-hidden bg-[#0c1a3a] flex items-center justify-center">
+            <Buddy3DGuide
+              expression={gesture === 'cheer' ? 'celebrate' : gesture === 'giggle' ? 'happy' : 'normal'}
               size="sm"
-              interactive={false}
-              accessory={String(prefs?.buddyAccessory || 'none')}
-              customBuddies={settings.customBuddies}
-              className="!w-14 !h-14"
             />
           </div>
           <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-900 text-[9px] font-black uppercase text-slate-900 dark:text-white whitespace-nowrap shadow-[1px_1px_0_#0f172a] inline-flex items-center gap-0.5">

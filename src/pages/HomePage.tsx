@@ -163,9 +163,9 @@ export function HomePage() {
             <Languages className="w-6 h-6" />
           </span>
           <div className="flex-1 min-w-0">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-pink-700 dark:text-pink-300">Dedicated Space</p>
-            <h3 className="font-display font-bold text-xl leading-tight">Language Learn</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300 truncate">Separate space for learning English through Tamil</p>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-pink-700 dark:text-pink-300">Separate Space</p>
+            <h3 className="font-display font-bold text-xl leading-tight">Learn English via Tamil</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 truncate">Optional Tamil-to-English phrases, audio &amp; quiz</p>
           </div>
           <ArrowRight className="w-5 h-5 text-pink-600 shrink-0" />
         </button>

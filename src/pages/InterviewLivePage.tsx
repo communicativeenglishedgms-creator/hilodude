@@ -9,7 +9,6 @@ import {
   Send,
   SkipForward,
   Sliders,
-  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -46,7 +45,6 @@ import { buildInstantReport, mergeFinalAI } from '@/src/services/ScoringService'
 import { calcWpm, detectFillers, formatDuration, uid } from '@/src/utils/helpers';
 import { recordWinOutcome } from '@/src/services/HatTrickService';
 import { VoiceClarityCheck } from '@/src/components/InterviewRoom/VoiceClarityCheck';
-import type { InterviewActionCue, InterviewActionCueType } from '@/src/components/InterviewRoom/ThreeInterviewerRig';
 
 const RoomScene = lazy(() =>
   import('@/src/components/InterviewRoom/RoomScene').then((m) => ({ default: m.RoomScene }))
@@ -108,16 +106,8 @@ export function InterviewLivePage() {
   const [showContinueModal, setShowContinueModal] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [showMicCheck, setShowMicCheck] = useState(false);
-  const [showActionsBar, setShowActionsBar] = useState(false);
-  const [actionCue, setActionCue] = useState<InterviewActionCue | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [cameraNotes, setCameraNotes] = useState<CameraObservation[]>(setup?.resumeInterview?.cameraNotes || []);
-  const cueSeqRef = useRef(0);
-
-  const triggerAction = useCallback((type: InterviewActionCueType) => {
-    cueSeqRef.current += 1;
-    setActionCue({ id: cueSeqRef.current, type });
-  }, []);
 
   const streamRef = useRef<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -242,8 +232,6 @@ export function InterviewLivePage() {
       setActivity('speaking');
       setSpokenSubtitle(text);
       SpeechService.speak(text, {
-        lang: 'en-IN',
-        englishOnly: true,
         pitch: judge.voicePitch,
         rate: judge.voiceRate,
         preferFemale:
@@ -303,7 +291,6 @@ export function InterviewLivePage() {
       }
 
       setCurrentQuestion(openingQ);
-      triggerAction('wave');
       const opening = `${greetingForHour()}, ${user.displayName}. Please have a seat. We will begin your English interview now. ${openingQ}`;
       speakLine(opening, 'pleased');
     })();
@@ -480,7 +467,6 @@ export function InterviewLivePage() {
     setTypedDraft('');
     if (!setup.typedMode) setTypedOpen(false);
     setActivity('thinking');
-    triggerAction('notes');
 
     if (interviewId) {
       void DataService.saveTurn(interviewId, { ...newTurn, totalElapsedSec: elapsedSec }).catch(() => {});
@@ -597,11 +583,6 @@ export function InterviewLivePage() {
     setSummary(nextSummary);
     setCurrentQuestion(finalQ);
     turnStartRef.current = Date.now();
-    if (nextEmotion === 'pleased' || nextEmotion === 'encouraging' || nextEmotion === 'happy') {
-      triggerAction('thumbs_up');
-    } else {
-      triggerAction('explain');
-    }
     const spoken = reaction ? `${reaction} ${finalQ}` : finalQ;
     speakLine(spoken, nextEmotion);
   }
@@ -665,20 +646,6 @@ export function InterviewLivePage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowActionsBar((v) => !v)}
-              aria-label="Toggle interviewer actions"
-              title="Interviewer Actions"
-              className={`inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg border text-xs font-semibold transition-colors ${
-                showActionsBar
-                  ? 'bg-amber-500 text-slate-950 border-amber-300'
-                  : 'bg-black/45 hover:bg-black/70 border-white/15 text-amber-200'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Actions</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setShowMicCheck(true)}
               aria-label="Open voice clarity check"
               title="Voice Clarity Check"
@@ -718,36 +685,9 @@ export function InterviewLivePage() {
         </div>
       )}
 
-      {/* Compact optional movable action strip */}
-      {showActionsBar && (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-black/75 backdrop-blur-md border border-amber-300/30 shadow-xl max-w-[94vw] overflow-x-auto">
-          {(
-            [
-              ['wave', 'Wave'],
-              ['nod', 'Nod'],
-              ['explain', 'Explain'],
-              ['point', 'Point'],
-              ['thumbs_up', 'Thumbs Up'],
-              ['notes', 'Notes'],
-              ['think', 'Think'],
-              ['sip', 'Sip'],
-            ] as Array<[InterviewActionCueType, string]>
-          ).map(([type, label]) => (
-            <button
-              key={type}
-              type="button"
-              onClick={() => triggerAction(type)}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/10 hover:bg-amber-400 hover:text-slate-950 text-amber-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Gentle Hint, Kind Reaction, or Silence Prompt */}
       {(reactionBanner || hintText || silenceSec >= 8) && (
-        <div className="absolute top-24 sm:top-14 left-4 z-30 max-w-xs rounded-xl bg-slate-950/82 backdrop-blur-md border border-amber-300/35 text-amber-100 px-4 py-2.5 text-xs sm:text-sm shadow-xl">
+        <div className="absolute top-14 left-4 z-30 max-w-xs rounded-xl bg-slate-950/82 backdrop-blur-md border border-amber-300/35 text-amber-100 px-4 py-2.5 text-xs sm:text-sm shadow-xl">
           {reactionBanner
             ? reactionBanner
             : hintText
@@ -782,7 +722,6 @@ export function InterviewLivePage() {
           micLevel={micLevel}
           micPeak={micPeak}
           reducedMotion={reducedMotion}
-          actionCue={actionCue}
           subtitleText={activity === 'speaking' || !micActive ? spokenSubtitle : ''}
           onSoundCue={handleSoundCue}
         >

@@ -24,6 +24,7 @@ import { DataService, type AdminOverviewResponse } from '@/src/services/DataServ
 import { AIService } from '@/src/services/AIService';
 import { useAppStore } from '@/src/store/useAppStore';
 import { QuizBuilderTab } from '@/src/components/AdminPanel/QuizBuilderTab';
+import { PYQManagerTab } from '@/src/components/AdminPanel/PYQManagerTab';
 import { AdminTestingLab } from '@/src/components/Admin/AdminTestingLab';
 import { downloadCsv, downloadJson, formatInterviewLabel, formatShortDate, uid } from '@/src/utils/helpers';
 
@@ -33,6 +34,7 @@ const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
   { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
   { id: 'weak-areas', label: 'Weak Areas', icon: AlertTriangle },
   { id: 'quizzes', label: 'Quizzes', icon: BookOpen },
+  { id: 'pyq', label: 'PYQ Bank', icon: Upload },
   { id: 'questions', label: 'Questions', icon: MessageSquarePlus },
   { id: 'inbox', label: 'Shared Reports', icon: Inbox },
   { id: 'testing-lab', label: 'Testing Lab', icon: FlaskConical },
@@ -465,6 +467,8 @@ export function AdminPage() {
         )}
 
         {/* ADMIN TESTING LAB */}
+        {tab === 'pyq' && <PYQManagerTab />}
+
         {tab === 'testing-lab' && <AdminTestingLab />}
 
         {/* SETTINGS (includes Custom Buddy Image Upload!) */}

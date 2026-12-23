@@ -1,5 +1,4 @@
 import type { Viseme } from '@/src/types';
-import { getVoiceProfileById, loadVoicePrefs } from '@/src/constants/voiceProfiles';
 
 interface SpeechRecognitionInstance {
   continuous: boolean;
@@ -133,11 +132,9 @@ class SpeechServiceImpl {
       rate?: number;
       lang?: string;
       preferFemale?: boolean;
-      profileId?: string;
-      voiceURI?: string;
       englishOnly?: boolean;
+      onWord?: (word: string, charIdx: number) => void;
       onViseme?: (v: Viseme) => void;
-      onWord?: (word: string, charIndex: number) => void;
       onEnd?: () => void;
     } = {}
   ): void {
@@ -149,53 +146,24 @@ class SpeechServiceImpl {
       return;
     }
 
-    const saved = loadVoicePrefs();
-    const profile = getVoiceProfileById(opts.profileId || saved.profileId);
-    const desiredLang = opts.englishOnly
-      ? 'en-IN'
-      : opts.lang || profile.preferredLang || 'en-IN';
-    const wantFemale =
-      opts.preferFemale !== undefined
-        ? opts.preferFemale
-        : profile.genderHint === 'female';
-
     const phrases = splitPhrases(text);
     const voices = window.speechSynthesis.getVoices();
-
-    const pickVoice = (): SpeechSynthesisVoice | undefined => {
-      if (opts.voiceURI) {
-        const exact = voices.find((v) => v.voiceURI === opts.voiceURI);
-        if (exact && (!opts.englishOnly || exact.lang.toLowerCase().startsWith('en'))) return exact;
-      }
-      if (saved.customVoiceURI && !opts.voiceURI && !desiredLang.toLowerCase().startsWith('ta')) {
-        const custom = voices.find((v) => v.voiceURI === saved.customVoiceURI);
-        if (custom && (!opts.englishOnly || custom.lang.toLowerCase().startsWith('en'))) return custom;
-      }
-      if (!opts.englishOnly && desiredLang.toLowerCase().startsWith('ta')) {
-        const taVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ta'));
-        if (taVoice) return taVoice;
-      }
-      const inVoices = voices.filter((v) => v.lang.toLowerCase().includes('in') && v.lang.toLowerCase().startsWith('en'));
-      const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-      const pool = inVoices.length > 0 ? inVoices : enVoices;
-
-      for (const hint of profile.preferredVoiceNames) {
-        const m = pool.find((v) => v.name.toLowerCase().includes(hint));
-        if (m) return m;
-      }
-      const byGender = pool.find((v) =>
-        wantFemale
-          ? /female|veena|heera|lekha|samantha|aria|zira/i.test(v.name)
+    const targetLang = opts.englishOnly ? 'en-IN' : opts.lang || 'en-IN';
+    const isTamil = !opts.englishOnly && targetLang.toLowerCase().startsWith('ta');
+    const candidateVoices = isTamil
+      ? voices.filter((v) => v.lang.toLowerCase().startsWith('ta'))
+      : voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+    const chosen =
+      candidateVoices.find((v) =>
+        opts.preferFemale
+          ? /female|veena|heera|samantha|aria|zira/i.test(v.name)
           : /male|rishi|prabhat|daniel|david|guy/i.test(v.name)
-      );
-      return byGender || pool[0] || (opts.englishOnly ? enVoices[0] : voices[0]);
-    };
-
-    const chosen = pickVoice();
-    const effectivePitch = opts.pitch ?? profile.pitch ?? 1;
-    const effectiveRate = opts.rate ?? profile.rate ?? 0.96;
+      ) ||
+      candidateVoices.find((v) => v.lang.includes('IN')) ||
+      candidateVoices[0];
 
     let phraseIdx = 0;
+    let charOffset = 0;
 
     const speakNextPhrase = () => {
       if (token !== this.activeToken) return;
@@ -206,12 +174,13 @@ class SpeechServiceImpl {
         return;
       }
       const phrase = phrases[phraseIdx++];
+      const phraseStart = Math.max(0, text.indexOf(phrase.text, charOffset));
+      charOffset = phraseStart + phrase.text.length;
+
       const utter = new SpeechSynthesisUtterance(phrase.text);
-      utter.lang = desiredLang.toLowerCase().startsWith('ta') && chosen && !chosen.lang.toLowerCase().startsWith('ta')
-        ? 'en-IN'
-        : desiredLang;
-      utter.pitch = effectivePitch;
-      utter.rate = effectiveRate;
+      utter.lang = isTamil && candidateVoices.length === 0 ? 'en-IN' : targetLang;
+      utter.pitch = opts.pitch ?? 1;
+      utter.rate = opts.rate ?? 0.96;
       if (chosen) utter.voice = chosen;
 
       let sawBoundary = false;
@@ -219,31 +188,37 @@ class SpeechServiceImpl {
         if (token !== this.activeToken) return;
         sawBoundary = true;
         const slice = phrase.text.slice(ev.charIndex).split(/\s+/)[0] || '';
-        opts.onWord?.(slice, ev.charIndex);
+        opts.onWord?.(slice, phraseStart + ev.charIndex);
         this.scheduleWordVisemes(slice, opts.onViseme);
       };
 
-      // Gentle fallback syllable pulse only if browser emits zero word boundaries
+      // Gentle fallback word/syllable sync when browser omits boundary events
       const words = phrase.text.split(/\s+/).filter(Boolean);
       const fallbackTimer = window.setTimeout(() => {
         if (token !== this.activeToken || sawBoundary) return;
         let delay = 0;
+        let localPos = 0;
         words.forEach((w) => {
+          const foundAt = phrase.text.indexOf(w, localPos);
+          const pos = foundAt >= 0 ? foundAt : localPos;
+          localPos = pos + w.length;
           const tid = window.setTimeout(() => {
             if (token === this.activeToken && !sawBoundary) {
+              opts.onWord?.(w, phraseStart + pos);
               this.scheduleWordVisemes(w, opts.onViseme);
             }
           }, delay);
           this.visemeTimers.push(tid);
-          delay += Math.max(180, Math.min(420, w.length * 52));
+          const rateScale = Math.max(0.65, Math.min(1.6, opts.rate ?? 0.96));
+          delay += Math.max(150, Math.min(400, (w.length * 52) / rateScale));
         });
-      }, 140);
+      }, 120);
       this.visemeTimers.push(fallbackTimer);
 
       const onPhraseDone = () => {
         if (token !== this.activeToken) return;
         this.clearVisemeTimers();
-        opts.onViseme?.('rest'); // mouth stays closed during pause
+        opts.onViseme?.('rest');
         if (phraseIdx >= phrases.length) {
           opts.onEnd?.();
         } else {
@@ -258,6 +233,26 @@ class SpeechServiceImpl {
     };
 
     speakNextPhrase();
+  }
+
+  pauseSpeaking(): void {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.pause();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  resumeSpeaking(): void {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.resume();
+      } catch {
+        // ignore
+      }
+    }
   }
 
   stopSpeaking(): void {

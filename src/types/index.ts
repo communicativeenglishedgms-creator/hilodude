@@ -502,6 +502,28 @@ export interface BankQuestion {
   level: StudentLevel | 'all';
 }
 
+export type QuestionProvenance = 'verified_pyq' | 'ai_practice' | 'admin_created';
+
+export interface ManagedQuestion {
+  id: string;
+  prompt: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanation: string;
+  tamilHint?: string;
+  subject: string;
+  topic: string;
+  grammarConcept: string;
+  exam: string;
+  year: number | null;
+  source: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  repeated?: boolean;
+  provenance: QuestionProvenance;
+  status: 'approved' | 'pending';
+  createdAt: string;
+}
+
 export type AppRoute =
   | 'login'
   | 'onboarding'
@@ -509,8 +531,8 @@ export type AppRoute =
   | 'interview'
   | 'interview-live'
   | 'report'
-  | 'practice'
   | 'learn'
+  | 'practice'
   | 'grammar-fix'
   | 'progress'
   | 'profile'
@@ -524,6 +546,7 @@ export type AdminTab =
   | 'weak-areas'
   | 'quizzes'
   | 'questions'
+  | 'pyq'
   | 'inbox'
   | 'testing-lab'
   | 'settings';
