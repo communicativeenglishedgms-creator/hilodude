@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Send,
   SkipForward,
+  Sliders,
   Volume2,
   VolumeX,
   X,
@@ -42,6 +43,8 @@ import {
 } from '@/src/services/CameraService';
 import { buildInstantReport, mergeFinalAI } from '@/src/services/ScoringService';
 import { calcWpm, detectFillers, formatDuration, uid } from '@/src/utils/helpers';
+import { recordWinOutcome } from '@/src/services/HatTrickService';
+import { VoiceClarityCheck } from '@/src/components/InterviewRoom/VoiceClarityCheck';
 
 const RoomScene = lazy(() =>
   import('@/src/components/InterviewRoom/RoomScene').then((m) => ({ default: m.RoomScene }))
@@ -102,6 +105,7 @@ export function InterviewLivePage() {
   const [silenceSec, setSilenceSec] = useState(0);
   const [showContinueModal, setShowContinueModal] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const [showMicCheck, setShowMicCheck] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [cameraNotes, setCameraNotes] = useState<CameraObservation[]>(setup?.resumeInterview?.cameraNotes || []);
 
@@ -386,6 +390,7 @@ export function InterviewLivePage() {
     });
 
     // Show instant report in <1s
+    recordWinOutcome(instant.overallScore >= 75, 'English Interview');
     setActiveReport(instant);
     setResumableInterview(null);
     setRoute('report');
@@ -638,14 +643,26 @@ export function InterviewLivePage() {
             <span className="font-mono-num text-white/70">{formatDuration(elapsedSec)}</span>
           </div>
 
-          <button
-            onClick={handleToggleAmbience}
-            aria-label={ambienceMuted ? 'Unmute room sound' : 'Mute room sound'}
-            title={ambienceMuted ? 'Unmute room sound' : 'Mute room sound'}
-            className="inline-flex items-center justify-center w-9 h-8 rounded-lg bg-black/40 hover:bg-black/60 border border-white/15 text-white/85 transition-colors"
-          >
-            {ambienceMuted ? <VolumeX className="w-4 h-4 text-rose-300" /> : <Volume2 className="w-4 h-4 text-amber-200" />}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowMicCheck(true)}
+              aria-label="Open voice clarity check"
+              title="Voice Clarity Check"
+              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-black/45 hover:bg-black/70 border border-white/15 text-xs font-semibold text-teal-200 transition-colors"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Mic Check</span>
+            </button>
+            <button
+              onClick={handleToggleAmbience}
+              aria-label={ambienceMuted ? 'Unmute room sound' : 'Mute room sound'}
+              title={ambienceMuted ? 'Unmute room sound' : 'Mute room sound'}
+              className="inline-flex items-center justify-center w-9 h-8 rounded-lg bg-black/40 hover:bg-black/60 border border-white/15 text-white/85 transition-colors"
+            >
+              {ambienceMuted ? <VolumeX className="w-4 h-4 text-rose-300" /> : <Volume2 className="w-4 h-4 text-amber-200" />}
+            </button>
+          </div>
         </div>
         {setup.questionLimit !== null && (
           <div className="w-full h-[2.5px] bg-white/10">
@@ -871,6 +888,37 @@ export function InterviewLivePage() {
                 Finish & See Report
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Voice Clarity Check Modal */}
+      {showMicCheck && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Voice clarity check"
+        >
+          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-3xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display font-bold text-lg">Voice Clarity Check</h2>
+              <button
+                type="button"
+                onClick={() => setShowMicCheck(false)}
+                aria-label="Close voice clarity check"
+                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <VoiceClarityCheck compact />
+            <button
+              type="button"
+              onClick={() => setShowMicCheck(false)}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm"
+            >
+              Return to Room
+            </button>
           </div>
         </div>
       )}

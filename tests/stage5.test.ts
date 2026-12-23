@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
+  getOrderedScenarios,
   getScenarioDetails,
+  getScenarioStars,
   getScenarioUnlockStatus,
   matchScenarioReply,
   REAL_LIFE_SCENARIOS,
 } from '../src/constants/scenarios';
+import { isHatTrickStreak } from '../src/services/HatTrickService';
 import { SIDE_CHARACTER_META } from '../src/components/Avatar/SideCharacters';
 import {
   BUDDY_PERSONALITIES,
@@ -65,13 +68,39 @@ for (const s of REAL_LIFE_SCENARIOS) {
   assert.ok(details.skills.length >= 2, `${s.id} missing skills`);
 }
 
-// 2. Progressive unlocking logic
-const tier1 = REAL_LIFE_SCENARIOS.find((s) => s.id === 'grocery')!;
-const tier5 = REAL_LIFE_SCENARIOS.find((s) => s.id === 'job_interview')!;
-assert.equal(getScenarioUnlockStatus(tier1, 0, 0).unlocked, true, 'Tier 1 must always be unlocked');
-assert.equal(getScenarioUnlockStatus(tier5, 0, 0).unlocked, false, 'Tier 5 must be locked at 0 progress');
-assert.equal(getScenarioUnlockStatus(tier5, 0, 0, true).unlocked, true, 'Admin bypass must unlock Tier 5');
-assert.equal(getScenarioUnlockStatus(tier5, 4, 0).unlocked, true, 'Completing 4 missions must unlock Tier 5');
+// 2. Strict sequential 1-at-a-time 3-star unlocking (Admin-only bypass) & Hat-Trick streak gating
+const ordered = getOrderedScenarios();
+assert.equal(ordered.length, 20, 'Ordered scenarios must include all 20 missions');
+assert.equal(getScenarioStars(0, 0, 4), 0, '0 score earns 0 stars');
+assert.equal(getScenarioStars(50, 2, 4), 1, 'Low score earns 1 star');
+assert.equal(getScenarioStars(70, 3, 4), 2, 'Good score earns 2 stars');
+assert.equal(getScenarioStars(90, 3, 4), 2, 'High score without completing all tasks earns only 2 stars');
+assert.equal(getScenarioStars(85, 4, 4), 3, 'Score >= 85 with all tasks done earns 3 stars');
+
+const first = ordered[0];
+const second = ordered[1];
+const last = ordered[ordered.length - 1];
+assert.equal(getScenarioUnlockStatus(first, {}, 0).unlocked, true, 'Scenario #1 must always be unlocked');
+assert.equal(getScenarioUnlockStatus(second, {}, 0).unlocked, false, 'Scenario #2 must be locked with 0 progress');
+assert.equal(
+  getScenarioUnlockStatus(second, { [first.id]: { stars: 2, bestScore: 80, tasksDone: 3, tasksTotal: 4 } }, 0).unlocked,
+  false,
+  'Scenario #2 must stay locked when #1 only has 2 stars'
+);
+assert.equal(
+  getScenarioUnlockStatus(second, { [first.id]: { stars: 3, bestScore: 92, tasksDone: 4, tasksTotal: 4 } }, 0).unlocked,
+  true,
+  'Scenario #2 must unlock when #1 earns 3 stars'
+);
+assert.equal(getScenarioUnlockStatus(last, {}, 0).unlocked, false, 'Scenario #20 must be locked at 0 progress');
+assert.equal(getScenarioUnlockStatus(last, {}, 0, true).unlocked, true, 'Admin bypass must unlock Scenario #20');
+
+for (const n of [0, 1, 2, 4, 5, 7, 8]) {
+  assert.equal(isHatTrickStreak(n), false, `Hat-trick must NOT trigger on streak ${n}`);
+}
+for (const n of [3, 6, 9]) {
+  assert.equal(isHatTrickStreak(n), true, `Hat-trick MUST trigger on streak ${n}`);
+}
 
 // 3. Legacy offline matcher still works cleanly
 const grocery = REAL_LIFE_SCENARIOS.find((s) => s.id === 'grocery')!;

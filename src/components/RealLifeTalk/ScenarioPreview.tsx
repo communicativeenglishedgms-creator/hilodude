@@ -14,7 +14,9 @@ import {
 import {
   getScenarioDetails,
   getScenarioUnlockStatus,
+  getStoredEntryStars,
   type ScenarioDef,
+  type ScenarioProgressEntry,
 } from '@/src/constants/scenarios';
 import {
   BUDDY_PERSONALITIES,
@@ -24,11 +26,12 @@ import {
 import type { ConversationMode } from '@/src/services/RealLifeConversationEngine';
 import { SideCharacterAvatar } from '@/src/components/Avatar/SideCharacters';
 import { AnimatedSceneBackdrop } from './AnimatedSceneBackdrop';
-import { SceneBadgeSvg } from './RealLifeTalkHub';
+import { SceneBadgeSvg, StarRow } from './RealLifeTalkHub';
 
 interface ScenarioPreviewProps {
   scene: ScenarioDef;
   completedCount: number;
+  progressMap?: Record<string, ScenarioProgressEntry>;
   userXp: number;
   bypassLock?: boolean;
   onBack: () => void;
@@ -64,13 +67,15 @@ const MODE_OPTIONS: Array<{
 export function ScenarioPreview({
   scene,
   completedCount,
+  progressMap = {},
   userXp,
   bypassLock = false,
   onBack,
   onStart,
 }: ScenarioPreviewProps) {
   const details = getScenarioDetails(scene);
-  const unlock = getScenarioUnlockStatus(scene, completedCount, userXp, bypassLock);
+  const unlock = getScenarioUnlockStatus(scene, progressMap, userXp, bypassLock);
+  const ownStars = getStoredEntryStars(progressMap[scene.id]);
   const buddyMem = loadBuddyMemory();
   const buddyDef = BUDDY_PERSONALITIES[buddyMem.primaryPersonality];
 
@@ -174,11 +179,9 @@ export function ScenarioPreview({
                 {details.locationDescription}
               </p>
             </div>
-            <div className="shrink-0 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 px-4 py-3 text-center">
-              <Award className="w-5 h-5 text-amber-600 mx-auto mb-1" />
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-200">
-                Reward Badge
-              </p>
+            <div className="shrink-0 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 px-4 py-3 text-center space-y-1">
+              <Award className="w-5 h-5 text-amber-600 mx-auto" />
+              <div className="flex justify-center"><StarRow count={ownStars} size={15} /></div>
               <p className="font-display font-bold text-sm">{scene.badgeName}</p>
             </div>
           </div>
@@ -190,14 +193,13 @@ export function ScenarioPreview({
                 <Lock className="w-5 h-5 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
                 <div className="flex-1 space-y-1">
                   <p className="font-display font-bold text-base text-amber-950 dark:text-amber-100">
-                    Unlocks at Level {unlock.tier}: {unlock.tierTitle}
+                    Place #{unlock.orderIndex} Locked — 3 Stars Required
                   </p>
                   <p className="text-xs sm:text-sm text-amber-900 dark:text-amber-200">
-                    {unlock.reason}. You currently have <strong>{completedCount}</strong> mission
-                    {completedCount === 1 ? '' : 's'} completed and <strong>{userXp} XP</strong>.
+                    {unlock.reason}. Only one level unlocks at a time (85%+ score &amp; all objectives completed earns 3 stars).
                   </p>
                   <p className="text-xs italic text-amber-800 dark:text-amber-300">
-                    {buddyDef.name}: “{buddyDef.encouragements[0]} Finish just a bit more practice and this door pops right open!”
+                    {buddyDef.name}: “{buddyDef.encouragements[0]} Replay {unlock.prevScenarioTitle || 'the previous place'} for 3 shiny stars and this door unlocks!”
                   </p>
                 </div>
               </div>

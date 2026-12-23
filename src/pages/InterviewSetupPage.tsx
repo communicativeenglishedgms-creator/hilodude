@@ -16,6 +16,7 @@ import type { QuestionLimit } from '@/src/types';
 import type { ScenarioDef } from '@/src/constants/scenarios';
 import { loadScenarioProgress, RealLifeTalkHub } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
 import { ScenarioPreview } from '@/src/components/RealLifeTalk/ScenarioPreview';
+import { VoiceClarityCheck } from '@/src/components/InterviewRoom/VoiceClarityCheck';
 import type { ConversationMode } from '@/src/services/RealLifeConversationEngine';
 import { JUDGE_ROTATION } from '@/src/constants/config';
 
@@ -216,6 +217,7 @@ export function InterviewSetupPage() {
       <ScenarioPreview
         scene={activeScenario}
         completedCount={Object.keys(progress.completed).length}
+        progressMap={progress.completed}
         userXp={user?.xp ?? 0}
         bypassLock={user?.role === 'admin'}
         onBack={() => setPhase('reallife')}
@@ -405,6 +407,9 @@ export function InterviewSetupPage() {
               </div>
             </div>
           )}
+
+          {/* Interactive Voice Clarity Check (live RMS, noise floor, clipping & speech clarity) */}
+          <VoiceClarityCheck compact />
 
           {/* Friendly Lock-Icon Fix Guide when blocked */}
           {(errorMsg || (captureMode === 'camera_mic' && camPerm === 'denied') || micPerm === 'denied') && (

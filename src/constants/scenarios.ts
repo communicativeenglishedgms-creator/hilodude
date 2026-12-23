@@ -1127,15 +1127,51 @@ export function getScenarioTier(scene: ScenarioDef): 1 | 2 | 3 | 4 | 5 {
   return scene.tierLevel ?? SCENARIO_TIER_MAP[scene.id] ?? 1;
 }
 
+export interface ScenarioProgressEntry {
+  stars?: number;
+  bestScore?: number;
+  tasksDone?: number;
+  tasksTotal?: number;
+}
+
+export function getScenarioStars(
+  score: number | null | undefined,
+  tasksDone = 0,
+  tasksTotal = 1
+): 0 | 1 | 2 | 3 {
+  if (score === null || score === undefined || score <= 0) return 0;
+  if (score >= 85 && tasksDone >= tasksTotal && tasksTotal > 0) return 3;
+  if (score >= 65) return 2;
+  return 1;
+}
+
+export function getStoredEntryStars(entry?: ScenarioProgressEntry): 0 | 1 | 2 | 3 {
+  if (!entry) return 0;
+  if (typeof entry.stars === 'number' && entry.stars >= 0 && entry.stars <= 3) {
+    return entry.stars as 0 | 1 | 2 | 3;
+  }
+  return getScenarioStars(entry.bestScore, entry.tasksDone ?? 0, entry.tasksTotal ?? 1);
+}
+
+/** Strict 1..20 sequential order (Tier 1 -> Tier 5, preserving list order inside each tier). */
+export function getOrderedScenarios(): ScenarioDef[] {
+  return [...REAL_LIFE_SCENARIOS].sort((a, b) => getScenarioTier(a) - getScenarioTier(b));
+}
+
 export function getScenarioUnlockStatus(
   scene: ScenarioDef,
-  completedMissionsCount: number,
-  userXp: number,
+  progressMapOrCount: Record<string, ScenarioProgressEntry> | number,
+  _userXp: number,
   bypassForAdmin = false
 ): {
   unlocked: boolean;
   tier: 1 | 2 | 3 | 4 | 5;
   tierTitle: string;
+  orderIndex: number;
+  totalCount: number;
+  prevScenarioTitle: string | null;
+  prevStars: 0 | 1 | 2 | 3;
+  requiredStars: 3;
   requiredMissions: number;
   requiredXp: number;
   progressPct: number;
@@ -1143,27 +1179,64 @@ export function getScenarioUnlockStatus(
 } {
   const tier = getScenarioTier(scene);
   const req = TIER_REQUIREMENTS[tier];
-  if (bypassForAdmin || tier === 1 || completedMissionsCount >= req.minMissions || userXp >= req.minXp) {
+  const ordered = getOrderedScenarios();
+  const idx = Math.max(0, ordered.findIndex((s) => s.id === scene.id));
+  const prev = idx > 0 ? ordered[idx - 1] : null;
+  const prevEntry =
+    prev && typeof progressMapOrCount === 'object' && progressMapOrCount !== null
+      ? progressMapOrCount[prev.id]
+      : undefined;
+  const prevStars = getStoredEntryStars(prevEntry);
+
+  if (bypassForAdmin) {
     return {
       unlocked: true,
       tier,
       tierTitle: req.title,
-      requiredMissions: req.minMissions,
-      requiredXp: req.minXp,
+      orderIndex: idx + 1,
+      totalCount: ordered.length,
+      prevScenarioTitle: prev?.title ?? null,
+      prevStars,
+      requiredStars: 3,
+      requiredMissions: idx,
+      requiredXp: 0,
       progressPct: 100,
-      reason: bypassForAdmin ? 'Admin Testing Access' : 'Unlocked',
+      reason: 'Unlocked via Admin Only Access',
     };
   }
-  const mPct = req.minMissions > 0 ? Math.min(1, completedMissionsCount / req.minMissions) : 1;
-  const xPct = req.minXp > 0 ? Math.min(1, userXp / req.minXp) : 1;
+
+  if (idx === 0 || (prev && prevStars >= 3)) {
+    return {
+      unlocked: true,
+      tier,
+      tierTitle: req.title,
+      orderIndex: idx + 1,
+      totalCount: ordered.length,
+      prevScenarioTitle: prev?.title ?? null,
+      prevStars,
+      requiredStars: 3,
+      requiredMissions: idx,
+      requiredXp: 0,
+      progressPct: 100,
+      reason: 'Unlocked',
+    };
+  }
+
   return {
     unlocked: false,
     tier,
     tierTitle: req.title,
-    requiredMissions: req.minMissions,
-    requiredXp: req.minXp,
-    progressPct: Math.round(Math.max(mPct, xPct) * 100),
-    reason: `Complete ${req.minMissions} mission${req.minMissions === 1 ? '' : 's'} (or earn ${req.minXp} XP)`,
+    orderIndex: idx + 1,
+    totalCount: ordered.length,
+    prevScenarioTitle: prev?.title ?? null,
+    prevStars,
+    requiredStars: 3,
+    requiredMissions: idx,
+    requiredXp: 0,
+    progressPct: Math.round((prevStars / 3) * 100),
+    reason: prev
+      ? `Earn 3 stars on "${prev.title}" (${prevStars}/3 stars earned)`
+      : 'Earn 3 stars on the previous place',
   };
 }
 

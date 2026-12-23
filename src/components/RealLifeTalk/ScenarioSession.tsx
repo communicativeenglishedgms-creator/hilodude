@@ -15,7 +15,7 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import { REAL_LIFE_SCENARIOS, type ScenarioDef } from '@/src/constants/scenarios';
+import { getScenarioStars, REAL_LIFE_SCENARIOS, type ScenarioDef } from '@/src/constants/scenarios';
 import {
   BUDDY_PERSONALITIES,
   getBuddyReportReaction,
@@ -33,9 +33,10 @@ import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
 import { getTrainingLabel, getTrainingStatus, VERDICT_DISCLAIMER } from '@/src/constants/rubrics';
 import { SpeechService } from '@/src/services/SpeechService';
 import { AmbienceService } from '@/src/services/AmbienceService';
+import { recordWinOutcome } from '@/src/services/HatTrickService';
 import { useAppStore } from '@/src/store/useAppStore';
 import { AnimatedSceneBackdrop } from './AnimatedSceneBackdrop';
-import { saveScenarioResult, SceneBadgeSvg } from './RealLifeTalkHub';
+import { saveScenarioResult, SceneBadgeSvg, StarRow } from './RealLifeTalkHub';
 
 interface TurnMessage {
   id: string;
@@ -352,13 +353,16 @@ export default function ScenarioSession({
       onCompleteTest?.(report);
       pushToast('TEST MODE: Report generated without modifying learner XP or saved history.', 'info');
     } else if (report.completed && report.score !== null) {
+      const earnedStars = getScenarioStars(report.score, report.doneCount, scene.tasks.length);
       saveScenarioResult(scene.id, {
         bestScore: report.score,
+        stars: earnedStars,
         status: report.label,
         tasksDone: report.doneCount,
         tasksTotal: scene.tasks.length,
         badgeName: scene.badgeName,
       });
+      const streakRes = recordWinOutcome(earnedStars === 3, scene.title);
       const mem = loadBuddyMemory();
       saveBuddyMemory({
         recentTopics: Array.from(new Set([scene.title, ...mem.recentTopics])).slice(0, 8),
@@ -366,7 +370,14 @@ export default function ScenarioSession({
           ? Array.from(new Set([scene.badgeName, ...mem.recentAchievements])).slice(0, 8)
           : mem.recentAchievements,
       });
-      pushToast(`+${report.xp} XP earned! Badge: ${scene.badgeName}`, 'success');
+      pushToast(
+        earnedStars === 3
+          ? streakRes.isHatTrick
+            ? `HAT-TRICK ${streakRes.streak}x! Superstar dance unlocked!`
+            : `3 STARS! Next place unlocked! (+${report.xp} XP)`
+          : `${earnedStars} star${earnedStars === 1 ? '' : 's'} earned. Earn 3 stars (85%+ & all tasks) to unlock the next place!`,
+        earnedStars === 3 ? 'success' : 'info'
+      );
     }
     setFinished(true);
   }
@@ -450,20 +461,33 @@ export default function ScenarioSession({
                   Not Completed
                 </div>
               ) : (
-                <div className="inline-flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-bold ${
-                      report.partial
-                        ? 'bg-amber-200 dark:bg-amber-950/70 text-amber-950 dark:text-amber-200'
-                        : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200'
-                    }`}
-                  >
-                    <Award className="w-4 h-4" />
-                    {report.label} · {report.score}/100
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 text-xs font-extrabold">
-                    {testMode ? 'Simulated ' : '+'}{report.xp} XP
-                  </span>
+                <div className="space-y-2">
+                  <div className="flex justify-center sm:justify-start">
+                    <StarRow
+                      count={getScenarioStars(report.score, report.doneCount, scene.tasks.length)}
+                      size={22}
+                    />
+                  </div>
+                  <div className="inline-flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-bold ${
+                        report.partial
+                          ? 'bg-amber-200 dark:bg-amber-950/70 text-amber-950 dark:text-amber-200'
+                          : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200'
+                      }`}
+                    >
+                      <Award className="w-4 h-4" />
+                      {report.label} · {report.score}/100
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 text-xs font-extrabold">
+                      {testMode ? 'Simulated ' : '+'}{report.xp} XP
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {getScenarioStars(report.score, report.doneCount, scene.tasks.length) === 3
+                      ? '3 Stars Earned — Next level is now UNLOCKED!'
+                      : 'Tip: Reach 85%+ and finish every objective to earn 3 stars & unlock the next place.'}
+                  </p>
                 </div>
               )}
             </div>

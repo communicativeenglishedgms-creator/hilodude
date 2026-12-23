@@ -1,7 +1,10 @@
-import { ArrowLeft, Award, CheckCircle2, Lock, MessageSquareText, Sparkles } from 'lucide-react';
+import { ArrowLeft, Award, CheckCircle2, Flame, Lock, MessageSquareText, Sparkles, Star } from 'lucide-react';
 import {
+  getOrderedScenarios,
   getScenarioDetails,
+  getScenarioStars,
   getScenarioUnlockStatus,
+  getStoredEntryStars,
   REAL_LIFE_SCENARIOS,
   TIER_REQUIREMENTS,
   type ScenarioDef,
@@ -9,6 +12,7 @@ import {
 } from '@/src/constants/scenarios';
 import { SideCharacterAvatar } from '@/src/components/Avatar/SideCharacters';
 import { useAppStore } from '@/src/store/useAppStore';
+import { getWinStreak } from '@/src/services/HatTrickService';
 
 export const SCENARIO_PROGRESS_KEY = 'hilodude_scenario_progress_v3';
 
@@ -17,6 +21,7 @@ export interface SavedScenarioProgress {
     string,
     {
       bestScore: number;
+      stars?: number;
       status: string;
       tasksDone: number;
       tasksTotal: number;
@@ -41,12 +46,15 @@ export function loadScenarioProgress(): SavedScenarioProgress {
 
 export function saveScenarioResult(
   id: ScenarioId,
-  result: { bestScore: number; status: string; tasksDone: number; tasksTotal: number; badgeName: string }
+  result: { bestScore: number; stars?: number; status: string; tasksDone: number; tasksTotal: number; badgeName: string }
 ): void {
   const curr = loadScenarioProgress();
   const prev = curr.completed[id];
+  const computedStars = result.stars ?? getScenarioStars(result.bestScore, result.tasksDone, result.tasksTotal);
+  const prevStars = prev ? getStoredEntryStars(prev) : 0;
   curr.completed[id] = {
     bestScore: Math.max(prev?.bestScore ?? 0, result.bestScore),
+    stars: Math.max(prevStars, computedStars),
     status: result.status,
     tasksDone: Math.max(prev?.tasksDone ?? 0, result.tasksDone),
     tasksTotal: result.tasksTotal,
@@ -58,6 +66,25 @@ export function saveScenarioResult(
   } catch {
     // ignore storage errors
   }
+}
+
+export function StarRow({ count, size = 14 }: { count: number; size?: number }) {
+  return (
+    <span className="inline-flex items-center gap-0.5" aria-label={`${count} of 3 stars`}>
+      {[1, 2, 3].map((n) => (
+        <Star
+          key={n}
+          width={size}
+          height={size}
+          className={
+            n <= count
+              ? 'fill-amber-400 text-amber-500'
+              : 'fill-slate-200 dark:fill-slate-700 text-slate-300 dark:text-slate-600'
+          }
+        />
+      ))}
+    </span>
+  );
 }
 
 export function SceneBadgeSvg({ scene, size = 64 }: { scene: ScenarioDef; size?: number }) {
@@ -234,16 +261,15 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
   const completedCount = Object.keys(progress.completed).length;
   const userXp = user?.xp ?? 0;
   const isAdmin = user?.role === 'admin';
+  const winStreak = getWinStreak();
+  const ordered = getOrderedScenarios();
+  const threeStarCount = ordered.filter((s) => getStoredEntryStars(progress.completed[s.id]) >= 3).length;
 
   const recommended =
-    REAL_LIFE_SCENARIOS.find(
-      (s) =>
-        s.recommendedFor?.includes(level) &&
-        !progress.completed[s.id] &&
-        getScenarioUnlockStatus(s, completedCount, userXp, isAdmin).unlocked
-    ) ??
-    REAL_LIFE_SCENARIOS.find((s) => s.recommendedFor?.includes(level)) ??
-    REAL_LIFE_SCENARIOS[0];
+    ordered.find((s) => {
+      const u = getScenarioUnlockStatus(s, progress.completed, userXp, isAdmin);
+      return u.unlocked && getStoredEntryStars(progress.completed[s.id]) < 3;
+    }) ?? ordered[0];
 
   const tiers: Array<1 | 2 | 3 | 4 | 5> = [1, 2, 3, 4, 5];
 
@@ -258,21 +284,33 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
           <ArrowLeft className="w-4 h-4" />
           Back to Interview
         </button>
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-100 dark:bg-orange-950/60 border border-orange-300 dark:border-orange-700 text-xs font-bold text-orange-800 dark:text-orange-200 self-start sm:self-auto">
-          <MessageSquareText className="w-3.5 h-3.5" />
-          {completedCount} / {REAL_LIFE_SCENARIOS.length} Missions Completed · {userXp} XP
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-100 dark:bg-orange-950/60 border border-orange-300 dark:border-orange-700 text-xs font-bold text-orange-800 dark:text-orange-200">
+            <MessageSquareText className="w-3.5 h-3.5" />
+            {threeStarCount} / {REAL_LIFE_SCENARIOS.length} Mastered (3★) · {completedCount} Played
+          </div>
+          {winStreak > 0 && (
+            <div className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black">
+              <Flame className="w-3.5 h-3.5 fill-current" /> Streak: {winStreak} {winStreak % 3 === 2 ? '(1 win to Hat-Trick!)' : ''}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="space-y-1.5">
         <p className="text-xs font-bold uppercase tracking-widest text-orange-600 dark:text-orange-400">
-          Real-Life Talk 2.0
+          Real-Life Talk · Sequential 3-Star Journey
         </p>
         <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight">
-          Practice English in 20 Everyday Places
+          Master 20 Everyday Places — One Level at a Time
         </h1>
         <p className="text-slate-600 dark:text-slate-400 max-w-2xl">
-          Preview any living animated place before stepping in! Complete missions to unlock higher levels — every card shows its friendly preview, objectives, and badge.
+          Earn <strong>3 stars</strong> (85%+ score &amp; all tasks completed) on your current place to unlock the next one! Win 3 in a row to trigger a special Hat-Trick Dance celebration.
+          {isAdmin && (
+            <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200 text-xs font-extrabold">
+              Admin Override Active
+            </span>
+          )}
         </p>
       </div>
 
@@ -304,9 +342,9 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
       <div className="space-y-8">
         {tiers.map((tier) => {
           const req = TIER_REQUIREMENTS[tier];
-          const scenesInTier = REAL_LIFE_SCENARIOS.filter((s) => getScenarioDetails(s).tier === tier);
+          const scenesInTier = ordered.filter((s) => getScenarioDetails(s).tier === tier);
           if (!scenesInTier.length) return null;
-          const sampleUnlock = getScenarioUnlockStatus(scenesInTier[0], completedCount, userXp, isAdmin);
+          const sampleUnlock = getScenarioUnlockStatus(scenesInTier[0], progress.completed, userXp, isAdmin);
           return (
             <section key={tier} className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b-2 border-slate-200 dark:border-slate-800">
@@ -320,14 +358,14 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
                   </span>
                   <div>
                     <h2 className="font-display font-bold text-xl leading-tight">
-                      Level {tier}: {req.title}
+                      Stage {tier}: {req.title}
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
                       {sampleUnlock.unlocked
-                        ? isAdmin && tier > 1 && completedCount < req.minMissions && userXp < req.minXp
-                          ? 'Unlocked via Admin Testing Access'
-                          : 'Unlocked — tap any place to preview'
-                        : `${sampleUnlock.reason} (${sampleUnlock.progressPct}% ready)`}
+                        ? isAdmin && tier > 1
+                          ? 'Unlocked via Admin Only Access'
+                          : 'Earn 3 stars on each place to unlock the next'
+                        : sampleUnlock.reason}
                     </p>
                   </div>
                 </div>
@@ -344,7 +382,8 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {scenesInTier.map((scene) => {
                   const done = progress.completed[scene.id];
-                  const unlock = getScenarioUnlockStatus(scene, completedCount, userXp, isAdmin);
+                  const stars = getStoredEntryStars(done);
+                  const unlock = getScenarioUnlockStatus(scene, progress.completed, userXp, isAdmin);
                   const details = getScenarioDetails(scene);
                   return (
                     <button
@@ -362,7 +401,7 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
                       <div className="flex items-start justify-between gap-2">
                         <div
                           className={`rounded-2xl p-1 border border-slate-200 dark:border-slate-700 ${
-                            unlock.unlocked ? '' : 'opacity-75 grayscale-[25%]'
+                            unlock.unlocked ? '' : 'opacity-70 grayscale-[35%]'
                           }`}
                           style={{ background: `linear-gradient(180deg, ${scene.skyTop}, ${scene.skyBottom})` }}
                         >
@@ -370,30 +409,37 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
                         </div>
                         <div className="flex flex-col items-end gap-1.5">
                           <SceneBadgeSvg scene={scene} size={42} />
+                          <StarRow count={stars} size={13} />
                           {done ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
                               <CheckCircle2 className="w-3 h-3" /> {done.bestScore}%
                             </span>
                           ) : !unlock.unlocked ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-900 dark:text-amber-200 bg-amber-200/80 dark:bg-amber-950 px-2 py-0.5 rounded-full">
-                              <Lock className="w-3 h-3" /> Locked
+                              <Lock className="w-3 h-3" /> 3★ Locked
                             </span>
-                          ) : null}
+                          ) : (
+                            <span className="text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300">
+                              #{unlock.orderIndex} Open
+                            </span>
+                          )}
                         </div>
                       </div>
 
                       <div className="flex-1 space-y-0.5">
-                        <h3 className="font-display font-bold text-base leading-tight">{scene.title}</h3>
+                        <h3 className="font-display font-bold text-base leading-tight">
+                          {unlock.orderIndex}. {scene.title}
+                        </h3>
                         <p className="text-[11px] font-semibold text-orange-600 dark:text-orange-400">
                           with {scene.npcName} · {details.difficulty}
                         </p>
                         <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug line-clamp-2">
-                          {scene.subtitle}
+                          {unlock.unlocked ? scene.subtitle : unlock.reason}
                         </p>
                       </div>
 
                       <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                        <span>{unlock.unlocked ? `~${details.estimatedMinutes} min` : 'Tap to preview'}</span>
+                        <span>{unlock.unlocked ? `~${details.estimatedMinutes} min` : 'Need 3★ before'}</span>
                         <span className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-300 group-hover:underline truncate">
                           <Award className="w-3 h-3 shrink-0" /> {scene.badgeName}
                         </span>

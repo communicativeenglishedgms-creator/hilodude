@@ -29,6 +29,8 @@ import {
   type EngineTurnResult,
 } from '@/src/services/RealLifeConversationEngine';
 import { JudgeAvatar } from '@/src/components/Avatar/JudgeAvatar';
+import { ThreeInterviewerScene } from '@/src/components/InterviewRoom/ThreeInterviewerScene';
+import { HAT_TRICK_PRESETS, triggerAdminHatTrickPreview } from '@/src/services/HatTrickService';
 import { SideCharacterAvatar } from '@/src/components/Avatar/SideCharacters';
 import { AnimatedSceneBackdrop } from '@/src/components/RealLifeTalk/AnimatedSceneBackdrop';
 import ScenarioSession, { type ScenarioReportData } from '@/src/components/RealLifeTalk/ScenarioSession';
@@ -111,11 +113,21 @@ export function AdminTestingLab() {
               Admin Gameplay Testing Lab · TEST MODE
             </p>
             <p className="text-xs sm:text-sm text-purple-900 dark:text-purple-200">
-              Protected admin-only sandbox. Launch any of the 20 scenarios (unlocks bypassed), test the conversation engine, all 10 buddy personalities, and all 8 judges. Zero changes to real learner XP or database records.
+              Protected admin-only sandbox. Launch any of the 20 scenarios (<strong>3-star sequential locks bypassed for Admin only</strong>), preview Hat-Trick dances, and test the 3D interview panel. Zero changes to real learner XP or database records.
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {HAT_TRICK_PRESETS.map((p, i) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => triggerAdminHatTrickPreview(i)}
+              className="px-2.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 border-2 border-slate-900 text-[11px] font-black"
+            >
+              Dance: {p.title}
+            </button>
+          ))}
           <button
             type="button"
             onClick={() => setLowPerf((v) => !v)}
@@ -468,16 +480,35 @@ export function AdminTestingLab() {
             </select>
           </div>
 
-          <div className="max-w-sm mx-auto rounded-2xl border-2 border-slate-800 bg-gradient-to-b from-amber-50 to-slate-200 dark:from-slate-800 dark:to-slate-950 p-3">
-            <JudgeAvatar
-              judgeId={judgeId}
-              activity={activity}
-              emotion={emotion}
-              viseme={activity === 'speaking' ? 'aa' : 'rest'}
-              micLevel={activity === 'listening' ? 0.55 : 0}
-              reducedMotion={lowPerf}
-              className="w-full h-72"
-            />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden h-72 relative">
+              <ThreeInterviewerScene
+                judgeId={judgeId}
+                activity={activity}
+                emotion={emotion}
+                viseme={activity === 'speaking' ? 'aa' : 'rest'}
+                micLevel={activity === 'listening' ? 0.55 : 0}
+                reducedMotion={lowPerf}
+                className="w-full h-full"
+              />
+              <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/65 text-[10px] font-bold text-amber-200">
+                3D Interview Panel
+              </span>
+            </div>
+            <div className="rounded-2xl border-2 border-slate-800 bg-gradient-to-b from-amber-50 to-slate-200 dark:from-slate-800 dark:to-slate-950 p-3 relative">
+              <JudgeAvatar
+                judgeId={judgeId}
+                activity={activity}
+                emotion={emotion}
+                viseme={activity === 'speaking' ? 'aa' : 'rest'}
+                micLevel={activity === 'listening' ? 0.55 : 0}
+                reducedMotion={lowPerf}
+                className="w-full h-64"
+              />
+              <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/65 text-[10px] font-bold text-white">
+                2D Lite Fallback
+              </span>
+            </div>
           </div>
         </div>
       )}

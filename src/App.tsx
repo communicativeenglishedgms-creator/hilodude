@@ -16,6 +16,7 @@ import { AdminPage } from '@/src/pages/AdminPage';
 import { JudgeTestPage } from '@/src/pages/JudgeTestPage';
 import { ServerSetupScreen } from '@/src/components/Setup/ServerSetupScreen';
 import { LevelUpModal } from '@/src/components/Progression/LevelUpModal';
+import { HatTrickDanceModal } from '@/src/components/Celebration/HatTrickDanceModal';
 
 const TamilEnglishZone = lazy(() => import('@/src/components/TamilZone/TamilEnglishZone'));
 
@@ -147,6 +148,9 @@ export default function App() {
 
       {/* Level-Up Celebration Modal */}
       <LevelUpModal />
+
+      {/* Hat-Trick Continuous 3-Win Celebration Dance */}
+      <HatTrickDanceModal />
 
       {/* XP Breakdown Toast */}
       {xpToast && (
