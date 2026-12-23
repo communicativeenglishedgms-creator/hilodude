@@ -1246,54 +1246,62 @@ export function JudgeAvatar({
           <g data-part="hair">
             {judgeId === 'judge_male' && (
               <>
+                {/* Modern tapered executive crop with lifted side-sweep */}
                 <path
-                  d={`M ${cx - hw - 2} ${h.browLine + 8} C ${cx - hw - 10} ${h.skullTop - 22} ${cx - 60} ${h.skullTop - 42} ${cx + 12} ${h.skullTop - 38} C ${cx + hw + 10} ${h.skullTop - 24} ${cx + hw + 8} ${h.skullTop + 88} ${cx + hw + 2} ${h.browLine + 10} C ${cx + hw - 8} ${h.hairline + 42} ${cx + 96} ${h.hairline + 12} ${cx + 42} ${h.hairline + 16} C ${cx - 22} ${h.hairline + 26} ${cx - 88} ${h.hairline + 6} ${cx - hw + 12} ${h.hairline + 44} Z`}
+                  d={`M ${cx - hw - 1} ${h.browLine + 6} C ${cx - hw - 8} ${h.skullTop - 26} ${cx - 58} ${h.skullTop - 48} ${cx + 20} ${h.skullTop - 46} C ${cx + hw + 10} ${h.skullTop - 32} ${cx + hw + 8} ${h.skullTop + 82} ${cx + hw + 1} ${h.browLine + 8} C ${cx + hw - 6} ${h.hairline + 34} ${cx + 98} ${h.hairline + 4} ${cx + 38} ${h.hairline + 8} C ${cx - 18} ${h.hairline + 12} ${cx - 82} ${h.hairline + 4} ${cx - hw + 10} ${h.hairline + 36} Z`}
                   fill={`url(#hairGrad-${uid})`}
                 />
-                {/* Overlapping top wave */}
+                {/* Sweeping modern textured quiff/wave */}
                 <path
-                  d={`M ${cx - 110} ${h.hairline + 18} C ${cx - 66} ${h.skullTop - 24} ${cx + 58} ${h.skullTop - 32} ${cx + 116} ${h.hairline + 12} C ${cx + 68} ${h.hairline - 2} ${cx - 16} ${h.hairline + 14} ${cx - 110} ${h.hairline + 18} Z`}
+                  d={`M ${cx - 96} ${h.hairline + 14} C ${cx - 64} ${h.skullTop - 38} ${cx + 56} ${h.skullTop - 46} ${cx + 122} ${h.hairline + 6} C ${cx + 76} ${h.hairline - 12} ${cx - 14} ${h.hairline + 4} ${cx - 96} ${h.hairline + 14} Z`}
                   fill={pal.hairBase}
                 />
-                {/* Side greying temples */}
-                <path d={`M ${cx - hw + 4} ${h.browLine - 16} Q ${cx - hw + 16} ${h.hairline + 56} ${cx - hw + 22} ${h.hairline + 26}`} stroke={pal.hairGrey} strokeWidth="7" strokeLinecap="round" opacity="0.52" fill="none" />
-                <path d={`M ${cx + hw - 4} ${h.browLine - 16} Q ${cx + hw - 16} ${h.hairline + 56} ${cx + hw - 22} ${h.hairline + 26}`} stroke={pal.hairGrey} strokeWidth="7" strokeLinecap="round" opacity="0.52" fill="none" />
-                {/* Highlight strands */}
-                <path d={`M ${cx - 72} ${h.skullTop + 14} Q ${cx - 12} ${h.skullTop - 16} ${cx + 58} ${h.skullTop + 6}`} stroke={pal.hairHighlight} strokeWidth="4" opacity="0.38" fill="none" strokeLinecap="round" />
+                {/* Clean side part & neat tapered silver temples */}
+                <path d={`M ${cx - 54} ${h.skullTop - 20} Q ${cx - 46} ${h.hairline - 6} ${cx - 40} ${h.hairline + 12}`} stroke={pal.hairDark} strokeWidth="3.5" opacity="0.58" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx - hw + 4} ${h.browLine - 16} Q ${cx - hw + 15} ${h.hairline + 54} ${cx - hw + 21} ${h.hairline + 24}`} stroke={pal.hairGrey} strokeWidth="6" strokeLinecap="round" opacity="0.48" fill="none" />
+                <path d={`M ${cx + hw - 4} ${h.browLine - 16} Q ${cx + hw - 15} ${h.hairline + 54} ${cx + hw - 21} ${h.hairline + 24}`} stroke={pal.hairGrey} strokeWidth="6" strokeLinecap="round" opacity="0.48" fill="none" />
+                {/* Glossy modern highlight ribbon */}
+                <path d={`M ${cx - 72} ${h.skullTop + 4} Q ${cx + 4} ${h.skullTop - 28} ${cx + 76} ${h.skullTop + 2}`} stroke={pal.hairHighlight} strokeWidth="4.5" opacity="0.42" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx - 28} ${h.skullTop + 18} Q ${cx + 30} ${h.skullTop - 4} ${cx + 88} ${h.hairline + 2}`} stroke={pal.hairHighlight} strokeWidth="3" opacity="0.32" fill="none" strokeLinecap="round" />
               </>
             )}
 
             {judgeId === 'judge_female' && (
               <>
+                {/* Modern soft side-parted curtain wave */}
                 <path
-                  d={`M ${cx - hw - 14} ${h.eyeLine + 24} C ${cx - hw - 18} ${h.skullTop - 22} ${cx - 56} ${h.skullTop - 40} ${cx} ${h.skullTop - 40} C ${cx + 56} ${h.skullTop - 40} ${cx + hw + 18} ${h.skullTop - 22} ${cx + hw + 14} ${h.eyeLine + 24} C ${cx + hw} ${h.hairline + 50} ${cx + 72} ${h.hairline + 12} ${cx + 8} ${h.hairline + 18} C ${cx - 64} ${h.hairline + 12} ${cx - hw} ${h.hairline + 50} ${cx - hw - 14} ${h.eyeLine + 24} Z`}
+                  d={`M ${cx - hw - 16} ${h.eyeLine + 24} C ${cx - hw - 20} ${h.skullTop - 26} ${cx - 60} ${h.skullTop - 46} ${cx + 6} ${h.skullTop - 46} C ${cx + 64} ${h.skullTop - 46} ${cx + hw + 20} ${h.skullTop - 26} ${cx + hw + 16} ${h.eyeLine + 24} C ${cx + hw + 2} ${h.hairline + 42} ${cx + 78} ${h.hairline + 8} ${cx + 10} ${h.hairline + 12} C ${cx - 58} ${h.hairline + 8} ${cx - hw - 2} ${h.hairline + 42} ${cx - hw - 16} ${h.eyeLine + 24} Z`}
                   fill={`url(#hairGrad-${uid})`}
                 />
-                {/* Soft side part */}
-                <path d={`M ${cx - 18} ${h.skullTop - 28} L ${cx - 10} ${h.hairline + 16}`} stroke={pal.hairDark} strokeWidth="4" opacity="0.55" />
-                <path d={`M ${cx - 90} ${h.skullTop + 26} Q ${cx - 32} ${h.skullTop - 10} ${cx + 42} ${h.skullTop + 10}`} stroke={pal.hairHighlight} strokeWidth="5" opacity="0.32" fill="none" strokeLinecap="round" />
-                <path d={`M ${cx + 22} ${h.skullTop + 8} Q ${cx + 88} ${h.skullTop + 26} ${cx + 122} ${h.hairline + 44}`} stroke={pal.hairHighlight} strokeWidth="4" opacity="0.28" fill="none" strokeLinecap="round" />
+                {/* Soft curtain sweep & delicate face-framing layers */}
+                <path d={`M ${cx - 24} ${h.skullTop - 34} Q ${cx - 16} ${h.hairline - 12} ${cx - 10} ${h.hairline + 12}`} stroke={pal.hairDark} strokeWidth="3.5" opacity="0.52" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx - 98} ${h.skullTop + 20} Q ${cx - 28} ${h.skullTop - 18} ${cx + 58} ${h.skullTop + 4}`} stroke={pal.hairHighlight} strokeWidth="5" opacity="0.36" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx + 18} ${h.skullTop + 2} Q ${cx + 90} ${h.skullTop + 20} ${cx + 126} ${h.hairline + 42}`} stroke={pal.hairHighlight} strokeWidth="4" opacity="0.3" fill="none" strokeLinecap="round" />
               </>
             )}
 
             {judgeId === 'judge_prof' && (
               <>
+                {/* Modern refined swept silver-streaked academic crop */}
                 <path
-                  d={`M ${cx - hw - 2} ${h.browLine + 6} C ${cx - hw - 8} ${h.skullTop - 16} ${cx - 62} ${h.skullTop - 36} ${cx} ${h.skullTop - 34} C ${cx + 62} ${h.skullTop - 36} ${cx + hw + 8} ${h.skullTop - 16} ${cx + hw + 2} ${h.browLine + 6} C ${cx + hw - 12} ${h.hairline + 36} ${cx + 88} ${h.hairline + 10} ${cx + 28} ${h.hairline + 20} C ${cx - 28} ${h.hairline + 12} ${cx - 88} ${h.hairline + 30} ${cx - hw + 12} ${h.hairline + 38} Z`}
+                  d={`M ${cx - hw - 1} ${h.browLine + 6} C ${cx - hw - 8} ${h.skullTop - 22} ${cx - 60} ${h.skullTop - 44} ${cx + 8} ${h.skullTop - 42} C ${cx + 68} ${h.skullTop - 42} ${cx + hw + 10} ${h.skullTop - 20} ${cx + hw + 1} ${h.browLine + 6} C ${cx + hw - 10} ${h.hairline + 32} ${cx + 92} ${h.hairline + 6} ${cx + 30} ${h.hairline + 14} C ${cx - 24} ${h.hairline + 6} ${cx - 86} ${h.hairline + 24} ${cx - hw + 10} ${h.hairline + 34} Z`}
                   fill={`url(#hairGrad-${uid})`}
                 />
-                <path d={`M ${cx - 84} ${h.skullTop + 18} Q ${cx - 20} ${h.skullTop - 12} ${cx + 68} ${h.skullTop + 14}`} stroke={pal.hairGrey} strokeWidth="6" opacity="0.48" fill="none" strokeLinecap="round" />
-                <path d={`M ${cx - 46} ${h.skullTop + 42} Q ${cx + 12} ${h.skullTop + 16} ${cx + 78} ${h.hairline + 12}`} stroke={pal.hairHighlight} strokeWidth="3.5" opacity="0.40" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx - 48} ${h.skullTop - 18} Q ${cx - 42} ${h.hairline - 6} ${cx - 34} ${h.hairline + 10}`} stroke={pal.hairDark} strokeWidth="3" opacity="0.5" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx - 86} ${h.skullTop + 12} Q ${cx - 14} ${h.skullTop - 22} ${cx + 76} ${h.skullTop + 10}`} stroke={pal.hairGrey} strokeWidth="5.5" opacity="0.52" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx - 46} ${h.skullTop + 34} Q ${cx + 16} ${h.skullTop + 6} ${cx + 82} ${h.hairline + 8}`} stroke={pal.hairHighlight} strokeWidth="3.8" opacity="0.44" fill="none" strokeLinecap="round" />
               </>
             )}
 
             {(judgeId === 'judge_meera' || judgeId === 'judge_priya' || judgeId === 'judge_lakshmi') && (
               <>
+                {/* Modern glossy side-parted sleek bob / soft wave */}
                 <path
-                  d={`M ${cx - hw - 14} ${h.eyeLine + 24} C ${cx - hw - 18} ${h.skullTop - 22} ${cx - 56} ${h.skullTop - 40} ${cx} ${h.skullTop - 40} C ${cx + 56} ${h.skullTop - 40} ${cx + hw + 18} ${h.skullTop - 22} ${cx + hw + 14} ${h.eyeLine + 24} C ${cx + hw} ${h.hairline + 48} ${cx + 72} ${h.hairline + 12} ${cx + 8} ${h.hairline + 18} C ${cx - 64} ${h.hairline + 12} ${cx - hw} ${h.hairline + 48} ${cx - hw - 14} ${h.eyeLine + 24} Z`}
+                  d={`M ${cx - hw - 16} ${h.eyeLine + 24} C ${cx - hw - 20} ${h.skullTop - 26} ${cx - 60} ${h.skullTop - 46} ${cx + 4} ${h.skullTop - 46} C ${cx + 62} ${h.skullTop - 46} ${cx + hw + 20} ${h.skullTop - 26} ${cx + hw + 16} ${h.eyeLine + 24} C ${cx + hw + 2} ${h.hairline + 42} ${cx + 76} ${h.hairline + 8} ${cx + 10} ${h.hairline + 12} C ${cx - 60} ${h.hairline + 8} ${cx - hw - 2} ${h.hairline + 42} ${cx - hw - 16} ${h.eyeLine + 24} Z`}
                   fill={`url(#hairGrad-${uid})`}
                 />
-                <path d={`M ${cx - 82} ${h.skullTop + 22} Q ${cx - 24} ${h.skullTop - 8} ${cx + 54} ${h.skullTop + 12}`} stroke={pal.hairHighlight} strokeWidth="4.5" opacity="0.32" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx - 26} ${h.skullTop - 32} Q ${cx - 18} ${h.hairline - 10} ${cx - 12} ${h.hairline + 10}`} stroke={pal.hairDark} strokeWidth="3" opacity="0.45" fill="none" strokeLinecap="round" />
+                <path d={`M ${cx - 90} ${h.skullTop + 18} Q ${cx - 20} ${h.skullTop - 16} ${cx + 64} ${h.skullTop + 8}`} stroke={pal.hairHighlight} strokeWidth="4.8" opacity="0.38" fill="none" strokeLinecap="round" />
                 {judgeId === 'judge_lakshmi' && (
                   <>
                     {/* Delicate beaded spectacle chain */}
@@ -1306,10 +1314,12 @@ export function JudgeAvatar({
 
             {judgeId === 'judge_imran' && (
               <>
+                {/* Crisp modern tapered crop with clean side sweep */}
                 <path
-                  d={`M ${cx - hw - 2} ${h.browLine + 8} C ${cx - hw - 10} ${h.skullTop - 18} ${cx - 58} ${h.skullTop - 38} ${cx} ${h.skullTop - 36} C ${cx + 58} ${h.skullTop - 38} ${cx + hw + 10} ${h.skullTop - 18} ${cx + hw + 2} ${h.browLine + 8} C ${cx + hw - 12} ${h.hairline + 38} ${cx + 80} ${h.hairline + 14} ${cx + 12} ${h.hairline + 16} C ${cx - 56} ${h.hairline + 14} ${cx - hw + 10} ${h.hairline + 38} ${cx - hw - 2} ${h.browLine + 8} Z`}
+                  d={`M ${cx - hw - 1} ${h.browLine + 6} C ${cx - hw - 8} ${h.skullTop - 24} ${cx - 56} ${h.skullTop - 44} ${cx + 12} ${h.skullTop - 42} C ${cx + 66} ${h.skullTop - 42} ${cx + hw + 10} ${h.skullTop - 22} ${cx + hw + 1} ${h.browLine + 6} C ${cx + hw - 10} ${h.hairline + 34} ${cx + 82} ${h.hairline + 8} ${cx + 16} ${h.hairline + 12} C ${cx - 52} ${h.hairline + 10} ${cx - hw + 8} ${h.hairline + 34} ${cx - hw - 1} ${h.browLine + 6} Z`}
                   fill={`url(#hairGrad-${uid})`}
                 />
+                <path d={`M ${cx - 64} ${h.skullTop + 10} Q ${cx + 4} ${h.skullTop - 20} ${cx + 72} ${h.skullTop + 8}`} stroke={pal.hairHighlight} strokeWidth="4" opacity="0.34" fill="none" strokeLinecap="round" />
                 {/* Neat trimmed salt-and-pepper beard */}
                 <path
                   d={`M ${cx - jawHalf + 6} ${h.jawAngleY - 22} Q ${cx - jawHalf - 2} ${h.chinBottom - 4} ${cx} ${h.chinBottom + 18} Q ${cx + jawHalf + 2} ${h.chinBottom - 4} ${cx + jawHalf - 6} ${h.jawAngleY - 22} Q ${cx + 68} ${h.mouthLine + 20} ${cx + 42} ${h.mouthLine + 22} L ${cx - 42} ${h.mouthLine + 22} Q ${cx - 68} ${h.mouthLine + 20} ${cx - jawHalf + 6} ${h.jawAngleY - 22} Z`}

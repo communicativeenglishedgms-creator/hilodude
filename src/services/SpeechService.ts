@@ -1,4 +1,5 @@
 import type { Viseme } from '@/src/types';
+import { getVoiceProfileById, loadVoicePrefs } from '@/src/constants/voiceProfiles';
 
 interface SpeechRecognitionInstance {
   continuous: boolean;
@@ -132,7 +133,11 @@ class SpeechServiceImpl {
       rate?: number;
       lang?: string;
       preferFemale?: boolean;
+      profileId?: string;
+      voiceURI?: string;
+      englishOnly?: boolean;
       onViseme?: (v: Viseme) => void;
+      onWord?: (word: string, charIndex: number) => void;
       onEnd?: () => void;
     } = {}
   ): void {
@@ -144,15 +149,51 @@ class SpeechServiceImpl {
       return;
     }
 
+    const saved = loadVoicePrefs();
+    const profile = getVoiceProfileById(opts.profileId || saved.profileId);
+    const desiredLang = opts.englishOnly
+      ? 'en-IN'
+      : opts.lang || profile.preferredLang || 'en-IN';
+    const wantFemale =
+      opts.preferFemale !== undefined
+        ? opts.preferFemale
+        : profile.genderHint === 'female';
+
     const phrases = splitPhrases(text);
     const voices = window.speechSynthesis.getVoices();
-    const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-    const chosen =
-      enVoices.find((v) =>
-        opts.preferFemale ? /female|veena|heera|samantha|aria|zira/i.test(v.name) : /male|rishi|daniel|david|guy/i.test(v.name)
-      ) ||
-      enVoices.find((v) => v.lang.includes('IN')) ||
-      enVoices[0];
+
+    const pickVoice = (): SpeechSynthesisVoice | undefined => {
+      if (opts.voiceURI) {
+        const exact = voices.find((v) => v.voiceURI === opts.voiceURI);
+        if (exact && (!opts.englishOnly || exact.lang.toLowerCase().startsWith('en'))) return exact;
+      }
+      if (saved.customVoiceURI && !opts.voiceURI && !desiredLang.toLowerCase().startsWith('ta')) {
+        const custom = voices.find((v) => v.voiceURI === saved.customVoiceURI);
+        if (custom && (!opts.englishOnly || custom.lang.toLowerCase().startsWith('en'))) return custom;
+      }
+      if (!opts.englishOnly && desiredLang.toLowerCase().startsWith('ta')) {
+        const taVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ta'));
+        if (taVoice) return taVoice;
+      }
+      const inVoices = voices.filter((v) => v.lang.toLowerCase().includes('in') && v.lang.toLowerCase().startsWith('en'));
+      const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+      const pool = inVoices.length > 0 ? inVoices : enVoices;
+
+      for (const hint of profile.preferredVoiceNames) {
+        const m = pool.find((v) => v.name.toLowerCase().includes(hint));
+        if (m) return m;
+      }
+      const byGender = pool.find((v) =>
+        wantFemale
+          ? /female|veena|heera|lekha|samantha|aria|zira/i.test(v.name)
+          : /male|rishi|prabhat|daniel|david|guy/i.test(v.name)
+      );
+      return byGender || pool[0] || (opts.englishOnly ? enVoices[0] : voices[0]);
+    };
+
+    const chosen = pickVoice();
+    const effectivePitch = opts.pitch ?? profile.pitch ?? 1;
+    const effectiveRate = opts.rate ?? profile.rate ?? 0.96;
 
     let phraseIdx = 0;
 
@@ -166,9 +207,11 @@ class SpeechServiceImpl {
       }
       const phrase = phrases[phraseIdx++];
       const utter = new SpeechSynthesisUtterance(phrase.text);
-      utter.lang = opts.lang || 'en-IN';
-      utter.pitch = opts.pitch ?? 1;
-      utter.rate = opts.rate ?? 0.96;
+      utter.lang = desiredLang.toLowerCase().startsWith('ta') && chosen && !chosen.lang.toLowerCase().startsWith('ta')
+        ? 'en-IN'
+        : desiredLang;
+      utter.pitch = effectivePitch;
+      utter.rate = effectiveRate;
       if (chosen) utter.voice = chosen;
 
       let sawBoundary = false;
@@ -176,6 +219,7 @@ class SpeechServiceImpl {
         if (token !== this.activeToken) return;
         sawBoundary = true;
         const slice = phrase.text.slice(ev.charIndex).split(/\s+/)[0] || '';
+        opts.onWord?.(slice, ev.charIndex);
         this.scheduleWordVisemes(slice, opts.onViseme);
       };
 

@@ -32,38 +32,37 @@ export function WaitingHallScene({ candidateName, reducedMotion = false, onEnter
     let t3: number | undefined;
 
     if (reducedMotion) {
-      t1 = window.setTimeout(() => setPhase('call'), 400);
-      t2 = window.setTimeout(() => finishNow(), 1800);
+      t1 = window.setTimeout(() => setPhase('call'), 200);
+      t2 = window.setTimeout(() => finishNow(), 900);
       return () => {
         window.clearTimeout(t1);
         window.clearTimeout(t2);
       };
     }
 
-    // Gentle chime/paper rustle when hall opens
+    // Quick, calm 2.2-second entry cue so students don't wait around during calibration
     AmbienceService.playCue('paper');
 
     t1 = window.setTimeout(() => {
       setPhase('call');
-      SpeechService.speak(`${safeName}, please go in. The panel is ready.`, {
+      SpeechService.speak(`${safeName}, the panel is ready. Please step in.`, {
+        lang: 'en-IN',
+        englishOnly: true,
         pitch: 1.04,
-        rate: 0.96,
+        rate: 1.05,
         preferFemale: true,
-        onEnd: () => {
-          // Allow door phase to advance smoothly even if TTS ends early
-        },
       });
-    }, 1100);
+    }, 350);
 
     t2 = window.setTimeout(() => {
       setPhase('door');
       AmbienceService.playCue('chair');
-    }, 4900);
+    }, 1500);
 
     t3 = window.setTimeout(() => {
       setPhase('done');
       finishNow();
-    }, 6800);
+    }, 2200);
 
     return () => {
       window.clearTimeout(t1);
@@ -80,14 +79,14 @@ export function WaitingHallScene({ candidateName, reducedMotion = false, onEnter
       role="dialog"
       aria-label="Waiting hall"
     >
-      {/* Subtle Skip Button */}
+      {/* Prominent Instant Entry / Skip Button */}
       <button
         type="button"
         onClick={finishNow}
-        aria-label="Skip waiting hall"
-        className="absolute top-4 right-4 z-40 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-amber-100 text-xs sm:text-sm font-semibold transition-colors"
+        aria-label="Enter interview room immediately"
+        className="absolute top-4 right-4 z-40 inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold shadow-lg transition-colors"
       >
-        <span>Skip</span>
+        <span>Start Now</span>
         <SkipForward className="w-4 h-4" />
       </button>
 

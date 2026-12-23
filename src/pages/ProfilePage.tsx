@@ -30,6 +30,7 @@ import { RankEmblem } from '@/src/components/Progression/RankEmblem';
 import { DataService } from '@/src/services/DataService';
 import { formatInterviewLabel, formatShortDate } from '@/src/utils/helpers';
 import { getBuddyLine } from '@/src/constants/buddyLines';
+import { VoiceStudioPanel } from '@/src/components/Voice/VoiceStudioPanel';
 
 const CATEGORY_TABS: Array<{ id: 'all' | BadgeCategory; label: string }> = [
   { id: 'all', label: 'All (44)' },
@@ -570,6 +571,11 @@ export function ProfilePage() {
             );
           })}
         </div>
+      </section>
+
+      {/* Voice Studio — Tamil Nadu-friendly archetypes & device voice chooser */}
+      <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6">
+        <VoiceStudioPanel />
       </section>
 
       {/* Recent Activity Feed */}

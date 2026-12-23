@@ -6,9 +6,11 @@ import {
   LogOut,
   Mic,
   Moon,
+  PlayCircle,
   Sparkles,
   Sun,
   TrendingUp,
+  User as UserIcon,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -22,11 +24,20 @@ import { RoamingHelper } from '@/src/components/Avatar/RoamingHelper';
 import { BadgeArtwork } from '@/src/components/Badges/BadgeArtwork';
 import { HilodudeLogo } from '@/src/components/Brand/HilodudeLogo';
 
-const NAV_ITEMS: Array<{ route: AppRoute; label: string; icon: typeof Home }> = [
+const DESKTOP_NAV_ITEMS: Array<{ route: AppRoute; label: string; icon: typeof Home }> = [
   { route: 'home', label: 'Home', icon: Home },
   { route: 'interview', label: 'Interview', icon: Mic },
+  { route: 'learn', label: 'Learn', icon: PlayCircle },
   { route: 'practice', label: 'Practice', icon: BookOpen },
   { route: 'progress', label: 'Progress', icon: TrendingUp },
+];
+
+const MOBILE_NAV_ITEMS: Array<{ route: AppRoute; label: string; icon: typeof Home }> = [
+  { route: 'home', label: 'Home', icon: Home },
+  { route: 'interview', label: 'Interview', icon: Mic },
+  { route: 'learn', label: 'Learn', icon: PlayCircle },
+  { route: 'practice', label: 'Practice', icon: BookOpen },
+  { route: 'profile', label: 'Me', icon: UserIcon },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -73,9 +84,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <HilodudeLogo size="sm" className="sm:hidden" />
           </button>
 
-          {/* Desktop 4-item navigation */}
+          {/* Desktop 5-item navigation */}
           <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
-            {NAV_ITEMS.map(({ route: r, label, icon: Icon }) => {
+            {DESKTOP_NAV_ITEMS.map(({ route: r, label, icon: Icon }) => {
               const active = route === r || (r === 'practice' && route === 'grammar-fix') || (r === 'interview' && route === 'report');
               return (
                 <button
@@ -189,27 +200,31 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {/* Mobile 4-icon bottom nav */}
+      {/* Mobile 5-tab bottom nav with Android safe-area padding */}
       <nav
         aria-label="Bottom navigation"
-        className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 px-2 py-1.5 no-print"
+        className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] no-print"
       >
-        {NAV_ITEMS.map(({ route: r, label, icon: Icon }) => {
-          const active = route === r || (r === 'practice' && route === 'grammar-fix');
+        {MOBILE_NAV_ITEMS.map(({ route: r, label, icon: Icon }) => {
+          const active =
+            route === r ||
+            (r === 'practice' && route === 'grammar-fix') ||
+            (r === 'interview' && route === 'report') ||
+            (r === 'profile' && route === 'progress');
           return (
             <button
               key={r}
               onClick={() => setRoute(r)}
-              className={`flex flex-col items-center justify-center gap-1 py-2 rounded-xl font-semibold transition-colors ${
-                isKids ? 'text-sm' : 'text-xs'
+              className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl font-semibold transition-colors min-h-[48px] ${
+                isKids ? 'text-[11px]' : 'text-[11px]'
               } ${
                 active
                   ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              <Icon className={isKids ? 'w-6 h-6' : 'w-5 h-5'} />
-              <span>{label}</span>
+              <Icon className={isKids ? 'w-5 h-5' : 'w-5 h-5'} />
+              <span className="truncate">{label}</span>
             </button>
           );
         })}

@@ -26,6 +26,7 @@ import {
 } from '@/src/services/DataService';
 import { BADGES } from '@/src/constants/badges';
 import { uid } from '@/src/utils/helpers';
+import { saveRecentProfile } from '@/src/utils/recentProfiles';
 
 export interface ToastMessage {
   id: string;
@@ -353,6 +354,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         authError: null,
         loading: false,
       });
+      if (nextUser && nextUser.onboardingDone) {
+        saveRecentProfile({
+          displayName: nextUser.displayName,
+          level: nextUser.level,
+          levelNumber: nextUser.levelNumber,
+          streak: nextUser.streak,
+          lastRoute: nextRoute,
+        });
+      }
       debugLog('store hydrated from /api/me', { nextRoute });
     } catch (err) {
       const status = (err as { status?: number })?.status;
@@ -418,6 +428,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       authError: null,
       route: nextRoute,
     });
+    if (user && !goOnboarding) {
+      saveRecentProfile({
+        displayName: user.displayName,
+        level: user.level,
+        levelNumber: user.levelNumber,
+        streak: user.streak,
+        lastRoute: nextRoute,
+      });
+    }
     debugLog('store updated from login response', { userId: user.id, isNewUser, profileComplete, nextRoute });
 
     if (typeof window !== 'undefined') window.scrollTo(0, 0);

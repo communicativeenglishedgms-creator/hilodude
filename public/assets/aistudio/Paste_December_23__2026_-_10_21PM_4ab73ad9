@@ -1,0 +1,141 @@
+HILODUDE v4: 3D INTERVIEW, MOBILE-FIRST, ANIMATED GRAMMAR LESSONS, VOICES, ASK-BUDDY
+
+DO NOT TOUCH: login/auth, storage keys, api/ routing, vercel.json, /api/health, existing tables and user data. Database changes are additive only (new tables via ensureSchema, never drop or rename). Keep the Vercel + Turso deployment working. Gemini calls go through the existing server proxy (about 8 s timeout), so every call must be small and have a local fallback.
+
+HOW TO WORK
+- This builds on the v3 upgrade (interview engine, stages, verdict letter, Real-Life Talk scenes, Word of the Day, surprise features). Do NOT rewrite that logic. Put a RenderAdapter between the game logic (interview state machine, question engine, scenario engine) and the renderers, so the same logic drives either the new 3D renderer or the existing 2D renderer. If any v3 stage is unfinished, finish it first, then continue here.
+- Work in the stages of section 13. Finish and test each stage, report pass/fail, then continue. If you run out of room, finish the current stage completely and end with "Continue from Stage X".
+- No paid services, no copyrighted art, audio, voices or characters. All 3D art, textures and sounds are generated in code. All characters are original.
+
+=====================================================================
+0. STYLE REFERENCE (what to take from the picture I attached)
+=====================================================================
+The reference is a stylised 3D-cartoon avatar. Take only the STYLE, not a likeness: a chunky "toon-3D" look with a big expressive head (head about 1/3 of the body height), thick dark eyebrows, large glossy eyes with strong catchlights, a cheeky asymmetric grin, defined cheeks, short textured hair with a clear highlight band, light stubble, a hoodie with soft fabric folds, chunky sneakers, a soft rim light, glossy-but-soft shading with a gentle outline, and a relaxed playful pose (the character lies on a bed with a phone).
+- Create ORIGINAL characters in this style. Do not recreate any real person's face or likeness, and do not use the reference image itself in the app.
+- Use the playful lying-on-the-bed pose idea only for the buddy's own cosy room (section 10).
+- The judges use the same toon-3D style but are formal, kind and professional, with proper proportions of a stylised adult (head about 1/4.5 of body height so they look serious, not childish).
+
+=====================================================================
+1. 3D ENGINE ARCHITECTURE AND MOBILE PERFORMANCE
+=====================================================================
+- Use three.js (an exact pinned version at least two weeks old) with a thin React wrapper. No heavy extra libraries. Load three and every 3D scene with dynamic import(), so the first screen stays fast. Keep the 3D chunk under about 400 kB gzipped, excluding optional model files.
+- Look: toon shading with MeshToonMaterial and a 4-step gradient map, an inverted-hull outline (a slightly scaled back-face mesh, 1.2 to 2 px equivalent), a rim light, one warm key light, one cool fill, soft hemisphere ambient, no heavy post-processing. Fake soft shadows with blob shadow decals on medium and low tiers, real PCF soft shadow maps only on the high tier.
+- Graphics tiers, chosen automatically after a 2-second frame-time benchmark plus navigator.hardwareConcurrency and navigator.deviceMemory:
+  HIGH: 60 fps, DPR capped at 2, outlines, real shadows.
+  MEDIUM: 45 fps cap, DPR capped at 1.5, outlines, blob shadows.
+  LOW: 30 fps cap, DPR 1, flat toon without outlines, simplified geometry, fewer scene props.
+  FALLBACK: no WebGL, or a frame time above 50 ms on LOW, switch to the existing 2D renderer without losing state, with a small toast "Using lite mode".
+- Settings has ONE graphics control: Auto (default), High, Low. Remember the choice.
+- Lifecycle: pause rendering when the tab is hidden or the canvas is off-screen, handle webglcontextlost and webglcontextrestored by rebuilding the scene, dispose geometries, materials and textures on unmount, reuse one renderer for the whole app (a single shared WebGL context), and never create a new renderer per screen.
+- Everything procedural: no external textures. Build the fabrics, wood grain, wall paint and skin with canvas-generated textures (small, 256 px, reused) and vertex colours.
+- Optional asset path: if the host adds GLB files under /public/models/<character>.glb with standard morph-target names (ARKit 52 blendshapes or Oculus visemes: viseme_aa, viseme_E, viseme_I, viseme_O, viseme_U, viseme_PP, viseme_FF, blink, eyeLookUp/Down/In/Out, browInnerUp, mouthSmile, jawOpen), load them with the same animation system. If absent, use the procedural characters. Document names, scale (1 unit = 1 metre), and a licence note ("only add models you have the right to use") in a README section "3D art pack".
+
+=====================================================================
+2. 3D CHARACTER SYSTEM (procedural toon rig, shared by judges, NPCs, buddies)
+=====================================================================
+BODY AND SKELETON
+- One shared humanoid skeleton: root, hips, spine x3, neck x2, head, shoulders, upper arms, forearms, hands, fingers (3 bones x 4 fingers + 2 bones for the thumb per hand), jaw, eyes. Characters are "recipes" (parameter sets) that scale the same rig: height, shoulder width, head size, body type, skin tone, hair style, outfit set, accessories, voice profile.
+- Build the meshes in code: a sculpted head from a subdivided sphere with vertex displacement (jaw, cheekbones, brow ridge, nose, chin), ears, a nose with nostrils, lips with an upper and lower part, eyes (sclera, iris with a radial gradient texture, pupil, two catchlight quads that stay fixed relative to the light), eyelids (upper and lower, as separate skinned shells), brows (thick tapered ribbons with hair-stroke texture), teeth and tongue shown only on open mouth shapes, hair as layered clump meshes (a base cap plus 20 to 60 strand clumps with a highlight band), stubble as a subtle vertex-colour layer.
+- Facial morph targets (vertex morphs, all blendable at once): blinkL, blinkR, eyeSquint, browInnerUp, browDown, browOuterUp, mouthSmileL, mouthSmileR, mouthFrown, mouthPucker, jawOpen, and 9 visemes (rest, PP, FF, TH, DD, kk, CH, aa, E, I, O, U). Add the cheeky asymmetric grin as a preset used by the buddies.
+- Eyes (the biggest earlier complaint): the eye's visible width = 0.22 to 0.26 x head width for judges and up to 0.30 for buddies; the iris is 50 to 58% of the eye width; the upper lid covers 15 to 20% of the iris; catchlights always visible; eyes follow targets with a saccade (60 to 90 ms) and the head follows 120 to 200 ms later.
+- Neck: width 55 to 65% of the head width; a visible trapezius slope; the collar or hoodie neckline overlaps the neck base with no gap; the head pivots at the skull base.
+
+HANDS (fix the robotic look for good)
+- Real 3D hands: a skinned mesh with a palm, 4 fingers (3 bones), a thumb (2 bones plus a thenar bulge), rounded fingertips, nails, knuckle bumps, slightly different widths and lengths (index 0.95, middle 1.0, ring 0.93, little 0.75). Hand length (wrist to middle fingertip) = 0.85 to 1.0 x face height. Left and right hands are not exact mirrors.
+- 14 hand poses stored as finger-curl presets (per-joint rotations): restFlat, restLoose, clasped, penGrip, penWrite, openPalmExplain, openPalmOffer, chinRest, steeple, glassGrip, pagePinch, cuffTouch, handshakeOffer, phoneHold (used by buddies).
+- Motion rules: IK for the arms (2-bone IK with a soft elbow pole target), reaches follow a minimum-jerk curve with 40 ms of anticipation, 3 to 6% overshoot and a spring settle, proximal-to-distal delay (shoulder first, elbow +60 ms, wrist +90 ms, fingers staggered thumb first then index, middle, ring, little by +30 ms each), duration randomised by ±12%. Resting hands are never frozen: finger micro-movements, a tap or curl now and then, wrist roll ±2 degrees. Sleeve and cuff geometry follows the forearm with a slight bulge at the elbow bend.
+- Allowed gestures are only the poses listed. No pointing, no thumbs-up, no counting fingers, no random waving (buddies may wave, give a thumbs-up and high-five in their own friendly moves).
+
+OUTFITS (unique costumes that change)
+- Layered outfit meshes bound to the same skeleton, built in code with per-outfit colours and patterns: suit jacket, shirt with collar, tie, blazer, blouse, saree with a pallu drape (cloth strip with simple spring bones), bandhgala jacket, turban, cardigan, hoodie (for buddies and the user avatar), uniform shirts for scene NPCs (apron, railway staff jacket, waiter vest, doctor coat, bank shirt, hotel blazer).
+- 8 judges (carry over from v3: Dr. Arvind Mehta, Prof. Kavitha Rao, Mr. Daniel Fernandes, Dr. Meera Nair, Prof. Imran Qureshi, Ms. Priya Deshmukh, Dr. Harpreet Singh Gill, Dr. Lakshmi Venkatesh), each with at least 5 outfits, chosen by seeded rotation, never repeating within the last 3 sessions. Collars and necklines must align with the neck in every outfit (add a test).
+- Scene NPCs (grocery, railway, restaurant, clinic, airport, bank, hotel) and the receptionist use the same rig and recipe system.
+
+BUDDIES IN 3D (12 buddies)
+- Convert all 12 buddies to the toon-3D style using the shared rig with recipe variations (stocky village hero, masked acrobat, ninja, shield captain, inventor, wizard girl, round robot, dinosaur, fox, panda, rocket girl, tortoise). Non-human buddies use the same skeleton with extra bones (tail, ears, shell). Each keeps its personality, catchphrases and signature move.
+- Buddy behaviours (varied, never a single hopping loop): idle breathing, looking around, scratching the head, stretching, yawning, foot tapping, falling asleep after 60 s without input and waking with a stretch, eyes that follow the pointer or finger, a wave on login, a high-five on tap, celebration moves per buddy, comfort after a wrong answer, a point at the right option after a hint, a clap on a new badge, a proud pose on level-up. Use squash and stretch, anticipation, overshoot and eased blends everywhere.
+
+=====================================================================
+3. THE 3D INTERVIEW ROOM (primary focus)
+=====================================================================
+- A real 3D room, built in code, scaled in metres: floor with a rug, wood-panelled lower walls, painted upper walls, a ceiling with crown moulding, a big window (the sun direction rotates slowly through the session and drives the key light and a soft light patch on the wall and desk), a wooden door on the side wall (used for the entry and exit sequences), a bookshelf with varied books, a wall clock with a smooth sweeping second hand, framed certificates and a framed HILODUDE logo, a flag stand, a potted plant, a leather high-back chair, a polished desk with a reflective top (a cheap fake reflection), a name plate, a notepad and pen, a glass of water (transparent material), a desk lamp (a real point light with a gentle flicker), a stack of papers.
+- Ceiling fan in true 3D, centred above the desk: hub at x = 0 (the room centre line, exactly above the judge's head centre), a short downrod, a canopy plate, a bowl-shaped motor housing, 3 slightly curved wide blades on bracket arms with screws. Rotate the blades with elapsed time (angle = omega x seconds), 0.75 revolutions per second, with a 3-second spin-up when the room opens. Show motion blur with a faint translucent disc plus 6 ghost blade copies of decreasing opacity. A faint moving shadow on the ceiling and a slow light flicker on the wall. Add the tests: fan hub x within 1% of the judge head x in screen space on every viewport, fully inside the view, all blades attached to brackets, no jitter.
+- Seating: judge behind the desk, centred. In a panel session (only when a scenario asks for it) 3 judges sit side by side, but the default stays ONE-ON-ONE.
+- Camera direction (like a film, automatic, no user choices):
+  Entry: wide establishing shot with a slow dolly-in while the door opens.
+  Question: a medium close-up of the judge (head and shoulders plus the desk edge), a slow 3% push-in during the question.
+  Listening: an over-the-shoulder shot from behind the user's avatar toward the judge, plus occasional cutaways (notepad, the judge's hand writing, the clock) of about 1.2 s.
+  Thinking pause: a slight pull-back.
+  Verdict: a close-up with a shallow depth-of-field feel (blurred background layers).
+  Use eased camera moves (never snaps), a subtle handheld drift of ±0.15 degrees, and no cut within 2 s of the previous one.
+- Portrait and landscape cameras: in portrait the vertical FOV widens and the judge is framed so head width is at least 38% of the screen width; in landscape at least 14%. Recompute on resize and orientation change.
+- Ambient sound: keep the v3 room tone, fan hum synced to the fan's angular speed, clock tick, corridor sounds, paper, pen, glass clink, chair creak, door knock and handle. It starts after a tap, ducks while anyone speaks, and has one remembered mute toggle.
+
+=====================================================================
+4. INTERVIEW ANIMATION BEHAVIOURS (3D)
+=====================================================================
+Reuse the v3 behaviour state machine (IDLE, SPEAKING, LISTENING, THINKING, NOTE_TAKING, DRINKING, READING, REACTING, plus ENTERING and LEAVING), now driving the 3D rig through springs and layered noise.
+- Springs for every joint and morph (head, eyes, brows, lids, jaw, shoulders, arms, fingers) so nothing teleports. Add layered smooth noise for breathing (4.2 s, varying 15%), a micro head drift (±1.2 degrees), a torso sway, pupil hippus, and blink timing (2.8 to 6.5 s random; a double blink 1 in 8; a slow blink 1 in 10; a blink after each large gaze shift).
+- SPEAKING: viseme morphs from the voice, eyes on the camera with a glance away every 3 to 5 s, brow raises on stressed words, a head nod or tilt at phrase ends, one small gesture every 5 to 8 s (openPalmExplain, openPalmOffer, steeple), hands back to rest between gestures. A short pause and a tiny breath after commas and full stops.
+- LISTENING: steady kind eye contact, micro-nods only at the user's pauses or volume peaks (at most one per 3 s), a brow lift at emphasis, a forward lean after 10 s of continuous speech, a chin rest or pen touch once per 20 to 30 s, a quick note every 12 to 18 s. No drinking, no big gestures, mouth closed.
+- DRINKING: rare, never while the user speaks, at most once per 3 minutes, a 4 s timeline (gaze to the glass, reach, glassGrip, lift with the head tilting back 8 degrees, a sip with a throat movement, lower, place with a soft clink, return to rest).
+- ENTERING and LEAVING: the door opens, the judge stands for the greeting with a polite nod or a handshakeOffer, sits with a chair creak; at the end stands again, nods, and the user's avatar leaves through the door.
+- Never play the same sub-action twice in a row, use weighted random scheduling with cooldowns, run joint speed limits (head 120 degrees/s, forearm 250 degrees/s), and respect "reduce motion" (then only breathing, blinking and lip-sync, with the camera static).
+
+=====================================================================
+5. THE USER'S OWN 3D AVATAR
+=====================================================================
+- A simple avatar maker (one screen, big buttons): skin tone (8), hair style (10) and colour (8), outfit (formal shirt, blazer, hoodie, kurta, saree for the interview scenes), face shape (3), glasses (on/off). Saved to the profile.
+- Shown from behind in the over-the-shoulder shots, sitting on a chair opposite the judge, with listening and speaking animations (a slight head turn, nods, a gesture synced to the user's voice activity). In Real-Life Talk scenes, the avatar stands at the counter.
+- In Camera + Mic mode, the avatar stays 3D (the camera feed stays in a small tile, never stored).
+
+=====================================================================
+6. MOBILE-FIRST RESPONSIVE OVERHAUL (Android fixes)
+=====================================================================
+PROBLEM: parts of the interface do not show on Android phones (controls or panels cut off, content hidden behind the browser bar or keyboard). Fix everywhere, with the interview room first:
+- Viewport: <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">. Use dvh/svh units (with a JS fallback from window.visualViewport.height written to a --app-height CSS variable) instead of 100vh. Respect env(safe-area-inset-*) on all edges.
+- Layout: mobile-first CSS, no fixed pixel widths, no horizontal scroll, min tap target 48x48 px, 8 px spacing grid, font size at least 16 px for inputs (prevents zoom), no hover-only controls, long labels wrap.
+- Interview room on phones (portrait): the 3D canvas fills the screen. A slim top bar (question counter, progress, timer, sound toggle). A bottom dock with 5 big buttons (Repeat, Speak, Type, Hint, End) with icons and short labels, always visible above the gesture bar. Captions appear as a compact 2-line strip above the dock and expand to a bottom sheet on tap. The live transcript is a one-line ticker above the dock. The candidate camera tile is a draggable 72x96 px chip. Landscape: the dock moves to the right edge as a vertical column and captions go to the bottom-left.
+- The virtual keyboard: when "Type" is tapped, a bottom sheet rises above the keyboard using visualViewport, and the 3D scene shrinks to the top half.
+- Android specifics: navigator.wakeLock keeps the screen on during interviews and lessons; overscroll-behavior: none inside the room and lesson player; unlock audio with the first tap (resume the AudioContext and speechSynthesis); handle the permission prompts with the explain-first screens we have; offer a fullscreen button (Fullscreen API where supported); handle orientation changes without losing state; pause 3D, the camera and the mic when the app goes to the background and resume cleanly.
+- Navigation on phones: a 5-tab bottom bar (Home, Interview, Learn, Practice, Me). Tablets and desktops get a left rail. Admin screens use responsive tables that turn into cards on phones.
+- Test viewports and report screenshots (or layout assertions) for 360x640, 360x780, 390x844, 412x915, 412x915 landscape, 768x1024 and 1366x768. Every primary button must be visible without scrolling inside the room, the lesson player and the Ask Buddy sheet.
+
+=====================================================================
+7. LEARN TAB: ANIMATED GRAMMAR LESSONS (separate column in the app)
+=====================================================================
+New top-level tab "Learn". Honest scope: these are animated lessons rendered in the app by a lesson engine (not exported video files). They play like videos, with a player, narration and captions. Add an optional "Record this lesson" button using MediaRecorder where supported, so the host can export a WebM, and mark it as optional.
+
+LEARN HOME
+- Courses in rows: "Parts of Speech", "Tenses", "Sentence Building", "Tricky Grammar", "Speaking Skills (Interview English)", "Common Mistakes". A progress ring per course, a "Continue" card, "Lesson of the day", search, and filters by level. Lessons are locked by recommendation only, never by force.
+
+LESSON PLAYER (works great on phones)
+- A 16:9 stage (on phones, a 4:5 stage that fills the width) with a 3D buddy presenter in a corner, plus playback controls: play/pause, replay scene, +/- 10 s, scrub bar with scene markers, speed (0.75x, 1x, 1.25x), captions on or off, language toggle (English, Tamil explanation, both), and "Ask the buddy" (opens section 9 with the lesson as context).
+- Narration with the chosen buddy voice (section 8). Highlight each word in the caption using speechSynthesis boundary events, with a timer fallback. If voice is unavailable, play silently with captions.
+- After each lesson: a 5-question "Try it" check (drag the word, pick the correct sentence, fix the mistake, speak the sentence with the mic), instant feedback, XP, a lesson-complete badge, "Next lesson" and "Practice this in an interview" links. Save progress and the last position to the database.
+
+LESSON ENGINE (data-driven)
+- Each lesson is a JSON script: { id, course, title, titleTa, level, durationSec, scenes:[{ id, narrationEn, narrationTa, caption, stage:[objects], timeline:[{ t, action, target, params }] }], check:[questions] }. Validate with a schema at build time.
+- Stage objects: chunky word tiles, letter blocks, colour-coded labels (noun blue, verb red, adjective green, adverb orange, preposition purple, conjunction teal, pronoun pink), arrows, brackets, highlight sweeps, a number line, a TIMELINE TRACK for tenses (past, now, future with a moving marker), morphing words (play to played to will play), a sentence builder where tiles slide into the right order, "mistake to fix" red cross and green tick animations, mini scenes where the buddy acts out the meaning (eating, ate, will eat; "is raining" with a rain cloud), and speech bubbles.
+- Actions: appear, slide, morph, highlight, shake, pulse, split, merge, swap, strike, tick, camera zoom, buddy emote, sound cue. Everything eased, with squash and stretch on tiles. The renderer is Canvas 2D or SVG with a small custom timeline (no heavy libraries); the buddy presenter uses the 3D rig on MEDIUM or HIGH, and the 2D buddy on LOW.
+- Each lesson: 60 to 120 seconds, 3 to 6 scenes, in this order: a hook (a real-life situation), the rule shown with colour and motion, 3 examples, a "common mistake" scene, and a recap in one sentence.
+
+LESSON LIST (write all of them by hand; none generated at runtime)
+Parts of speech: nouns; pronouns; verbs; adjectives; adverbs; prepositions; conjunctions; interjections.
+Basics: articles (a, an, the); singular and plural; countable and uncountable; possessives; sentence types (statement, question, command, exclamation); subject and predicate; punctuation (full stop, comma, question mark, apostrophe).
+Tenses (12): simple present; present continuous; present perfect; present perfect continuous; simple past; past continuous; past perfect; past perfect continuous; simple future; future continuous; future perfect; "will" vs "going to".
+Tricky grammar: subject-verb agreement; modals (can, could, may, might, must, should); active and passive voice; direct and indirect speech; conditionals (zero to third); question tags; WH-questions; comparatives and superlatives; prepositions of time (in, on, at); prepositions of place; phrasal verbs basics.
+Speaking skills: how to introduce yourself; the STAR method for answers; polite phrases for interviews; linking words (first, because, for example, finally); removing filler words; speaking clearly and slowly.
+Common mistakes (very common in Indian English): "discuss about", "return back", "cope up", "I am having a doubt", "myself John", "more better", "he don't", "one of my friend", with the fix shown as an animated before-and-after.
+Total at least 56 lessons. If time runs short, complete the first 20 (parts of speech, articles, tenses, subject-verb agreement, speaking skills) and say which remain.
+- Admin: an optional "Generate lesson with AI" button that drafts a lesson JSON through the Gemini proxy from a topic, validates it against the schema, previews it in the player, and only publishes after the admin approves. Admin-published lessons are stored in the database and appear under "New".
+
+=====================================================================
+8. VOICES (familiar, friendly, including Tamil)
+=====================================================================
+IMPORTANT RULES: do NOT imitate or clone any real person's voice (actors, politicians, YouTubers, singers). Do not name celebrities. Give each buddy an ORIGINAL character voice that feels familiar through archetype, accent and speaking style.
+- Speech engine: the browser's speechSynthesis (free), with voices chosen by language and quality. Provide English (en-IN first, then en-GB, en-US), Tamil (ta-IN), and Hindi (hi-IN). Optionally, if a speech-generation model is available through the Gemini proxy on the free tier, use it for short lines and cache the audio per line in memory and in the database (never block on it; fall back to speechSynthesis after 3 seconds).
+- Voice Studio screen (in Settings and in buddy selection): lists the voices actually installed on the device, with a "Hear it" button for each, and shows a help card when Tamil is missing ("On Android: Settings, General management, Text-to-speech output, Google engine, Install voice data, Tamil"). Never fail silently: if no Tamil voice exists, show Tamil as captions only and speak English.
+- 12 voice profiles, one default per buddy, each defined as { lang, preferred voice name list, pitch, rate, volume, pause style, catchphrase style }. Archetypes (original names): "Cool Anna" (relaxed, mid-low pitch, quick banter), "Sweet Akka" (warm, gentle, medium pitch), "Wise Thatha" (slow, deep, thoughtful), "Little Chellam" (high pitch, bouncy), "Hero Thambi" (energetic, confident), "Teacher Madam" (clear, patient, measured), "Fun Mama" (jokey, big pauses), "Robo Voice" (flat, slightly metallic via a pitch and rate trick), "Dino Rumble" (deep and playful), "Sleepy Tortoise" (very slow, soft), "Rocket Rani" (fast, excited), "Panda Pal" (soft, round). The user can reassign any buddy's voice, and can pick the language mix: English, Tamil, or Tanglish (a mix; the Tanglish text is written in Latin letters and spoken by the best available voice).
+- Every spoken line exists as text with a language tag, so captions always match. Tamil text uses a font stack with Noto Sans Tamil and system Tamil fonts. Keep numbers, names and English terms inside Tamil lines readable.
+- Speech recognition: the interview stays English (en-IN). Ask-

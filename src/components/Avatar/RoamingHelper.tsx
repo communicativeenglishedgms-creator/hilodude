@@ -13,7 +13,6 @@ import {
   PlayCircle,
   Sparkles,
   TrendingUp,
-  User,
   Volume2,
   VolumeX,
   X,
@@ -89,6 +88,12 @@ export function RoamingHelper({ onOpenTamilZone }: RoamingHelperProps) {
   const isLiveInterview = route === 'interview-live';
 
   const currentTip = useMemo(() => {
+    if (route === 'learn') {
+      return 'Watch the moving pictures, tap "Reveal Hint" if you get stuck, and try the Word Builder game before the quiz!';
+    }
+    if (route === 'grammar-fix') {
+      return 'Spot one clue at a time! Tap the word chips to snap the sentence together, then click Check My Fix.';
+    }
     return (
       primary.routeTips[route] ||
       primary.routeTips.home ||
@@ -479,9 +484,10 @@ export function RoamingHelper({ onOpenTamilZone }: RoamingHelperProps) {
               {[
                 { label: 'Home', icon: Home, onClick: () => handleNavigate('home') },
                 { label: 'Interview', icon: Mic, onClick: () => handleNavigate('interview') },
+                { label: 'Learn', icon: Sparkles, onClick: () => handleNavigate('learn') },
                 { label: 'Practice', icon: BookOpen, onClick: () => handleNavigate('practice') },
                 {
-                  label: 'Tamil Zone',
+                  label: 'Language Learn',
                   icon: Languages,
                   onClick: () => {
                     setOpen(false);
@@ -489,7 +495,6 @@ export function RoamingHelper({ onOpenTamilZone }: RoamingHelperProps) {
                   },
                 },
                 { label: 'Progress', icon: TrendingUp, onClick: () => handleNavigate('progress') },
-                { label: 'Profile', icon: User, onClick: () => handleNavigate('profile') },
               ].map((nav) => (
                 <button
                   key={nav.label}

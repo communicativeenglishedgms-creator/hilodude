@@ -17,6 +17,7 @@ import type { ScenarioDef } from '@/src/constants/scenarios';
 import { loadScenarioProgress, RealLifeTalkHub } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
 import { ScenarioPreview } from '@/src/components/RealLifeTalk/ScenarioPreview';
 import { VoiceClarityCheck } from '@/src/components/InterviewRoom/VoiceClarityCheck';
+import { VoiceStudioPanel } from '@/src/components/Voice/VoiceStudioPanel';
 import type { ConversationMode } from '@/src/services/RealLifeConversationEngine';
 import { JUDGE_ROTATION } from '@/src/constants/config';
 
@@ -410,6 +411,11 @@ export function InterviewSetupPage() {
 
           {/* Interactive Voice Clarity Check (live RMS, noise floor, clipping & speech clarity) */}
           <VoiceClarityCheck compact />
+
+          {/* Quick English Voice Picker (Interview Room is English only) */}
+          <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
+            <VoiceStudioPanel compact englishOnly />
+          </div>
 
           {/* Friendly Lock-Icon Fix Guide when blocked */}
           {(errorMsg || (captureMode === 'camera_mic' && camPerm === 'denied') || micPerm === 'denied') && (

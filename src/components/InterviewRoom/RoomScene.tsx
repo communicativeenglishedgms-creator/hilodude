@@ -7,6 +7,7 @@ import { computeJudgeFrameSize } from '@/src/components/Avatar/judgeRigData';
 import type { SoundCueType } from '@/src/components/Avatar/GestureScheduler';
 import { CeilingFan3D } from './CeilingFan3D';
 import { ThreeInterviewerScene } from './ThreeInterviewerScene';
+import type { InterviewActionCue } from './ThreeInterviewerRig';
 
 interface RoomSceneProps {
   judgeId: JudgeId;
@@ -17,6 +18,7 @@ interface RoomSceneProps {
   micLevel: number;
   micPeak: boolean;
   reducedMotion: boolean;
+  actionCue?: InterviewActionCue | null;
   subtitleText: string;
   onSoundCue?: (cue: SoundCueType) => void;
   children?: ReactNode;
@@ -54,6 +56,7 @@ export function RoomScene({
   micLevel,
   micPeak,
   reducedMotion,
+  actionCue,
   subtitleText,
   onSoundCue,
   children,
@@ -136,6 +139,7 @@ export function RoomScene({
               viseme={viseme}
               micLevel={micLevel}
               reducedMotion={reducedMotion}
+              actionCue={actionCue}
               onWebGLUnavailable={handleWebGLUnavailable}
               className="w-full h-full"
             />

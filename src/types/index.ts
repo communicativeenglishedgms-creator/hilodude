@@ -510,6 +510,7 @@ export type AppRoute =
   | 'interview-live'
   | 'report'
   | 'practice'
+  | 'learn'
   | 'grammar-fix'
   | 'progress'
   | 'profile'

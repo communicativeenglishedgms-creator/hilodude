@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Sparkles, Volume2, Wrench } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Lightbulb, Sparkles, Volume2, Wrench } from 'lucide-react';
 import type { Mistake } from '@/src/types';
 import { useAppStore } from '@/src/store/useAppStore';
 import { GRAMMAR_TOPICS } from '@/src/constants/config';
 import { GRAMMAR_TIPS } from '@/src/constants/badges';
 import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
+import { GrammarSceneArt, resolveGrammarVisual } from '@/src/components/Learn/GrammarSceneArt';
 import { DataService } from '@/src/services/DataService';
 import { SpeechService } from '@/src/services/SpeechService';
 import { todayISO } from '@/src/utils/helpers';
@@ -56,11 +57,24 @@ export function GrammarFixPage() {
   const [idx, setIdx] = useState(0);
   const [answer, setAnswer] = useState('');
   const [checked, setChecked] = useState<null | 'right' | 'hint'>(null);
+  const [showRule, setShowRule] = useState(false);
   const [fixedCount, setFixedCount] = useState(0);
   const [done, setDone] = useState(false);
 
   const current = items[idx];
   const tip = current ? GRAMMAR_TIPS[current.type] || GRAMMAR_TIPS.grammar : GRAMMAR_TIPS.grammar;
+
+  // Build quick tappable word chips from the corrected sentence so kids can build or type
+  const wordChips = useMemo(() => {
+    if (!current) return [];
+    const words = current.corrected.replace(/[.!?]+$/g, '').split(/\s+/).filter(Boolean);
+    const out = [...words];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = (i * 3 + idx + 1) % out.length;
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }, [current, idx]);
 
   async function saveTopicMastery(topic: string, success: boolean) {
     const existing = grammarProgress.find((g) => g.topic === topic);
@@ -101,7 +115,9 @@ export function GrammarFixPage() {
     if (!current || !answer.trim()) return;
     const userNorm = normalize(answer);
     const targetNorm = normalize(current.corrected);
-    const isClose = userNorm === targetNorm || (targetNorm.length > 6 && userNorm.includes(targetNorm.slice(0, Math.floor(targetNorm.length * 0.78))));
+    const isClose =
+      userNorm === targetNorm ||
+      (targetNorm.length > 6 && userNorm.includes(targetNorm.slice(0, Math.floor(targetNorm.length * 0.78))));
 
     if (isClose) {
       setChecked('right');
@@ -122,12 +138,13 @@ export function GrammarFixPage() {
     setIdx((i) => i + 1);
     setAnswer('');
     setChecked(null);
+    setShowRule(false);
   }
 
   if (done) {
     return (
-      <div className="max-w-xl mx-auto text-center rounded-[32px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-9 shadow-sm space-y-5">
-        <div className="flex justify-center">
+      <div className="max-w-xl mx-auto text-center rounded-[32px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-9 shadow-sm space-y-5 quiz-pop-yes">
+        <div className="flex justify-center gram-bob">
           <BuddyAvatar buddyId={user?.buddyId || 'balu'} emotion="happy" activity="speaking" size="xl" customBuddies={settings.customBuddies} />
         </div>
         <h1 className="font-display font-bold text-3xl">Nice work fixing {fixedCount} of {items.length}!</h1>
@@ -177,29 +194,95 @@ export function GrammarFixPage() {
 
       {/* Interactive Fix Card */}
       {current && (
-        <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-5">
+        <section
+          className={`rounded-3xl bg-white dark:bg-slate-900 border-2 p-6 sm:p-8 shadow-sm space-y-5 transition-colors ${
+            checked === 'right'
+              ? 'border-emerald-400 quiz-pop-yes'
+              : checked === 'hint'
+                ? 'border-amber-400 quiz-wiggle-no'
+                : 'border-slate-200 dark:border-slate-800'
+          }`}
+        >
           <div className="flex items-center justify-between flex-wrap gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
               <Wrench className="w-3.5 h-3.5" />
               {current.type}
             </span>
-            <button
-              onClick={() => SpeechService.speak(current.corrected, { rate: 0.92 })}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline"
-            >
-              <Volume2 className="w-4 h-4" />
-              Hear the right version
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setShowRule((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-xs font-extrabold text-amber-800 dark:text-amber-200"
+              >
+                <Lightbulb className="w-3.5 h-3.5" />
+                {showRule ? 'Hide Rule' : 'Reveal Rule'}
+              </button>
+              <button
+                type="button"
+                onClick={() => SpeechService.speak(current.corrected, { englishOnly: true, rate: 0.92 })}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline"
+              >
+                <Volume2 className="w-4 h-4" />
+                Hear it
+              </button>
+            </div>
           </div>
+
+          {/* Animated Topic Visual */}
+          <GrammarSceneArt
+            visual={resolveGrammarVisual(current.type)}
+            tensePosition={current.type === 'tenses' ? 'past' : 'now'}
+          />
+
+          {/* Click-to-reveal rule card */}
+          {showRule && (
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 p-3.5 text-xs sm:text-sm font-semibold text-amber-950 dark:text-amber-100 quiz-pop-yes">
+              <strong className="uppercase text-[11px] tracking-wider block mb-0.5 text-amber-700 dark:text-amber-300">
+                Quick Grammar Clue
+              </strong>
+              {tip.rule}
+            </div>
+          )}
 
           <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-900 p-4">
             <p className="text-xs font-bold uppercase text-rose-600 dark:text-rose-400 mb-1">Fix this sentence</p>
             <p className="text-lg font-medium text-slate-900 dark:text-slate-100">{current.original}</p>
           </div>
 
+          {/* Tap-to-add Word Chips */}
+          <div className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Tap words to build quickly (or type below):
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {wordChips.map((word, i) => (
+                <button
+                  key={`${word}-${i}`}
+                  type="button"
+                  onClick={() => {
+                    setAnswer((prev) => `${prev ? prev.trim() + ' ' : ''}${word}`);
+                    if (checked === 'hint') setChecked(null);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-100 dark:bg-slate-800 dark:hover:bg-indigo-900 border border-slate-300 dark:border-slate-600 text-xs font-extrabold text-slate-800 dark:text-slate-100 transition-colors"
+                >
+                  + {word}
+                </button>
+              ))}
+              {answer && (
+                <button
+                  type="button"
+                  onClick={() => setAnswer('')}
+                  className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="space-y-2">
             <label htmlFor="fix-input" className="text-sm font-semibold text-slate-600 dark:text-slate-300 block">
-              Write the corrected sentence:
+              Your corrected sentence:
             </label>
             <input
               id="fix-input"
@@ -212,7 +295,7 @@ export function GrammarFixPage() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void checkFix();
               }}
-              placeholder="Type the neat sentence here..."
+              placeholder="Type or tap the clean sentence here..."
               className="w-full px-4 py-3.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base font-medium focus:border-indigo-500"
             />
           </div>
@@ -246,7 +329,7 @@ export function GrammarFixPage() {
           </div>
 
           {checked === 'right' && (
-            <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-4 flex items-start gap-3">
+            <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-4 flex items-start gap-3 quiz-pop-yes">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div className="text-sm">
                 <p className="font-bold text-emerald-800 dark:text-emerald-300">Spot on!</p>

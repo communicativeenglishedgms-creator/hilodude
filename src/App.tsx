@@ -19,6 +19,7 @@ import { LevelUpModal } from '@/src/components/Progression/LevelUpModal';
 import { HatTrickDanceModal } from '@/src/components/Celebration/HatTrickDanceModal';
 
 const TamilEnglishZone = lazy(() => import('@/src/components/TamilZone/TamilEnglishZone'));
+const LearnHub = lazy(() => import('@/src/components/Learn/LearnHub'));
 
 export default function App() {
   const {
@@ -108,6 +109,16 @@ export default function App() {
           <ProgressPage />
         ) : route === 'profile' ? (
           <ProfilePage />
+        ) : route === 'learn' ? (
+          <Suspense
+            fallback={
+              <div className="py-20 text-center text-sm font-semibold text-slate-500">
+                Loading Animated Grammar Studio...
+              </div>
+            }
+          >
+            <LearnHub />
+          </Suspense>
         ) : route === 'tamil-zone' ? (
           <Suspense
             fallback={
