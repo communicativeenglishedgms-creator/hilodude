@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
+  Compass,
   Download,
   Flame,
   Lock,
@@ -57,6 +58,7 @@ export function ProfilePage() {
     setPrefs,
     setActiveReport,
     setRoute,
+    startTour,
     applyXpResult,
     pushToast,
     logout,
@@ -301,14 +303,25 @@ export function ProfilePage() {
             </button>
             <button
               onClick={() => setShowBuddyPicker((v) => !v)}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-sm font-bold whitespace-nowrap"
+              className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-sm font-bold whitespace-nowrap"
             >
               <Sparkles className="w-4 h-4" />
               {showBuddyPicker ? 'Close Buddy Picker' : 'Switch Buddy'}
             </button>
             <button
+              type="button"
+              onClick={() => {
+                setRoute('home');
+                window.setTimeout(() => startTour(), 120);
+              }}
+              className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-amber-300 hover:bg-amber-200 text-slate-950 text-sm font-extrabold whitespace-nowrap shadow-md"
+            >
+              <Compass className="w-4 h-4" />
+              Show tour again
+            </button>
+            <button
               onClick={() => void logout()}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-2xl text-rose-100 hover:bg-rose-500/30 text-xs font-semibold whitespace-nowrap"
+              className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-2xl text-rose-100 hover:bg-rose-500/30 text-xs font-semibold whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign out

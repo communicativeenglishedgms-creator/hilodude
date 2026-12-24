@@ -10,12 +10,19 @@ import type {
   QuizAttempt,
   Report,
   ResumableInterview,
+  SafetyReportItem,
   SavedWordRecord,
   TeacherNote,
   TopicType,
   User,
   XpBreakdownItem,
 } from '@/src/types';
+
+export interface ServerCapabilities {
+  ai: { enabled: boolean; provider: string; mode: 'provider' | 'scripted' };
+  tts: { enabled: boolean; provider: string; mode: 'neural' | 'browser_backup' };
+  stt: { enabled: boolean; provider: string; mode: 'server' | 'browser_backup' };
+}
 
 export interface UserPrefsRecord {
   buddyAccessory?: string;
@@ -50,12 +57,15 @@ export interface HealthResponse {
   dbReachable: boolean;
   tables: string[];
   secrets: {
-    GEMINI_API_KEY: boolean;
+    AI_API_KEY?: boolean;
+    TTS_API_KEY?: boolean;
+    STT_API_KEY?: boolean;
     AUTH_SECRET: boolean;
     ADMIN_PASSCODE: boolean;
     TURSO_DATABASE_URL?: boolean;
     TURSO_AUTH_TOKEN?: boolean;
   };
+  capabilities?: ServerCapabilities;
   version: string;
   apiMissing?: boolean;
 }
@@ -118,6 +128,12 @@ export function buildAuthHeaders(extra?: HeadersInit): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz) headers['x-timezone'] = tz;
+  } catch {
+    // ignore environments without Intl timezone support
+  }
   if (extra) {
     if (extra instanceof Headers) {
       extra.forEach((v, k) => { headers[k] = v; });
@@ -241,10 +257,19 @@ export const DataService = {
     return apiFetch<AppSettings>('/api/public-settings');
   },
 
-  async continueAuth(username: string, pin: string): Promise<AuthContinueResponse> {
+  async continueAuth(
+    username: string,
+    pin: string,
+    opts?: { isChild?: boolean; parentConsent?: boolean }
+  ): Promise<AuthContinueResponse> {
     const res = await apiFetch<AuthContinueResponse>('/api/auth/continue', {
       method: 'POST',
-      body: JSON.stringify({ username, pin }),
+      body: JSON.stringify({
+        username,
+        pin,
+        ...(opts?.isChild !== undefined ? { isChild: opts.isChild } : {}),
+        ...(opts?.parentConsent !== undefined ? { parentConsent: opts.parentConsent } : {}),
+      }),
     });
     if (res.token) setAuthToken(res.token);
     return res;
@@ -273,7 +298,9 @@ export const DataService = {
   },
 
   async updateProfile(
-    patch: Partial<Pick<User, 'level' | 'goal' | 'buddyId' | 'weeklyGoal' | 'onboardingDone'>>
+    patch: Partial<
+      Pick<User, 'level' | 'goal' | 'buddyId' | 'weeklyGoal' | 'onboardingDone' | 'hasSeenTutorial'>
+    >
   ): Promise<{ user: User }> {
     return apiFetch(
       '/api/profile',
@@ -527,5 +554,21 @@ export const DataService = {
       method: 'PUT',
       body: JSON.stringify(settings),
     });
+  },
+
+  async getCapabilities(): Promise<ServerCapabilities> {
+    return apiFetch<ServerCapabilities>('/api/capabilities');
+  },
+
+  async submitSafetyReport(payload: { context: string; messageText: string; reason: string }): Promise<{ ok: boolean; id: string }> {
+    return apiFetch('/api/safety/report', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // --- Admin Safety Reports ---
+  async getAdminSafetyReports(): Promise<{ reports: SafetyReportItem[] }> {
+    return apiFetch('/api/admin/safety-reports');
   },
 };

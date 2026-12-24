@@ -41,10 +41,11 @@ export const PdfService = {
     y = 114;
 
     writeWrapped('Skill Scores (out of 10)', 13, true, [15, 23, 42]);
+    const fmtScore = (v: number | null | undefined) => (typeof v === 'number' ? String(v) : 'Not scored yet');
     const scoreRows = [
-      `Grammar: ${report.scores.grammar}   |   Vocabulary: ${report.scores.vocabulary}   |   Fluency: ${report.scores.fluency}`,
-      `Clarity: ${report.scores.clarity}   |   Confidence: ${report.scores.confidence}   |   Relevance: ${report.scores.relevance}`,
-      `Time Mgmt: ${report.scores.timeManagement}   |   Depth: ${report.scores.depth}${report.scores.bodyLanguage !== null ? `   |   Body Language: ${report.scores.bodyLanguage}` : ''}`,
+      `Grammar: ${fmtScore(report.scores.grammar)}   |   Vocabulary: ${fmtScore(report.scores.vocabulary)}   |   Fluency: ${fmtScore(report.scores.fluency)}`,
+      `Clarity: ${fmtScore(report.scores.clarity)}   |   Confidence: ${fmtScore(report.scores.confidence)}   |   Relevance: ${fmtScore(report.scores.relevance)}`,
+      `Time Mgmt: ${fmtScore(report.scores.timeManagement)}   |   Depth: ${fmtScore(report.scores.depth)}${report.scores.bodyLanguage !== null ? `   |   Body Language: ${report.scores.bodyLanguage}` : ''}`,
       `Speaking Pace: ${report.wpm} WPM   |   Pauses: ${report.pauses}   |   Avg Words/Answer: ${report.avgAnswerWords}`,
     ];
     scoreRows.forEach((row) => writeWrapped(row, 10, false, [51, 65, 85]));

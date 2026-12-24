@@ -7,6 +7,7 @@ import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
 import { RankEmblem } from '@/src/components/Progression/RankEmblem';
 import { WordOfTheDayCard } from '@/src/components/WordOfTheDay/WordOfTheDayCard';
 import { TodaysMissionCard } from '@/src/components/Eagerness/TodaysMissionCard';
+import { ReadAloudButton } from '@/src/components/Common/ReadAloudButton';
 import type { ArcadeTab } from '@/src/components/Surprise/SurpriseArcadeModal';
 import { getRankForLevel } from '@/src/constants/progression';
 import { formatInterviewLabel, formatRelativeDate, todayISO, xpIntoLevel } from '@/src/utils/helpers';
@@ -102,10 +103,10 @@ export function HomePage() {
             <p className="text-slate-800 dark:text-indigo-100/90 text-base sm:text-lg font-semibold">
               {buddy.name}: “{tapLine || defaultGreeting}”
             </p>
-            <div className="pt-1 flex flex-wrap justify-center sm:justify-start gap-3">
+            <div className="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-3">
               <button
                 onClick={() => setRoute('interview')}
-                className={`inline-flex items-center gap-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold border-2 border-slate-900 shadow-[4px_4px_0_#0f172a] transition-all active:translate-y-[2px] ${
+                className={`min-h-[52px] inline-flex items-center gap-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold border-2 border-slate-900 shadow-[4px_4px_0_#0f172a] transition-all active:translate-y-[2px] ${
                   isKids ? 'px-8 py-5 text-xl' : 'px-7 py-4 text-lg'
                 }`}
               >
@@ -113,6 +114,10 @@ export function HomePage() {
                 Start Interview
                 <ArrowRight className="w-5 h-5" />
               </button>
+              <ReadAloudButton
+                text={`${isKids ? "Let's practise talking today!" : 'Say hi to your next interview.'} ${tapLine || defaultGreeting}`}
+                label="Listen"
+              />
             </div>
           </div>
 
@@ -140,6 +145,7 @@ export function HomePage() {
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <button
           type="button"
+          data-tour="real-life-talk"
           onClick={() => setRoute('interview')}
           className="pop-card text-left p-5 bg-gradient-to-br from-orange-50 to-teal-50 dark:from-orange-950/35 dark:to-teal-950/35 flex items-center gap-4"
         >
@@ -156,6 +162,7 @@ export function HomePage() {
 
         <button
           type="button"
+          data-tour="tamil-zone"
           onClick={() => setRoute('tamil-zone')}
           className="pop-card text-left p-5 bg-gradient-to-br from-amber-50 via-pink-50 to-sky-50 dark:from-amber-950/35 dark:via-pink-950/30 dark:to-sky-950/35 flex items-center gap-4"
         >
@@ -172,6 +179,7 @@ export function HomePage() {
 
         <button
           type="button"
+          data-tour="games"
           onClick={() => setArcadeTab('box')}
           className="pop-card text-left p-5 bg-gradient-to-br from-violet-50 to-amber-50 dark:from-violet-950/35 dark:to-amber-950/35 flex items-center gap-4"
         >

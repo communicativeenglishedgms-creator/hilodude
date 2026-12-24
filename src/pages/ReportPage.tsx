@@ -243,23 +243,32 @@ export function ReportPage() {
         <h2 className="font-display font-bold text-xl mb-4">Skill Scores (out of 10)</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {scoreItems
-            .filter(([, val]) => val !== null)
-            .map(([label, val]) => (
-              <div key={label} className="space-y-1.5">
-                <div className="flex justify-between text-sm font-semibold">
-                  <span>{label}</span>
-                  <span className="font-mono-num text-indigo-600 dark:text-indigo-400">{val} / 10</span>
+            .filter(([label, val]) => label !== 'Body Language' || val !== null)
+            .map(([label, val]) => {
+              const hasData = typeof val === 'number' && Number.isFinite(val) && !(val === 0 && (r.avgAnswerWords || 0) === 0);
+              return (
+                <div key={label} className="space-y-1.5">
+                  <div className="flex justify-between text-sm font-semibold">
+                    <span>{label}</span>
+                    {hasData ? (
+                      <span className="font-mono-num text-indigo-600 dark:text-indigo-400">{val} / 10</span>
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Not scored yet</span>
+                    )}
+                  </div>
+                  <div className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    {hasData && (
+                      <div
+                        className={`h-full rounded-full transition-all duration-700 ${
+                          val >= 8 ? 'bg-emerald-500' : val >= 6 ? 'bg-indigo-500' : 'bg-amber-500'
+                        }`}
+                        style={{ width: `${Math.min(100, val * 10)}%` }}
+                      />
+                    )}
+                  </div>
                 </div>
-                <div className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-700 ${
-                      (val || 0) >= 8 ? 'bg-emerald-500' : (val || 0) >= 6 ? 'bg-indigo-500' : 'bg-amber-500'
-                    }`}
-                    style={{ width: `${Math.min(100, (val || 0) * 10)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 text-center">

@@ -19,6 +19,7 @@ import { RankEmblem } from '@/src/components/Progression/RankEmblem';
 import { formatInterviewLabel, formatShortDate, todayISO, xpIntoLevel } from '@/src/utils/helpers';
 import { GRAMMAR_LESSONS } from '@/src/constants/grammarLessons';
 import { PLATFORM_BADGES, getTopWeakTopics, loadLearningStats } from '@/src/utils/learningStats';
+import { SkillGarden } from '@/src/components/Progress/SkillGarden';
 
 export function ProgressPage() {
   const { user, reports, attempts, grammarProgress, setActiveReport, setRoute } = useAppStore();
@@ -45,14 +46,17 @@ export function ProgressPage() {
     .slice(-12)
     .map((r) => ({ date: formatShortDate(r.createdAt), score: r.overallScore }));
 
+  const hasScoredValue = (val: number | null | undefined) =>
+    typeof val === 'number' && Number.isFinite(val) && !(val === 0 && (latest?.avgAnswerWords || 0) === 0);
+
   const radarData = latest
     ? [
-        { skill: 'Grammar', score: latest.scores.grammar },
-        { skill: 'Vocab', score: latest.scores.vocabulary },
-        { skill: 'Fluency', score: latest.scores.fluency },
-        { skill: 'Clarity', score: latest.scores.clarity },
-        { skill: 'Confidence', score: latest.scores.confidence },
-        { skill: 'Depth', score: latest.scores.depth },
+        { skill: 'Grammar', score: hasScoredValue(latest.scores.grammar) ? latest.scores.grammar : 0 },
+        { skill: 'Vocab', score: hasScoredValue(latest.scores.vocabulary) ? latest.scores.vocabulary : 0 },
+        { skill: 'Fluency', score: hasScoredValue(latest.scores.fluency) ? latest.scores.fluency : 0 },
+        { skill: 'Clarity', score: hasScoredValue(latest.scores.clarity) ? latest.scores.clarity : 0 },
+        { skill: 'Confidence', score: hasScoredValue(latest.scores.confidence) ? latest.scores.confidence : 0 },
+        { skill: 'Depth', score: hasScoredValue(latest.scores.depth) ? latest.scores.depth : 0 },
       ]
     : [];
 
@@ -131,6 +135,9 @@ export function ProgressPage() {
           <p className="text-xs text-slate-500">Quiz average: <strong className="font-mono-num">{quizAvg}%</strong> ({attempts.length} quizzes)</p>
         </div>
       </div>
+
+      {/* Growing Skill Garden */}
+      <SkillGarden reports={reports} />
 
       {/* Learn Hub Stats & 6 Platform Badges */}
       <section className="rounded-3xl bg-gradient-to-br from-[#0a1633] via-[#102554] to-[#1e3a8a] text-white p-6 shadow-lg space-y-5">
@@ -263,24 +270,36 @@ export function ProgressPage() {
                     ['Depth', 'depth'],
                   ] as Array<[string, keyof typeof latest.scores]>
                 ).map(([label, key]) => {
-                  const cur = Number(latest.scores[key] || 0);
-                  const prevVal = previous ? Number(previous.scores[key] || 0) : null;
-                  const delta = prevVal !== null ? Number((cur - prevVal).toFixed(1)) : null;
+                  const rawCur = latest.scores[key];
+                  const curValid = hasScoredValue(rawCur);
+                  const cur = curValid ? Number(rawCur) : 0;
+                  const rawPrev = previous ? previous.scores[key] : null;
+                  const prevValid =
+                    typeof rawPrev === 'number' &&
+                    Number.isFinite(rawPrev) &&
+                    !(rawPrev === 0 && (previous?.avgAnswerWords || 0) === 0);
+                  const delta = curValid && prevValid ? Number((cur - Number(rawPrev)).toFixed(1)) : null;
                   return (
                     <div key={label} className="space-y-1">
                       <div className="flex justify-between text-sm font-semibold">
                         <span>{label}</span>
-                        <span className="font-mono-num">
-                          {cur}/10{' '}
-                          {delta !== null && delta !== 0 && (
-                            <span className={delta > 0 ? 'text-emerald-600 text-xs' : 'text-rose-600 text-xs'}>
-                              ({delta > 0 ? `+${delta}` : delta})
-                            </span>
-                          )}
-                        </span>
+                        {curValid ? (
+                          <span className="font-mono-num">
+                            {cur}/10{' '}
+                            {delta !== null && delta !== 0 && (
+                              <span className={delta > 0 ? 'text-emerald-600 text-xs' : 'text-rose-600 text-xs'}>
+                                ({delta > 0 ? `+${delta}` : delta})
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Not scored yet</span>
+                        )}
                       </div>
                       <div className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${Math.min(100, cur * 10)}%` }} />
+                        {curValid && (
+                          <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${Math.min(100, cur * 10)}%` }} />
+                        )}
                       </div>
                     </div>
                   );

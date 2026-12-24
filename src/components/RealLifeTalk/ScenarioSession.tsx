@@ -5,7 +5,9 @@ import {
   Award,
   CheckCircle2,
   Circle,
+  Flag,
   FlaskConical,
+  Gauge,
   Mic,
   MicOff,
   RotateCcw,
@@ -31,9 +33,11 @@ import {
 import { SIDE_CHARACTER_META, SideCharacterAvatar } from '@/src/components/Avatar/SideCharacters';
 import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
 import { getTrainingLabel, getTrainingStatus, VERDICT_DISCLAIMER } from '@/src/constants/rubrics';
-import { SpeechService } from '@/src/services/SpeechService';
+import { SpeechService, type VoiceMode } from '@/src/services/SpeechService';
 import { AmbienceService } from '@/src/services/AmbienceService';
+import { DataService } from '@/src/services/DataService';
 import { recordWinOutcome } from '@/src/services/HatTrickService';
+import { useKeyboardShortcuts } from '@/src/hooks/useKeyboardShortcuts';
 import { useAppStore } from '@/src/store/useAppStore';
 import { AnimatedSceneBackdrop } from './AnimatedSceneBackdrop';
 import { saveScenarioResult, SceneBadgeSvg, StarRow } from './RealLifeTalkHub';
@@ -90,7 +94,6 @@ const MAX_TURNS = 9;
 
 export default function ScenarioSession({
   scene,
-  initialMode = 'natural',
   testMode = false,
   lowPerf: initialLowPerf,
   onCompleteTest,
@@ -102,7 +105,8 @@ export default function ScenarioSession({
   const npcMeta = SIDE_CHARACTER_META[scene.npcId];
   const initialBuddyMem = useMemo(() => loadBuddyMemory(), []);
 
-  const [mode, setMode] = useState<ConversationMode>(initialMode);
+  // Priority 3: All 20 Real-Life Scenarios play strictly in Challenge Mode only.
+  const mode: ConversationMode = 'challenge';
   const [lowPerf, setLowPerf] = useState<boolean>(initialLowPerf ?? initialBuddyMem.lowPerfMode);
   const [started, setStarted] = useState(false);
   const [memory, setMemory] = useState<ConversationMemory>(() => createConversationMemory());
@@ -113,21 +117,30 @@ export default function ScenarioSession({
   const [activeTaskMic, setActiveTaskMic] = useState<string | null>(null);
   const [interimHint, setInterimHint] = useState('');
   const [npcSpeaking, setNpcSpeaking] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>(() => SpeechService.getVoiceMode());
   const [muted, setMuted] = useState(() => AmbienceService.isMuted());
   const [finished, setFinished] = useState(false);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
-  const [latestHint, setLatestHint] = useState<string | null>(scene.keyPhrases[0] || null);
+  const [reportTargetText, setReportTargetText] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('Not suitable or confusing');
+  const [reportSubmitting, setReportSubmitting] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const userTurnCount = useMemo(() => messages.filter((m) => m.role === 'user').length, [messages]);
-  const showHints = mode !== 'challenge' && (mode === 'guided' || level === 'junior' || level === 'school');
+  const lastNpcText = useMemo(() => {
+    const npcs = messages.filter((m) => m.role === 'npc');
+    return npcs.length ? npcs[npcs.length - 1].text : scene.openingLine;
+  }, [messages, scene.openingLine]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages]);
 
   useEffect(() => {
+    const unsub = SpeechService.onModeChange((next) => setVoiceMode(next));
     return () => {
+      unsub();
       SpeechService.stopSpeaking();
       SpeechService.stopListening();
       AmbienceService.stopSceneAmbience();
@@ -140,13 +153,14 @@ export default function ScenarioSession({
     if (!testMode) saveBuddyMemory({ lowPerfMode: next });
   }
 
-  function speakNpc(text: string) {
+  function speakNpc(text: string, slow = false) {
     if (muted) return;
     setNpcSpeaking(true);
     AmbienceService.setDucked(true);
     SpeechService.speak(text, {
+      voiceProfileId: npcMeta.preferFemale ? 'npc_warm' : 'npc_crisp',
       pitch: npcMeta.voicePitch,
-      rate: level === 'junior' ? 0.9 : 0.97,
+      rate: slow ? 0.78 : level === 'junior' ? 0.92 : 1.0,
       preferFemale: npcMeta.preferFemale,
       onEnd: () => {
         setNpcSpeaking(false);
@@ -159,7 +173,6 @@ export default function ScenarioSession({
     setStarted(true);
     setMemory(createConversationMemory());
     setTaskQuotes({});
-    setLatestHint(mode === 'challenge' ? null : scene.tasks[0]?.hintPhrase || scene.keyPhrases[0] || null);
     AmbienceService.startSceneAmbience(scene.id);
     const opening: TurnMessage = { id: 'npc_0', role: 'npc', text: scene.openingLine };
     setMessages([opening]);
@@ -171,6 +184,63 @@ export default function ScenarioSession({
     setMuted(next);
     if (next) SpeechService.stopSpeaking();
   }
+
+  async function handleSubmitSafetyReport() {
+    if (!reportTargetText || reportSubmitting) return;
+    setReportSubmitting(true);
+    try {
+      await DataService.submitSafetyReport({
+        context: `scenario:${scene.id}`,
+        messageText: reportTargetText,
+        reason: reportReason,
+      });
+      pushToast('Thank you — this reply was flagged for review.', 'success');
+    } catch {
+      pushToast('Could not send report right now. Please try again.', 'error');
+    } finally {
+      setReportSubmitting(false);
+      setReportTargetText(null);
+      setReportReason('Not suitable or confusing');
+    }
+  }
+
+  useKeyboardShortcuts(
+    [
+      {
+        key: ' ',
+        handler: () => {
+          if (started && !finished) handleToggleMic();
+        },
+      },
+      {
+        key: 'r',
+        handler: () => {
+          if (started && !finished) speakNpc(lastNpcText, false);
+        },
+      },
+      {
+        key: 's',
+        handler: () => {
+          if (started && !finished) speakNpc(lastNpcText, true);
+        },
+      },
+      {
+        key: 't',
+        handler: () => {
+          if (started && !finished) inputRef.current?.focus();
+        },
+      },
+      { key: 'm', handler: () => toggleMute() },
+      {
+        key: 'escape',
+        handler: () => {
+          if (reportTargetText) setReportTargetText(null);
+          else onExit();
+        },
+      },
+    ],
+    !finished
+  );
 
   function handleToggleMic(forTaskId?: string) {
     if (micStatus === 'listening') {
@@ -371,12 +441,12 @@ export default function ScenarioSession({
           : mem.recentAchievements,
       });
       pushToast(
-        earnedStars === 3
+        earnedStars >= 2
           ? streakRes.isHatTrick
             ? `HAT-TRICK ${streakRes.streak}x! Superstar dance unlocked!`
-            : `3 STARS! Next place unlocked! (+${report.xp} XP)`
-          : `${earnedStars} star${earnedStars === 1 ? '' : 's'} earned. Earn 3 stars (85%+ & all tasks) to unlock the next place!`,
-        earnedStars === 3 ? 'success' : 'info'
+            : `${earnedStars} STARS! Next place unlocked! (+${report.xp} XP)`
+          : `${earnedStars} star earned. Earn 2 stars (65%+) to unlock the next place!`,
+        earnedStars >= 2 ? 'success' : 'info'
       );
     }
     setFinished(true);
@@ -418,7 +488,6 @@ export default function ScenarioSession({
     const nextMessages = [...messages, userMsg, npcMsg];
     setMemory(result.memory);
     setTaskQuotes(nextQuotes);
-    setLatestHint(result.nextHint);
     setMessages(nextMessages);
     speakNpc(result.reply);
 
@@ -484,9 +553,9 @@ export default function ScenarioSession({
                     </span>
                   </div>
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    {getScenarioStars(report.score, report.doneCount, scene.tasks.length) === 3
-                      ? '3 Stars Earned — Next level is now UNLOCKED!'
-                      : 'Tip: Reach 85%+ and finish every objective to earn 3 stars & unlock the next place.'}
+                    {getScenarioStars(report.score, report.doneCount, scene.tasks.length) >= 2
+                      ? '2+ Stars Earned — Next place is now UNLOCKED!'
+                      : 'Tip: Reach 65%+ to earn 2 stars and unlock the next place.'}
                   </p>
                 </div>
               )}
@@ -561,7 +630,11 @@ export default function ScenarioSession({
                     key={item.label}
                     className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-3 border border-slate-200 dark:border-slate-700"
                   >
-                    <p className={`font-display font-bold text-xl ${item.color}`}>{item.val}%</p>
+                    {report.score === null || report.turns === 0 ? (
+                      <p className="text-xs font-bold text-slate-500 dark:text-slate-400 py-1.5">Not scored yet</p>
+                    ) : (
+                      <p className={`font-display font-bold text-xl ${item.color}`}>{item.val}%</p>
+                    )}
                     <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{item.label}</p>
                   </div>
                 ))}
@@ -733,27 +806,45 @@ export default function ScenarioSession({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Conversation Mode Switcher */}
-          <div className="inline-flex rounded-xl border-2 border-slate-800 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden text-[11px] font-extrabold">
-            {(['guided', 'natural', 'challenge'] as ConversationMode[]).map((m) => (
+          <span className="px-3 py-1.5 rounded-xl border-2 border-orange-500 bg-orange-50 dark:bg-orange-950/50 text-[11px] font-extrabold text-orange-800 dark:text-orange-200">
+            Challenge Mode
+          </span>
+          <span
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border ${
+              voiceMode === 'neural'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-700 dark:text-emerald-200'
+                : 'bg-amber-50 border-amber-300 text-amber-900 dark:bg-amber-950/40 dark:border-amber-700 dark:text-amber-200'
+            }`}
+          >
+            {voiceMode === 'neural' ? 'Neural voice' : 'Browser voice backup'}
+          </span>
+
+          {started && (
+            <>
               <button
-                key={m}
                 type="button"
-                onClick={() => setMode(m)}
-                className={`px-2.5 py-1.5 capitalize transition-colors ${
-                  mode === m ? 'bg-indigo-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
+                onClick={() => speakNpc(lastNpcText, false)}
+                aria-label="Repeat last reply"
+                className="inline-flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded-xl bg-white dark:bg-slate-900 border-2 border-slate-800 dark:border-slate-700 text-xs font-bold"
               >
-                {m}
+                <RotateCcw className="w-3.5 h-3.5" /> Repeat
               </button>
-            ))}
-          </div>
+              <button
+                type="button"
+                onClick={() => speakNpc(lastNpcText, true)}
+                aria-label="Play last reply slowly"
+                className="inline-flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded-xl bg-white dark:bg-slate-900 border-2 border-slate-800 dark:border-slate-700 text-xs font-bold"
+              >
+                <Gauge className="w-3.5 h-3.5" /> Slow
+              </button>
+            </>
+          )}
 
           <button
             type="button"
             onClick={toggleLowPerf}
             title="Toggle Lite / Low-Performance Mode"
-            className={`p-2 rounded-xl border-2 text-xs font-bold ${
+            className={`p-2 min-h-[40px] rounded-xl border-2 text-xs font-bold ${
               lowPerf
                 ? 'bg-amber-200 border-amber-700 text-amber-950'
                 : 'bg-white dark:bg-slate-900 border-slate-800 dark:border-slate-700'
@@ -762,20 +853,11 @@ export default function ScenarioSession({
             <Zap className="w-4 h-4" />
           </button>
 
-          <button
-            type="button"
-            onClick={toggleMute}
-            aria-label={muted ? 'Unmute scene ambience' : 'Mute scene ambience'}
-            className="p-2 rounded-xl bg-white dark:bg-slate-900 border-2 border-slate-800 dark:border-slate-700"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-teal-600" />}
-          </button>
-
           {started && (
             <button
               type="button"
               onClick={() => finishMission(messages, taskQuotes)}
-              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs border-2 border-slate-900"
+              className="px-4 py-2 min-h-[40px] rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs border-2 border-slate-900"
             >
               Finish Mission
             </button>
@@ -848,49 +930,27 @@ export default function ScenarioSession({
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-bl-sm'
                       }`}
                     >
-                      <p className="text-[10px] font-bold uppercase opacity-70 mb-0.5">
-                        {m.role === 'user' ? 'You' : scene.npcName}
-                      </p>
-                      {m.text}
-                    </div>
-                    {m.role === 'user' && (m.suggestedCorrection || m.microFeedback) && (
-                      <div className="max-w-[85%] mt-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-200">
-                        <span className="font-semibold">{m.microFeedback}</span>
-                        {m.suggestedCorrection && (
-                          <span className="block font-bold text-emerald-700 dark:text-emerald-300">
-                            Try: “{m.suggestedCorrection}”
-                          </span>
+                      <div className="flex items-center justify-between gap-3 mb-0.5">
+                        <p className="text-[10px] font-bold uppercase opacity-70">
+                          {m.role === 'user' ? 'You' : scene.npcName}
+                        </p>
+                        {m.role === 'npc' && (
+                          <button
+                            type="button"
+                            onClick={() => setReportTargetText(m.text)}
+                            title="Report this reply"
+                            aria-label="Report this reply"
+                            className="text-slate-400 hover:text-rose-600 transition-colors"
+                          >
+                            <Flag className="w-3 h-3" />
+                          </button>
                         )}
                       </div>
-                    )}
+                      {m.text}
+                    </div>
                   </div>
                 ))}
               </div>
-
-              {/* Guided / Natural phrase hints */}
-              {showHints && (
-                <div className="px-4 py-2 bg-amber-50/70 dark:bg-amber-950/20 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5">
-                  {latestHint && (
-                    <button
-                      type="button"
-                      onClick={() => handleSend(latestHint)}
-                      className="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-400 text-[11px] font-bold text-emerald-900 dark:text-emerald-200 hover:bg-emerald-200"
-                    >
-                      Try: {latestHint}
-                    </button>
-                  )}
-                  {scene.keyPhrases.slice(0, 3).map((phrase) => (
-                    <button
-                      key={phrase}
-                      type="button"
-                      onClick={() => handleSend(phrase)}
-                      className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-[11px] font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100"
-                    >
-                      {phrase}
-                    </button>
-                  ))}
-                </div>
-              )}
 
               {/* Enhanced Mic Status Strip */}
               {micStatus === 'listening' && (
@@ -930,14 +990,15 @@ export default function ScenarioSession({
                   <span className="hidden sm:inline">{micStatus === 'listening' ? 'Stop' : 'Tap to Speak'}</span>
                 </button>
                 <input
+                  ref={inputRef}
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSend();
                   }}
-                  placeholder={`Speak or edit your reply to ${scene.npcName}...`}
-                  className="flex-1 px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  placeholder={`Speak or type your reply to ${scene.npcName}...`}
+                  className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                 />
                 <button
                   type="button"
@@ -989,23 +1050,18 @@ export default function ScenarioSession({
                     </span>
                   </div>
                   {!done && (
-                    <div className="pl-6 flex flex-wrap items-center justify-between gap-2">
-                      {showHints && (
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 flex-1 min-w-[120px]">
-                          Hint: “{t.hintPhrase}”
-                        </p>
-                      )}
+                    <div className="pl-6 flex flex-wrap items-center justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => handleToggleMic(t.id)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-all shrink-0 ${
+                        className={`inline-flex items-center gap-1 px-3 py-1.5 min-h-[36px] rounded-xl border text-[11px] font-extrabold transition-all shrink-0 ${
                           isTaskListening
                             ? 'bg-rose-500 text-white border-rose-700 animate-pulse'
                             : 'bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700'
                         }`}
                       >
                         {isTaskListening ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
-                        {isTaskListening ? 'Stop' : 'Speak Task'}
+                        {isTaskListening ? 'Stop' : 'Speak Goal'}
                       </button>
                     </div>
                   )}
@@ -1013,8 +1069,59 @@ export default function ScenarioSession({
               );
             })}
           </ul>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Challenge Mode: hints and corrections appear only in your final report.
+          </p>
         </aside>
       </div>
+
+      {reportTargetText && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="scenario-report-title"
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-900 dark:border-slate-700 shadow-2xl p-6 space-y-4"
+          >
+            <h2 id="scenario-report-title" className="font-display font-bold text-xl flex items-center gap-2">
+              <Flag className="w-5 h-5 text-rose-600" /> Report a Reply
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 rounded-xl p-3 italic">
+              “{reportTargetText}”
+            </p>
+            <label className="block space-y-1 text-sm font-semibold">
+              <span>What went wrong?</span>
+              <select
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+                className="w-full min-h-[48px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+              >
+                <option>Not suitable or confusing</option>
+                <option>Unkind or scary wording</option>
+                <option>Wrong or off-topic answer</option>
+                <option>Other safety concern</option>
+              </select>
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReportTargetText(null)}
+                className="px-4 py-2.5 min-h-[48px] rounded-xl border border-slate-300 dark:border-slate-700 font-bold text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmitSafetyReport}
+                disabled={reportSubmitting}
+                className="px-5 py-2.5 min-h-[48px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm disabled:opacity-50"
+              >
+                {reportSubmitting ? 'Sending...' : 'Send Report'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

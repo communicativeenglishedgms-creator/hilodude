@@ -3,6 +3,7 @@ import { Sparkles } from 'lucide-react';
 import type { BuddyId, InstituteGoal, StudentLevel } from '@/src/types';
 import { BUDDIES, INSTITUTE_GOALS, LEVEL_META } from '@/src/constants/config';
 import { BuddyCarousel } from '@/src/components/Avatar/BuddyCarousel';
+import { ReadAloudButton } from '@/src/components/Common/ReadAloudButton';
 import { DataService } from '@/src/services/DataService';
 import { useAppStore } from '@/src/store/useAppStore';
 
@@ -11,7 +12,15 @@ export function OnboardingPage() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [level, setLevel] = useState<StudentLevel>(user?.level || 'college');
   const [goal, setGoal] = useState<InstituteGoal>(user?.goal || 'IIT');
-  const [buddyId, setBuddyId] = useState<BuddyId>(user?.buddyId || 'balu');
+  const [buddyId, setBuddyId] = useState<BuddyId>(() => {
+    try {
+      const saved = localStorage.getItem('hilodude_starter_buddy') as BuddyId | null;
+      if (saved && saved in BUDDIES) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return user?.buddyId || 'balu';
+  });
   const [saving, setSaving] = useState(false);
 
   const selectedBuddy = BUDDIES[buddyId] || BUDDIES.balu;
@@ -81,8 +90,11 @@ export function OnboardingPage() {
                 Hi {user?.displayName || 'friend'}! Pick your level
               </h1>
               <p className="text-slate-500 dark:text-slate-400">
-                We tailor interview questions and quizzes to fit you naturally.
+                We match questions and quizzes to your level.
               </p>
+              <div className="mt-3 flex justify-center">
+                <ReadAloudButton text={`Hi ${user?.displayName || 'friend'}! Pick your level.`} />
+              </div>
             </div>
             <div className="grid gap-3.5 text-left">
               {(['junior', 'school', 'college'] as StudentLevel[]).map((lv) => {
@@ -116,8 +128,11 @@ export function OnboardingPage() {
             <div>
               <h1 className="font-display font-bold text-3xl mb-2">What are you aiming for?</h1>
               <p className="text-slate-500 dark:text-slate-400">
-                You can change this anytime from your Profile.
+                You can change this anytime in Profile.
               </p>
+              <div className="mt-3 flex justify-center">
+                <ReadAloudButton text="What are you aiming for? You can change this anytime in Profile." />
+              </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {INSTITUTE_GOALS.map((g) => (
@@ -135,7 +150,10 @@ export function OnboardingPage() {
                 </button>
               ))}
             </div>
-            <button onClick={() => setStep(1)} className="text-sm font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+            <button
+              onClick={() => setStep(1)}
+              className="min-h-[48px] px-6 rounded-2xl border border-slate-300 dark:border-slate-700 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
               Back
             </button>
           </div>
@@ -146,8 +164,11 @@ export function OnboardingPage() {
             <div>
               <h1 className="font-display font-bold text-3xl mb-1.5">Choose your Practice Buddy</h1>
               <p className="text-slate-500 dark:text-slate-400 text-sm">
-                Swipe or tap arrows to meet all 8 companions.
+                Tap the arrows to meet your friends.
               </p>
+              <div className="mt-3 flex justify-center">
+                <ReadAloudButton text="Choose your Practice Buddy. Tap the arrows to meet your friends." />
+              </div>
             </div>
 
             <BuddyCarousel

@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Flag,
   Lightbulb,
   Keyboard,
   Mic,
@@ -9,8 +10,7 @@ import {
   Send,
   SkipForward,
   Sliders,
-  Volume2,
-  VolumeX,
+  Turtle,
   X,
 } from 'lucide-react';
 import type {
@@ -32,11 +32,10 @@ import {
 import type { SoundCueType } from '@/src/components/Avatar/GestureScheduler';
 import { useAppStore } from '@/src/store/useAppStore';
 import { DataService } from '@/src/services/DataService';
-import { AIService } from '@/src/services/AIService';
+import { AIService, getLastAiSource, onAiSourceChange, type AiSourceMode } from '@/src/services/AIService';
 import { AmbienceService } from '@/src/services/AmbienceService';
-import { SpeechService, isSpeechRecognitionSupported } from '@/src/services/SpeechService';
+import { SpeechService, isSpeechRecognitionSupported, type VoiceMode } from '@/src/services/SpeechService';
 import {
-  captureVideoFrameBase64,
   MicVolumeMonitor,
   requestMediaWithFallback,
   stopStream,
@@ -45,10 +44,8 @@ import { buildInstantReport, mergeFinalAI } from '@/src/services/ScoringService'
 import { calcWpm, detectFillers, formatDuration, uid } from '@/src/utils/helpers';
 import { recordWinOutcome } from '@/src/services/HatTrickService';
 import { VoiceClarityCheck } from '@/src/components/InterviewRoom/VoiceClarityCheck';
-
-const RoomScene = lazy(() =>
-  import('@/src/components/InterviewRoom/RoomScene').then((m) => ({ default: m.RoomScene }))
-);
+import { IllustratedOffice } from '@/src/components/InterviewRoom/IllustratedOffice';
+import { useKeyboardShortcuts } from '@/src/hooks/useKeyboardShortcuts';
 
 function greetingForHour(): string {
   const h = new Date().getHours();
@@ -93,7 +90,6 @@ export function InterviewLivePage() {
   const [micPeak, setMicPeak] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [interim, setInterim] = useState('');
-  const [ambienceMuted, setAmbienceMuted] = useState(() => AmbienceService.isMuted());
 
   const [typedOpen, setTypedOpen] = useState(Boolean(setup?.typedMode));
   const [typedDraft, setTypedDraft] = useState('');
@@ -106,8 +102,16 @@ export function InterviewLivePage() {
   const [showContinueModal, setShowContinueModal] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [showMicCheck, setShowMicCheck] = useState(false);
+  const [showReportConfirm, setShowReportConfirm] = useState(false);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>(() => SpeechService.getVoiceMode());
+  const [voiceNotice, setVoiceNotice] = useState<{ reason: string; message: string } | null>(() =>
+    SpeechService.getLastFallbackNotice()
+  );
+  const [aiSource, setAiSource] = useState<AiSourceMode>(() => getLastAiSource());
   const [finishing, setFinishing] = useState(false);
-  const [cameraNotes, setCameraNotes] = useState<CameraObservation[]>(setup?.resumeInterview?.cameraNotes || []);
+  const [cameraNotes] = useState<CameraObservation[]>(setup?.resumeInterview?.cameraNotes || []);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -139,10 +143,19 @@ export function InterviewLivePage() {
   const handleSoundCue = useCallback((cue: SoundCueType) => {
     AmbienceService.playCue(cue);
   }, []);
+  void handleSoundCue;
 
-  const handleToggleAmbience = useCallback(() => {
-    const nextMuted = AmbienceService.toggleMute();
-    setAmbienceMuted(nextMuted);
+  useEffect(() => {
+    const offVoice = SpeechService.onModeChange(setVoiceMode);
+    const offNotice = SpeechService.onFallbackNotice(setVoiceNotice);
+    const offAi = onAiSourceChange(setAiSource);
+    return () => {
+      offVoice();
+      offNotice();
+      offAi();
+      SpeechService.stopSpeaking();
+      SpeechService.stopListening();
+    };
   }, []);
 
   // Pause CSS animations when tab hidden
@@ -187,8 +200,10 @@ export function InterviewLivePage() {
         return;
       }
       streamRef.current = res.stream;
+      setLocalStream(res.hasVideo ? res.stream : null);
       if (videoRef.current && res.hasVideo && res.stream) {
         videoRef.current.srcObject = res.stream;
+        void videoRef.current.play().catch(() => {});
       }
       if (res.stream && res.hasAudio) {
         const mon = new MicVolumeMonitor();
@@ -205,37 +220,22 @@ export function InterviewLivePage() {
       volMonitorRef.current?.stop();
       stopStream(streamRef.current);
       streamRef.current = null;
+      setLocalStream(null);
     };
   }, [setup]);
 
-  // Optional 8s transient frame posture check (never stores images)
-  useEffect(() => {
-    if (!setup?.cameraEnabled) return;
-    const interval = window.setInterval(() => {
-      if (finishing || activity !== 'listening') return;
-      const b64 = captureVideoFrameBase64(videoRef.current);
-      if (!b64) return;
-      void AIService.observeFrame(b64).then((obs) => {
-        if (!obs) return;
-        setCameraNotes((prev) => [
-          ...prev.slice(-12),
-          { timestamp: new Date().toISOString(), ...obs },
-        ]);
-      });
-    }, 8000);
-    return () => window.clearInterval(interval);
-  }, [setup?.cameraEnabled, finishing, activity]);
-
   const speakLine = useCallback(
-    (text: string, nextEmotion: AvatarEmotion = 'neutral', onDone?: () => void) => {
+    (text: string, nextEmotion: AvatarEmotion = 'neutral', onDone?: () => void, slow = false) => {
       setEmotion(nextEmotion);
       setActivity('speaking');
       setSpokenSubtitle(text);
       SpeechService.speak(text, {
+        voiceProfileId: judgeId,
         pitch: judge.voicePitch,
-        rate: judge.voiceRate,
+        rate: slow ? 0.78 : judge.voiceRate || 1.0,
         preferFemale:
           judgeId === 'judge_female' ||
+          judgeId === 'judge_prof' ||
           judgeId === 'judge_meera' ||
           judgeId === 'judge_priya' ||
           judgeId === 'judge_lakshmi',
@@ -600,10 +600,41 @@ export function InterviewLivePage() {
     if (hintLoading || !currentQuestion) return;
     setHintLoading(true);
     setUsedHintThisTurn(true);
-    const text = await AIService.getHint(currentQuestion);
+    const text = await AIService.getHint(currentQuestion, user?.level);
     setHintText(text);
     setHintLoading(false);
   }
+
+  async function handleSubmitSafetyReport() {
+    if (reportSubmitting) return;
+    setReportSubmitting(true);
+    try {
+      await DataService.submitSafetyReport({
+        context: 'interview-live',
+        messageText: spokenSubtitle || currentQuestion,
+        reason: 'flagged_by_learner',
+      });
+      pushToast('Thank you! We saved your report so our team can review it.', 'success');
+    } catch {
+      pushToast('Could not send the report right now. Please try again later.', 'warning');
+    } finally {
+      setReportSubmitting(false);
+      setShowReportConfirm(false);
+    }
+  }
+
+  useKeyboardShortcuts(
+    [
+      { key: ' ', handler: () => (micActive ? stopMicAndSubmit() : startMic()) },
+      { key: 'r', handler: () => speakLine(currentQuestion, 'neutral') },
+      { key: 's', handler: () => speakLine(currentQuestion, 'neutral', undefined, true) },
+      { key: 't', handler: () => setTypedOpen((v) => !v) },
+      { key: 'h', handler: () => void handleHint() },
+      { key: 'n', handler: () => handleSkipQuestion() },
+      { key: 'Escape', handler: () => setShowEndConfirm(true) },
+    ],
+    Boolean(setup && user && !showWaitingHall && !showEndConfirm && !showMicCheck && !showReportConfirm)
+  );
 
   if (!setup || !user) {
     return (
@@ -629,179 +660,253 @@ export function InterviewLivePage() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#1B1410] overflow-hidden">
-      {/* Minimal quiet semi-transparent top bar — question counter, thin progress bar, timer, sound toggle */}
-      <div className="absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/60 to-transparent text-white/90 text-xs sm:text-sm font-medium">
-        <div className="flex items-center justify-between px-4 sm:px-6 py-2.5">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+    <div className="fixed inset-0 z-50 h-[100dvh] bg-slate-950 flex flex-col overflow-hidden">
+      {/* Top bar — compact, safe-area aware, honest voice/coach mode badges */}
+      <header className="relative z-30 shrink-0 safe-pt bg-slate-900/95 border-b border-white/10 text-white/95 text-xs sm:text-sm font-medium">
+        <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-1.5 sm:py-2">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold">
               <span className={`w-2 h-2 rounded-full ${micActive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-300'}`} />
               {setup.questionLimit === null
-                ? `Question ${qIndex + 1} · Unlimited`
+                ? `Q${qIndex + 1}`
                 : `Question ${Math.min(qIndex + 1, setup.questionLimit)} of ${setup.questionLimit}`}
             </span>
-            <span className="font-mono-num text-white/70">{formatDuration(elapsedSec)}</span>
+            <span className="font-mono-num text-white/65">{formatDuration(elapsedSec)}</span>
+            <span
+              className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-teal-200 border border-white/10"
+              title="Voice engine currently in use"
+            >
+              {voiceMode === 'neural' ? 'Neural voice' : 'Browser voice backup'}
+            </span>
+            <span
+              className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-amber-200 border border-white/10"
+              title="Conversation engine currently in use"
+            >
+              {aiSource === 'provider' ? 'AI coach' : 'Scripted coach'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setShowReportConfirm(true)}
+              aria-label="Report reply"
+              title="Report reply"
+              className="inline-flex items-center gap-1 px-2.5 h-9 rounded-lg bg-white/5 hover:bg-rose-900/50 border border-white/15 text-xs font-semibold text-rose-200 transition-colors"
+            >
+              <Flag className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Report</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowMicCheck(true)}
               aria-label="Open voice clarity check"
               title="Voice Clarity Check"
-              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-black/45 hover:bg-black/70 border border-white/15 text-xs font-semibold text-teal-200 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-lg bg-white/5 hover:bg-white/15 border border-white/15 text-xs font-semibold text-teal-200 transition-colors"
             >
               <Sliders className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Mic Check</span>
             </button>
-            <button
-              onClick={handleToggleAmbience}
-              aria-label={ambienceMuted ? 'Unmute room sound' : 'Mute room sound'}
-              title={ambienceMuted ? 'Unmute room sound' : 'Mute room sound'}
-              className="inline-flex items-center justify-center w-9 h-8 rounded-lg bg-black/40 hover:bg-black/60 border border-white/15 text-white/85 transition-colors"
-            >
-              {ambienceMuted ? <VolumeX className="w-4 h-4 text-rose-300" /> : <Volume2 className="w-4 h-4 text-amber-200" />}
-            </button>
           </div>
         </div>
         {setup.questionLimit !== null && (
-          <div className="w-full h-[2.5px] bg-white/10">
+          <div className="w-full h-1 bg-white/10">
             <div
-              className="h-full bg-amber-400/85 transition-all duration-500"
+              className="h-full bg-amber-400 transition-all duration-500"
               style={{ width: `${Math.min(100, Math.round(((qIndex + 1) / setup.questionLimit) * 100))}%` }}
             />
           </div>
         )}
-      </div>
+      </header>
 
-      {/* Candidate small corner camera tile (top right, never overlaps judge) */}
-      {setup.cameraEnabled && (
-        <div className="absolute top-14 right-3 sm:right-4 z-30 w-28 sm:w-36 aspect-video rounded-xl overflow-hidden border border-amber-200/40 shadow-2xl bg-black">
-          <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover -scale-x-100" />
-          <span className="absolute bottom-1 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/65 text-[10px] font-semibold text-emerald-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            Camera on
-          </span>
+      {/* Main 2D Illustrated Office Stage — zero scroll required on laptop & phone */}
+      <main className="relative flex-1 min-h-0 flex flex-col items-center justify-center gap-2 sm:gap-2.5 px-2.5 sm:px-5 py-2 overflow-hidden bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950">
+        {voiceNotice && voiceMode !== 'neural' && (
+          <div className="w-full max-w-3xl shrink-0 rounded-xl bg-amber-950/80 border border-amber-500/40 px-3 py-1.5 text-[11px] sm:text-xs text-amber-100 text-center flex items-center justify-center gap-2">
+            <span>{voiceNotice.message}</span>
+            <button
+              type="button"
+              onClick={() => setVoiceNotice(null)}
+              className="text-amber-300 font-bold underline shrink-0"
+            >
+              OK
+            </button>
+          </div>
+        )}
+
+        <div className="relative w-full max-w-4xl flex-1 min-h-0 flex items-center justify-center">
+          <IllustratedOffice
+            judgeId={judgeId}
+            activity={activity}
+            emotion={emotion}
+            viseme={viseme}
+            className="w-full max-h-full aspect-[960/460]"
+          />
+
+          {/* Candidate camera corner tile — local preview only, never recorded or uploaded */}
+          {setup.cameraEnabled && (
+            <div className="absolute top-2.5 right-2.5 z-20 w-20 sm:w-32 aspect-video rounded-xl overflow-hidden border-2 border-amber-300/60 shadow-xl bg-slate-900">
+              <video
+                ref={(el) => {
+                  videoRef.current = el;
+                  if (el && localStream && el.srcObject !== localStream) {
+                    el.srcObject = localStream;
+                    void el.play().catch(() => {});
+                  }
+                }}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-cover -scale-x-100"
+              />
+              <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/70 text-[9px] font-semibold text-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Private
+              </span>
+            </div>
+          )}
         </div>
-      )}
 
-      {/* Gentle Hint, Kind Reaction, or Silence Prompt */}
-      {(reactionBanner || hintText || silenceSec >= 8) && (
-        <div className="absolute top-14 left-4 z-30 max-w-xs rounded-xl bg-slate-950/82 backdrop-blur-md border border-amber-300/35 text-amber-100 px-4 py-2.5 text-xs sm:text-sm shadow-xl">
-          {reactionBanner
-            ? reactionBanner
-            : hintText
-            ? `Hint: ${hintText}`
-            : 'Take your time — you may begin whenever you are ready.'}
-        </div>
-      )}
-
-      {/* Live student transcript in a slim calm line directly above controls */}
-      {micActive && (transcript || interim) && (
-        <div className="absolute inset-x-4 bottom-[82px] sm:bottom-[86px] z-30 flex justify-center pointer-events-none">
-          <p className="max-w-3xl px-4 py-1.5 rounded-lg bg-slate-950/72 backdrop-blur-sm border border-emerald-400/25 text-emerald-50 text-[15px] sm:text-base text-center truncate shadow-lg">
-            {transcript} <span className="opacity-70">{interim}</span>
+        {/* Live captions box — compact & scrollable inside itself so controls NEVER move off screen */}
+        <div className="w-full max-w-3xl shrink-0 max-h-[24vh] overflow-y-auto rounded-2xl bg-slate-900/90 border border-white/12 px-3.5 sm:px-5 py-2 sm:py-2.5 text-center shadow-lg">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300/90 mb-0.5">
+            {judge.name} · {judge.title}
           </p>
+          <p className="text-sm sm:text-base text-white font-medium leading-snug" aria-live="polite">
+            {spokenSubtitle || currentQuestion || 'Preparing your first question...'}
+          </p>
+          {(reactionBanner || hintText || silenceSec >= 8) && (
+            <p className="mt-1.5 text-xs text-amber-200 font-medium">
+              {reactionBanner
+                ? reactionBanner
+                : hintText
+                  ? `Hint: ${hintText}`
+                  : 'Take your time — answer whenever you are ready.'}
+            </p>
+          )}
+          {micActive && (transcript || interim) && (
+            <p className="mt-1.5 text-xs sm:text-sm text-emerald-200 border-t border-white/10 pt-1.5">
+              You: {transcript} <span className="opacity-70">{interim}</span>
+            </p>
+          )}
+        </div>
+      </main>
+
+      {/* Bottom controls — ALWAYS visible without scrolling on laptop & phone, safe-area aware, ≥48px targets */}
+      <footer className="relative z-30 shrink-0 px-2 sm:px-4 pt-2 safe-pb bg-slate-950 border-t border-white/10">
+        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+          <button
+            onClick={() => speakLine(currentQuestion, 'neutral')}
+            aria-label="Repeat question"
+            title="Repeat (R)"
+            className="min-h-[48px] flex items-center gap-1.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 text-white/90 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span className="hidden sm:inline">Repeat</span>
+          </button>
+
+          <button
+            onClick={() => speakLine(currentQuestion, 'neutral', undefined, true)}
+            aria-label="Speak question slowly"
+            title="Slow 0.78× (S)"
+            className="min-h-[48px] flex items-center gap-1.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 text-sky-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <Turtle className="w-4 h-4" />
+            <span className="hidden sm:inline">Slow</span>
+          </button>
+
+          <button
+            onClick={() => (micActive ? stopMicAndSubmit() : startMic())}
+            aria-label={micActive ? 'Done speaking' : 'Speak answer'}
+            title="Speak / Stop (Space)"
+            className={`min-h-[48px] relative flex items-center justify-center gap-2 px-5 sm:px-7 rounded-xl font-bold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 ${
+              micActive
+                ? 'bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-lg shadow-emerald-500/35'
+                : 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg'
+            }`}
+          >
+            {micActive ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+            <span>{micActive ? 'Done' : 'Speak'}</span>
+            {micActive && (
+              <span className="w-8 h-1.5 rounded-full bg-slate-950/25 overflow-hidden ml-0.5" aria-hidden="true">
+                <span
+                  className="block h-full rounded-full bg-slate-950 transition-all duration-75"
+                  style={{ width: `${Math.max(12, Math.round(micLevel * 100))}%` }}
+                />
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setTypedOpen((v) => !v)}
+            aria-label="Type answer"
+            title="Type (T)"
+            className="min-h-[48px] flex items-center gap-1.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 text-white/90 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <Keyboard className="w-4 h-4" />
+            <span className="hidden sm:inline">Type</span>
+          </button>
+
+          <button
+            onClick={() => void handleHint()}
+            disabled={hintLoading}
+            aria-label="Hint"
+            title="Hint (H)"
+            className="min-h-[48px] flex items-center gap-1.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 text-amber-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <Lightbulb className="w-4 h-4" />
+            <span className="hidden sm:inline">{hintLoading ? '...' : 'Hint'}</span>
+          </button>
+
+          <button
+            onClick={handleSkipQuestion}
+            aria-label="Skip question"
+            title="Skip (N)"
+            className="min-h-[48px] flex items-center gap-1.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 text-sky-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <SkipForward className="w-4 h-4" />
+            <span className="hidden sm:inline">Skip</span>
+          </button>
+
+          <button
+            onClick={() => setShowEndConfirm(true)}
+            aria-label="End interview"
+            title="End (Esc)"
+            className="min-h-[48px] flex items-center gap-1.5 px-3.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <PhoneOff className="w-4 h-4" />
+            <span className="hidden sm:inline">End</span>
+          </button>
+        </div>
+        <span className="sr-only">{micPeak ? 'peak' : ''}</span>
+      </footer>
+
+      {/* Safety Report Confirmation Modal */}
+      {showReportConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Report reply">
+          <div className="bg-white dark:bg-slate-900 max-w-sm w-full rounded-3xl p-6 text-center shadow-2xl space-y-4">
+            <h2 className="font-display font-bold text-xl">Report this reply?</h2>
+            <p className="text-slate-600 dark:text-slate-400 text-sm">
+              If a question felt confusing, unkind, or unsafe, let us know. We will save it for review.
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                onClick={() => setShowReportConfirm(false)}
+                className="flex-1 min-h-[48px] rounded-2xl border border-slate-200 dark:border-slate-700 font-semibold text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={reportSubmitting}
+                onClick={() => void handleSubmitSafetyReport()}
+                className="flex-1 min-h-[48px] rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm"
+              >
+                {reportSubmitting ? 'Sending...' : 'Send report'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
-
-      {/* Lazy-loaded full-screen realistic formal Room Scene */}
-      <Suspense
-        fallback={
-          <div className="w-full h-full flex items-center justify-center bg-[#1B1410] text-amber-100/80 text-sm font-medium">
-            Preparing interview room...
-          </div>
-        }
-      >
-        <RoomScene
-          judgeId={judgeId}
-          outfitId={setup.outfitId}
-          activity={activity}
-          emotion={emotion}
-          viseme={viseme}
-          micLevel={micLevel}
-          micPeak={micPeak}
-          reducedMotion={reducedMotion}
-          subtitleText={activity === 'speaking' || !micActive ? spokenSubtitle : ''}
-          onSoundCue={handleSoundCue}
-        >
-          {/* Minimal formal bottom control bar: Repeat, Speak (primary), Type, Hint, End (ONLY one End button!) */}
-          <div className="flex items-center justify-center gap-1.5 sm:gap-3 bg-black/62 backdrop-blur-md px-3 sm:px-5 py-2 rounded-2xl border border-white/15 shadow-2xl">
-            <button
-              onClick={() => speakLine(currentQuestion, 'neutral')}
-              aria-label="Repeat question"
-              title="Repeat Question"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-white/85 hover:text-white hover:bg-white/10 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span className="hidden sm:inline">Repeat</span>
-            </button>
-
-            <button
-              onClick={() => (micActive ? stopMicAndSubmit() : startMic())}
-              aria-label={micActive ? 'Done speaking' : 'Speak answer'}
-              className={`relative flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl font-bold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 ${
-                micActive
-                  ? 'bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-lg shadow-emerald-500/35'
-                  : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg'
-              }`}
-            >
-              {micActive && <span className="absolute inset-0 rounded-xl border-2 border-emerald-300 mic-ring pointer-events-none" />}
-              {micActive ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-              <span>{micActive ? 'Done' : 'Speak'}</span>
-              {micActive && (
-                <span className="w-8 h-1.5 rounded-full bg-slate-950/25 overflow-hidden ml-0.5" aria-hidden="true">
-                  <span
-                    className="block h-full rounded-full bg-slate-950 transition-all duration-75"
-                    style={{ width: `${Math.max(12, Math.round(micLevel * 100))}%` }}
-                  />
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setTypedOpen((v) => !v)}
-              aria-label="Type answer"
-              title="Type Answer"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-white/85 hover:text-white hover:bg-white/10 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <Keyboard className="w-4 h-4" />
-              <span className="hidden sm:inline">Type</span>
-            </button>
-
-            <button
-              onClick={() => void handleHint()}
-              disabled={hintLoading}
-              aria-label="Hint"
-              title="Hint"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-amber-200 hover:bg-white/10 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <Lightbulb className="w-4 h-4" />
-              <span className="hidden sm:inline">{hintLoading ? '...' : 'Hint'}</span>
-            </button>
-
-            <button
-              onClick={handleSkipQuestion}
-              aria-label="Not sure, skip question"
-              title="Not sure / Skip to another topic"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-sky-200 hover:bg-white/10 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <SkipForward className="w-4 h-4" />
-              <span className="hidden sm:inline">Skip</span>
-            </button>
-
-            <button
-              onClick={() => setShowEndConfirm(true)}
-              aria-label="End interview"
-              title="End Interview"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-rose-700/90 hover:bg-rose-600 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <PhoneOff className="w-4 h-4" />
-              <span className="hidden sm:inline">End</span>
-            </button>
-          </div>
-        </RoomScene>
-      </Suspense>
 
       {/* End Interview Confirmation Modal */}
       {showEndConfirm && (

@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   Flame,
   GraduationCap,
@@ -21,6 +22,7 @@ import { getWordForDate } from '@/src/constants/wordBank';
 import { UiSoundService } from '@/src/services/UiSoundService';
 import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
 import { RoamingHelper } from '@/src/components/Avatar/RoamingHelper';
+import { GuidedTour } from '@/src/components/Tour/GuidedTour';
 import { BadgeArtwork } from '@/src/components/Badges/BadgeArtwork';
 import { HilodudeLogo } from '@/src/components/Brand/HilodudeLogo';
 
@@ -55,11 +57,30 @@ export function AppShell({ children }: { children: ReactNode }) {
   } = useAppStore();
 
   const [sfxMuted, setSfxMuted] = useState(() => UiSoundService.isMuted());
+  const routeHistoryRef = useRef<AppRoute[]>([]);
+  const prevRouteRef = useRef<AppRoute>(route);
+
+  useEffect(() => {
+    if (prevRouteRef.current !== route) {
+      routeHistoryRef.current = [...routeHistoryRef.current.slice(-10), prevRouteRef.current];
+      prevRouteRef.current = route;
+    }
+  }, [route]);
 
   const isKids = user?.level === 'junior';
   const skin = user?.level || 'school';
   const xpInfo = xpIntoLevel(user?.xp || 0);
   const wotd = getWordForDate(skin, todayISO());
+
+  function handleBack() {
+    const prev = routeHistoryRef.current.pop();
+    if (prev && prev !== 'login' && prev !== 'onboarding' && prev !== 'interview-live' && prev !== route) {
+      prevRouteRef.current = prev;
+      setRoute(prev);
+    } else {
+      setRoute('home');
+    }
+  }
 
   function handleToggleSfx() {
     const next = UiSoundService.toggleMute();
@@ -71,11 +92,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div
       data-skin={skin}
       data-world={route}
-      className="min-h-screen flex flex-col text-slate-900 dark:text-slate-100"
+      className="min-h-[100dvh] overflow-x-clip flex flex-col text-slate-900 dark:text-slate-100"
     >
       {/* Clean top bar — ZERO demo banners */}
-      <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 no-print">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 safe-pt bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 no-print">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
           <button
             onClick={() => setRoute('home')}
             className="flex items-center gap-2.5 text-left group shrink-0"
@@ -91,8 +112,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               return (
                 <button
                   key={r}
+                  data-tour={r}
                   onClick={() => setRoute(r)}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[48px] flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-[#0c1a3a] text-sky-300 dark:bg-blue-950/90 dark:text-sky-200'
                       : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -161,9 +183,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             {user && (
               <>
                 <button
+                  data-tour="profile"
                   onClick={() => setRoute('profile')}
                   aria-label="Open profile"
-                  className={`flex items-center gap-2 p-1.5 pr-2.5 rounded-xl transition-colors shrink-0 ${
+                  className={`min-h-[48px] flex items-center gap-2 p-1.5 pr-2.5 rounded-xl transition-colors shrink-0 ${
                     route === 'profile'
                       ? 'bg-indigo-50 dark:bg-indigo-950/70 ring-1 ring-indigo-300 dark:ring-indigo-700'
                       : 'hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -196,7 +219,27 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-28 md:pb-10">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-28 md:pb-10">
+        {route !== 'home' && (
+          <div className="mb-4 flex items-center gap-2.5 no-print">
+            <button
+              type="button"
+              onClick={handleBack}
+              className="min-h-[48px] inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold text-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoute('home')}
+              className="min-h-[48px] inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold text-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Home className="w-4 h-4" />
+              <span>Home</span>
+            </button>
+          </div>
+        )}
         {children}
       </main>
 
@@ -210,8 +253,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           return (
             <button
               key={r}
+              data-tour={r}
               onClick={() => setRoute(r)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl font-bold transition-colors ${
+              className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl font-bold transition-colors ${
                 isKids ? 'text-[12px]' : 'text-[11px]'
               } ${
                 active
@@ -219,7 +263,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              <Icon className={isKids ? 'w-5 h-5' : 'w-5 h-5'} />
+              <Icon className="w-5 h-5" />
               <span className="leading-tight">{label}</span>
             </button>
           );
@@ -249,8 +293,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-      {/* Roaming Helper Avatar (active whenever logged in) */}
+      {/* Side-Docked Helper Buddy (hidden during interviews and real-life scenarios) */}
       {user && <RoamingHelper onOpenTamilZone={() => setRoute('tamil-zone')} />}
+      {/* First-Login Spoken Guided Tour */}
+      {user && <GuidedTour />}
     </div>
   );
 }

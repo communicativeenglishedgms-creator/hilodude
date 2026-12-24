@@ -71,7 +71,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     title: 'Grocery Shop',
     subtitle: 'Buy fresh vegetables politely and ask for the right price.',
     npcId: 'raju_grocer',
-    npcName: 'Raju Bhaiya',
+    npcName: 'Raju',
     badgeName: 'Market Master',
     badgeColor: '#15803D',
     badgeAccent: '#FDE047',
@@ -86,7 +86,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
       { id: 'ask_price', label: 'Ask the price of tomatoes or onions', keywords: ['price', 'cost', 'how much', 'tomato', 'onion', 'rate', 'rupee'], hintPhrase: 'Excuse me, how much are the tomatoes?' },
       { id: 'bargain', label: 'Negotiate or ask politely for a fair deal', keywords: ['discount', 'less', 'fresh', 'fair', 'half kilo', 'reduce', 'please'], hintPhrase: 'Could you give me a good price for one kilo?' },
       { id: 'ask_bag', label: 'Ask for a paper or cloth bag', keywords: ['bag', 'carry', 'packet', 'pack', 'cloth', 'paper'], hintPhrase: 'Could I please have a cloth bag?' },
-      { id: 'pay_thank', label: 'Ask for the total and thank Raju Bhaiya', keywords: ['total', 'bill', 'change', 'pay', 'thank', 'thanks', 'upi', 'cash'], hintPhrase: 'What is the total amount? Thank you!' },
+      { id: 'pay_thank', label: 'Ask for the total and thank Raju', keywords: ['total', 'bill', 'change', 'pay', 'thank', 'thanks', 'upi', 'cash'], hintPhrase: 'What is the total amount? Thank you!' },
     ],
     keyPhrases: ['How much is one kilo?', 'Are these fresh today?', 'Please pack them neatly.', 'Here is the cash — thank you!'],
     offlineReplies: {
@@ -118,7 +118,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     title: 'Railway Station',
     subtitle: 'Book a train ticket, confirm the platform, and ask about timing.',
     npcId: 'sharma_clerk',
-    npcName: 'Mr. Sharma',
+    npcName: 'Suresh',
     badgeName: 'Platform Pro',
     badgeColor: '#1D4ED8',
     badgeAccent: '#F59E0B',
@@ -207,7 +207,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
   },
   {
     id: 'clinic',
-    title: "Doctor's Clinic",
+    title: 'Doctor’s Clinic',
     subtitle: 'Describe symptoms clearly, understand advice, and confirm medicines.',
     npcId: 'anita_doctor',
     npcName: 'Dr. Anita',
@@ -252,10 +252,10 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
   },
   {
     id: 'airport',
-    title: 'Airport Check-in',
+    title: 'Airport Check-In',
     subtitle: 'Check in baggage, ask for a window seat, and confirm boarding gate.',
     npcId: 'priya_airport',
-    npcName: 'Ms. Priya',
+    npcName: 'Priya',
     badgeName: 'Smooth Flyer',
     badgeColor: '#3730A3',
     badgeAccent: '#FDE047',
@@ -301,7 +301,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     title: 'Bank Counter',
     subtitle: 'Open an account inquiry, verify documents, and understand charges clearly.',
     npcId: 'iyer_bank',
-    npcName: 'Mr. Iyer',
+    npcName: 'Arun',
     badgeName: 'Counter Pro',
     badgeColor: '#334155',
     badgeAccent: '#38BDF8',
@@ -347,7 +347,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     title: 'Hotel Reception',
     subtitle: 'Check into your room, ask about breakfast & Wi-Fi, and request late checkout.',
     npcId: 'fatima_hotel',
-    npcName: 'Ms. Fatima',
+    npcName: 'Fatima',
     badgeName: 'Guest Star',
     badgeColor: '#6B21A8',
     badgeAccent: '#FDE047',
@@ -392,7 +392,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     title: 'Bus Stand',
     subtitle: 'Ask which bus goes to your stop, buy a ticket, and check travel time.',
     npcId: 'murugan_bus',
-    npcName: 'Murugan Anna',
+    npcName: 'Murugan',
     badgeName: 'Bus Buddy',
     badgeColor: '#D97706',
     badgeAccent: '#FEF08A',
@@ -435,10 +435,10 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
   },
   {
     id: 'bookshop',
-    title: 'Bookshop',
+    title: 'Local Bookshop',
     subtitle: 'Find a storybook or workbook, ask for suggestions, and pay politely.',
     npcId: 'kavya_books',
-    npcName: 'Ms. Kavya',
+    npcName: 'Kavya',
     badgeName: 'Page Turner',
     badgeColor: '#C2410C',
     badgeAccent: '#FDE68A',
@@ -451,7 +451,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     openingLine: 'Hello reader! Welcome to Sunny Pages Bookshop. Looking for a fun story or a study book?',
     tasks: [
       { id: 'ask_book', label: 'Ask for a story, comic, or English book', keywords: ['book', 'story', 'comic', 'novel', 'english', 'dictionary', 'grammar', 'science', 'find'], hintPhrase: 'Do you have a funny English storybook?' },
-      { id: 'ask_recommend', label: 'Ask Ms. Kavya to recommend one', keywords: ['recommend', 'suggest', 'best', 'good', 'popular', 'like', 'age', 'level'], hintPhrase: 'Could you recommend a book for my level?' },
+      { id: 'ask_recommend', label: 'Ask Kavya to recommend one', keywords: ['recommend', 'suggest', 'best', 'good', 'popular', 'like', 'age', 'level'], hintPhrase: 'Could you recommend a book for my level?' },
       { id: 'ask_price', label: 'Ask the price and thank her', keywords: ['price', 'cost', 'how much', 'discount', 'bill', 'pay', 'thank', 'buy'], hintPhrase: 'How much is this book? Thank you!' },
     ],
     keyPhrases: ['Do you have a storybook?', 'Which one do you recommend?', 'How much does it cost?', 'Thank you, I will take it!'],
@@ -484,7 +484,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     title: 'Post Office',
     subtitle: 'Send a letter or gift parcel, buy stamps, and ask delivery time.',
     npcId: 'das_post',
-    npcName: 'Mr. Das',
+    npcName: 'Deepak',
     badgeName: 'Stamp Star',
     badgeColor: '#991B1B',
     badgeAccent: '#FDE047',
@@ -527,10 +527,10 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
   },
   {
     id: 'library',
-    title: 'School Library',
+    title: 'Public Library',
     subtitle: 'Borrow a book quietly, check return dates, and request a quiet spot.',
     npcId: 'lakshmi_library',
-    npcName: 'Ms. Lakshmi',
+    npcName: 'Lakshmi',
     badgeName: 'Whisper Champ',
     badgeColor: '#0F766E',
     badgeAccent: '#FCD34D',
@@ -622,7 +622,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     title: 'Shopping Mall',
     subtitle: 'Find a store, compare sizes or prices, ask for a discount, and pay politely.',
     npcId: 'maya_mall',
-    npcName: 'Ms. Maya',
+    npcName: 'Maya',
     badgeName: 'Mall Navigator',
     badgeColor: '#BE185D',
     badgeAccent: '#FBCFE8',
@@ -636,7 +636,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     tasks: [
       { id: 'find_store', label: 'Ask where a store or floor is located', keywords: ['where', 'floor', 'store', 'shop', 'escalator', 'lift', 'gift', 'shoe', 'clothes', 'toy', 'find'], hintPhrase: 'Excuse me, which floor is the gift shop on?' },
       { id: 'ask_size_price', label: 'Ask about price, size, or comparison', keywords: ['price', 'cost', 'how much', 'size', 'medium', 'large', 'small', 'cheaper', 'discount', 'compare', 'better'], hintPhrase: 'Do you have this in medium size, and how much is it?' },
-      { id: 'pay_thank', label: 'Ask about billing or thank Ms. Maya', keywords: ['bill', 'card', 'upi', 'cash', 'exchange', 'return', 'bag', 'thank', 'thanks'], hintPhrase: 'Can I pay by card? Thank you for your help!' },
+      { id: 'pay_thank', label: 'Ask about billing or thank Maya', keywords: ['bill', 'card', 'upi', 'cash', 'exchange', 'return', 'bag', 'thank', 'thanks'], hintPhrase: 'Can I pay by card? Thank you for your help!' },
     ],
     keyPhrases: ['Which floor is...?', 'Do you have this in medium?', 'Is there a discount?', 'Thank you for helping me!'],
     offlineReplies: {
@@ -675,7 +675,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     title: 'School Classroom',
     subtitle: 'Join class politely, ask a thoughtful question, and explain an idea clearly.',
     npcId: 'nair_teacher',
-    npcName: 'Mr. Nair',
+    npcName: 'Venkat',
     badgeName: 'Class Captain',
     badgeColor: '#0F766E',
     badgeAccent: '#FDE047',
@@ -687,7 +687,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     accentColor: '#0D9488',
     openingLine: 'Good morning everyone! Welcome to English speaking class. Have you completed today’s short topic?',
     tasks: [
-      { id: 'greet_ask', label: 'Greet Mr. Nair and ask permission or share status', keywords: ['good morning', 'sir', 'may i', 'permission', 'ready', 'sorry', 'late', 'homework', 'finished', 'completed'], hintPhrase: 'Good morning sir, I have finished my work.' },
+      { id: 'greet_ask', label: 'Greet Venkat and ask permission or share status', keywords: ['good morning', 'sir', 'may i', 'permission', 'ready', 'sorry', 'late', 'homework', 'finished', 'completed'], hintPhrase: 'Good morning sir, I have finished my work.' },
       { id: 'ask_question', label: 'Ask a question to clarify a word or rule', keywords: ['question', 'mean', 'explain', 'example', 'repeat', 'spell', 'understand', 'how', 'why', 'what'], hintPhrase: 'Excuse me sir, could you explain that with an example?' },
       { id: 'share_idea', label: 'Share one short idea or thank the teacher', keywords: ['think', 'idea', 'agree', 'team', 'partner', 'thank', 'thanks', 'learned', 'try'], hintPhrase: 'I think teamwork helps us learn faster. Thank you!' },
     ],
@@ -720,7 +720,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     estimatedMinutes: 4,
     skills: ['Classroom etiquette', 'Asking questions', 'Sharing opinions'],
     locationDescription: 'A cheerful sunlit classroom with a green chalkboard, tidy desks, and an encouraging teacher.',
-    unexpectedTwist: 'Mr. Nair asks you to explain the word in your own words to a classmate!',
+    unexpectedTwist: 'Venkat asks you to explain the word in your own words to a classmate!',
     vocabHints: ['permission', 'example', 'explain', 'curious', 'participate'],
   },
   {
@@ -781,7 +781,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     title: 'College Admission Office',
     subtitle: 'Ask about courses, fees, scholarships, deadlines, and documents clearly.',
     npcId: 'dean_kulkarni',
-    npcName: 'Dr. Kulkarni',
+    npcName: 'Kiran',
     badgeName: 'Campus Ready',
     badgeColor: '#1E3A8A',
     badgeAccent: '#F59E0B',
@@ -826,7 +826,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     estimatedMinutes: 6,
     skills: ['Formal introductions', 'Asking detailed questions', 'Academic planning'],
     locationDescription: 'A crisp university admissions office with campus banners, brochures, and a helpful dean.',
-    unexpectedTwist: 'Dr. Kulkarni asks why you chose this field and what club you hope to join!',
+    unexpectedTwist: 'Kiran asks why you chose this field and what club you hope to join!',
     vocabHints: ['eligibility', 'scholarship', 'deadline', 'marksheet', 'counselling'],
   },
   {
@@ -834,7 +834,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     title: 'Job Interview',
     subtitle: 'Introduce yourself smoothly, highlight skills, answer a scenario, and ask smart questions.',
     npcId: 'hr_sonia',
-    npcName: 'Ms. Sonia',
+    npcName: 'Sonia',
     badgeName: 'Career Starter',
     badgeColor: '#312E81',
     badgeAccent: '#C4B5FD',
@@ -879,7 +879,7 @@ export const REAL_LIFE_SCENARIOS: ScenarioDef[] = [
     estimatedMinutes: 7,
     skills: ['Structured answers', 'Storytelling', 'Professional manners'],
     locationDescription: 'A calm modern interview studio overlooking the city skyline with a warm hiring manager.',
-    unexpectedTwist: 'Ms. Sonia gives a quick surprise: "What would you do if you disagreed with a teammate’s idea?"',
+    unexpectedTwist: 'Sonia gives a quick surprise: "What would you do if you disagreed with a teammate’s idea?"',
     vocabHints: ['strength', 'collaborate', 'deadline', 'feedback', 'opportunity'],
   },
   {
@@ -1153,9 +1153,37 @@ export function getStoredEntryStars(entry?: ScenarioProgressEntry): 0 | 1 | 2 | 
   return getScenarioStars(entry.bestScore, entry.tasksDone ?? 0, entry.tasksTotal ?? 1);
 }
 
-/** Strict 1..20 sequential order (Tier 1 -> Tier 5, preserving list order inside each tier). */
+/** Canonical 1..20 order matching public/real-life-talk/index.html exactly. */
+export const SCENARIO_ORDER: ScenarioId[] = [
+  'grocery',
+  'meeting_friends',
+  'birthday_party',
+  'bookshop',
+  'railway',
+  'bus_stand',
+  'classroom',
+  'asking_directions',
+  'restaurant',
+  'shopping_mall',
+  'post_office',
+  'library',
+  'clinic',
+  'airport',
+  'hotel',
+  'tourist_info',
+  'bank',
+  'police_help',
+  'college_admission',
+  'job_interview',
+];
+
+/** Strict 1..20 sequential order (Tier 1 -> Tier 5, matching public/real-life-talk/index.html). */
 export function getOrderedScenarios(): ScenarioDef[] {
-  return [...REAL_LIFE_SCENARIOS].sort((a, b) => getScenarioTier(a) - getScenarioTier(b));
+  return [...REAL_LIFE_SCENARIOS].sort((a, b) => {
+    const ia = SCENARIO_ORDER.indexOf(a.id);
+    const ib = SCENARIO_ORDER.indexOf(b.id);
+    return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+  });
 }
 
 export function getScenarioUnlockStatus(
@@ -1171,7 +1199,7 @@ export function getScenarioUnlockStatus(
   totalCount: number;
   prevScenarioTitle: string | null;
   prevStars: 0 | 1 | 2 | 3;
-  requiredStars: 3;
+  requiredStars: 2;
   requiredMissions: number;
   requiredXp: number;
   progressPct: number;
@@ -1197,7 +1225,7 @@ export function getScenarioUnlockStatus(
       totalCount: ordered.length,
       prevScenarioTitle: prev?.title ?? null,
       prevStars,
-      requiredStars: 3,
+      requiredStars: 2,
       requiredMissions: idx,
       requiredXp: 0,
       progressPct: 100,
@@ -1205,7 +1233,7 @@ export function getScenarioUnlockStatus(
     };
   }
 
-  if (idx === 0 || (prev && prevStars >= 3)) {
+  if (idx === 0 || (prev && prevStars >= 2)) {
     return {
       unlocked: true,
       tier,
@@ -1214,7 +1242,7 @@ export function getScenarioUnlockStatus(
       totalCount: ordered.length,
       prevScenarioTitle: prev?.title ?? null,
       prevStars,
-      requiredStars: 3,
+      requiredStars: 2,
       requiredMissions: idx,
       requiredXp: 0,
       progressPct: 100,
@@ -1230,13 +1258,13 @@ export function getScenarioUnlockStatus(
     totalCount: ordered.length,
     prevScenarioTitle: prev?.title ?? null,
     prevStars,
-    requiredStars: 3,
+    requiredStars: 2,
     requiredMissions: idx,
     requiredXp: 0,
-    progressPct: Math.round((prevStars / 3) * 100),
+    progressPct: Math.round((prevStars / 2) * 100),
     reason: prev
-      ? `Earn 3 stars on "${prev.title}" (${prevStars}/3 stars earned)`
-      : 'Earn 3 stars on the previous place',
+      ? `Earn 2 stars on "${prev.title}" (${prevStars}/2 stars earned)`
+      : 'Earn 2 stars on the previous place',
   };
 }
 

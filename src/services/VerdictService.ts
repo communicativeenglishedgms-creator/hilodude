@@ -39,7 +39,7 @@ export function buildVerdictResult(params: {
   const hasCamera = s.bodyLanguage !== null;
 
   // Exact spec weights: rel 25, flu 20, gra 15, voc 10, cla 10, con 10, str/depth 10, body 5 (only w/ camera)
-  const rawEntries: Array<[number, number]> = [
+  const candidateEntries: Array<[number | null | undefined, number]> = [
     [s.relevance, 25],
     [s.fluency, 20],
     [s.grammar, 15],
@@ -49,12 +49,13 @@ export function buildVerdictResult(params: {
     [s.depth, 10],
   ];
   if (hasCamera && s.bodyLanguage !== null) {
-    rawEntries.push([s.bodyLanguage, 5]);
+    candidateEntries.push([s.bodyLanguage, 5]);
   }
+  const rawEntries = candidateEntries.filter((e): e is [number, number] => typeof e[0] === 'number' && Number.isFinite(e[0]));
   const weightSum = rawEntries.reduce((acc, [, w]) => acc + w, 0);
-  const compositeScore = Math.round(
-    rawEntries.reduce((acc, [score, w]) => acc + score * 10 * (w / weightSum), 0)
-  );
+  const compositeScore = weightSum > 0
+    ? Math.round(rawEntries.reduce((acc, [score, w]) => acc + score * 10 * (w / weightSum), 0))
+    : 0;
 
   // Band from composite score
   let band: VerdictBand =

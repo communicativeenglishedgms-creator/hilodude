@@ -7,19 +7,24 @@ interface BuddyAvatarProps {
   activity?: AvatarActivity;
   emotion?: AvatarEmotion;
   viseme?: Viseme;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   accessory?: string;
   customBuddies?: CustomBuddyAsset[];
   interactive?: boolean;
+  lookX?: number;
+  coverEyes?: boolean;
+  forceWave?: boolean;
+  speaking?: boolean;
   onTap?: () => void;
   className?: string;
 }
 
 const SIZE_MAP = {
+  xs: 'w-11 h-11',
   sm: 'w-14 h-14',
   md: 'w-24 h-24',
   lg: 'w-32 h-32',
-  xl: 'w-44 h-44',
+  xl: 'w-40 h-40',
 };
 
 function renderAccessory(accessory: string | undefined) {
@@ -94,6 +99,10 @@ export function BuddyAvatar({
   accessory,
   customBuddies = [],
   interactive = true,
+  lookX,
+  coverEyes = false,
+  forceWave = false,
+  speaking = false,
   onTap,
   className = '',
 }: BuddyAvatarProps) {
@@ -114,6 +123,16 @@ export function BuddyAvatar({
     const t = window.setTimeout(() => setWaving(false), 2100);
     return () => window.clearTimeout(t);
   }, [buddyId]);
+
+  useEffect(() => {
+    if (typeof lookX === 'number') {
+      const clamped = Math.max(-1, Math.min(1, lookX));
+      setEyeOffset({ x: clamped * 3.4, y: 1.5 });
+    }
+  }, [lookX]);
+
+  const effectiveWaving = waving || forceWave;
+  void effectiveWaving;
 
   // Natural blinking
   useEffect(() => {
@@ -185,14 +204,16 @@ export function BuddyAvatar({
   }
 
   const isCape = accessory === 'cape';
-  const showSleep = sleeping && activity === 'idle';
+  const showSleep = sleeping && activity === 'idle' && !speaking;
   const motionClass = tapBounce
     ? 'buddy-squash'
     : showSleep
       ? 'buddy-float'
-      : emotion === 'happy' || activity === 'speaking'
+      : emotion === 'happy' || activity === 'speaking' || speaking
         ? 'buddy-bounce'
-        : 'buddy-float';
+        : forceWave
+          ? 'helper-wiggle'
+          : 'buddy-float';
 
   const drawEyes = (color = '#1E293B', cy = 52) => {
     if (showSleep || blink) {
@@ -539,6 +560,26 @@ export function BuddyAvatar({
 
         {/* Foreground unlockable accessory (everything except cape) */}
         {!isCape && accessory && accessory !== 'none' && renderAccessory(accessory)}
+
+        {/* Friendly paws/hands covering eyes when entering secret PIN */}
+        {coverEyes && (
+          <g>
+            <rect x="33" y="42" width="23" height="19" rx="9" fill={meta.primaryColor} stroke="#0F172A" strokeOpacity="0.25" strokeWidth="1.5" />
+            <rect x="64" y="42" width="23" height="19" rx="9" fill={meta.primaryColor} stroke="#0F172A" strokeOpacity="0.25" strokeWidth="1.5" />
+            <circle cx="40" cy="44" r="3.4" fill={meta.secondaryColor} opacity="0.8" />
+            <circle cx="46" cy="43" r="3.4" fill={meta.secondaryColor} opacity="0.8" />
+            <circle cx="74" cy="43" r="3.4" fill={meta.secondaryColor} opacity="0.8" />
+            <circle cx="80" cy="44" r="3.4" fill={meta.secondaryColor} opacity="0.8" />
+          </g>
+        )}
+
+        {/* Cute speaking pulse indicator when reading aloud */}
+        {speaking && (
+          <g>
+            <circle cx="96" cy="68" r="4" fill={meta.accentColor} className="gram-pulse" />
+            <circle cx="104" cy="60" r="2.8" fill={meta.accentColor} opacity="0.7" className="gram-bob" />
+          </g>
+        )}
 
         {/* Cute sleep Zzz bubbles */}
         {showSleep && (

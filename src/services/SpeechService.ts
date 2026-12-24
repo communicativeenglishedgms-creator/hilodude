@@ -1,5 +1,77 @@
 import type { Viseme } from '@/src/types';
 
+export type VoiceMode = 'neural' | 'browser';
+
+export interface VoiceProfile {
+  id: string;
+  label: string;
+  accent: string;
+  neuralVoiceId: string;
+  lang: string;
+  pitch: number;
+  rate: number;
+  preferFemale: boolean;
+  emotion: 'warm' | 'friendly' | 'calm' | 'neutral';
+}
+
+export const VOICE_PROFILES: Record<string, VoiceProfile> = {
+  judge_female: {
+    id: 'judge_female',
+    label: 'Ananya (Warm Teacher)',
+    accent: 'en-IN',
+    neuralVoiceId: 'judge_female',
+    lang: 'en-IN',
+    pitch: 1.06,
+    rate: 1.0,
+    preferFemale: true,
+    emotion: 'warm',
+  },
+  judge_male: {
+    id: 'judge_male',
+    label: 'Rohan (Friendly Manager)',
+    accent: 'en-IN',
+    neuralVoiceId: 'judge_male',
+    lang: 'en-IN',
+    pitch: 0.94,
+    rate: 1.0,
+    preferFemale: false,
+    emotion: 'friendly',
+  },
+  judge_prof: {
+    id: 'judge_prof',
+    label: 'Nandhini (Calm Senior Chair)',
+    accent: 'en-IN',
+    neuralVoiceId: 'judge_prof',
+    lang: 'en-IN',
+    pitch: 1.0,
+    rate: 0.98,
+    preferFemale: true,
+    emotion: 'calm',
+  },
+  npc_warm: {
+    id: 'npc_warm',
+    label: 'Warm Host',
+    accent: 'en-IN',
+    neuralVoiceId: 'npc_warm',
+    lang: 'en-IN',
+    pitch: 1.05,
+    rate: 1.0,
+    preferFemale: true,
+    emotion: 'warm',
+  },
+  npc_crisp: {
+    id: 'npc_crisp',
+    label: 'Crisp Attendant',
+    accent: 'en-IN',
+    neuralVoiceId: 'npc_crisp',
+    lang: 'en-IN',
+    pitch: 0.96,
+    rate: 1.0,
+    preferFemale: false,
+    emotion: 'friendly',
+  },
+};
+
 interface SpeechRecognitionInstance {
   continuous: boolean;
   interimResults: boolean;
@@ -23,7 +95,6 @@ export function isSpeechRecognitionSupported(): boolean {
   return typeof window !== 'undefined' && getSpeechCtor() !== null;
 }
 
-// Section 8 phoneme-to-viseme mapper supporting full judge viseme set
 export function pickVisemeFromChar(ch: string, nextCh = ''): Viseme {
   const c = ch.toLowerCase();
   const n = nextCh.toLowerCase();
@@ -38,7 +109,6 @@ export function pickVisemeFromChar(ch: string, nextCh = ''): Viseme {
   return 'rest';
 }
 
-// Map a whole word into a brief natural sequence of visemes
 export function wordToVisemes(word: string): Viseme[] {
   const clean = word.toLowerCase();
   if (!clean) return ['rest'];
@@ -53,7 +123,6 @@ export function wordToVisemes(word: string): Viseme[] {
   return seq.slice(0, 4);
 }
 
-// Split speech text into natural phrases with realistic comma/full-stop pauses (200–350ms, 500–700ms)
 function splitPhrases(text: string): Array<{ text: string; pauseMs: number }> {
   const parts = text.match(/[^,.!?;:]+[,.!?;:]*/g) || [text];
   return parts
@@ -62,11 +131,25 @@ function splitPhrases(text: string): Array<{ text: string; pauseMs: number }> {
       if (!trimmed) return null;
       const last = trimmed.slice(-1);
       let pauseMs = 0;
-      if ('.!?'.includes(last)) pauseMs = 550; // 500–700 ms breath pause
-      else if (',;:'.includes(last)) pauseMs = 260; // 200–350 ms short pause
+      if ('.!?'.includes(last)) pauseMs = 520;
+      else if (',;:'.includes(last)) pauseMs = 240;
       return { text: trimmed, pauseMs };
     })
     .filter((x): x is { text: string; pauseMs: number } => Boolean(x));
+}
+
+export interface SpeakOptions {
+  pitch?: number;
+  rate?: number;
+  lang?: string;
+  preferFemale?: boolean;
+  englishOnly?: boolean;
+  voiceProfileId?: string;
+  voiceId?: string;
+  emotion?: string;
+  onWord?: (word: string, charIdx: number) => void;
+  onViseme?: (v: Viseme) => void;
+  onEnd?: () => void;
 }
 
 class SpeechServiceImpl {
@@ -75,11 +158,58 @@ class SpeechServiceImpl {
   private listening = false;
   private shouldKeepListening = false;
   private activeToken = 0;
+  private currentAudio: HTMLAudioElement | null = null;
+  private currentAudioUrl: string | null = null;
+  private activeFetchAbort: AbortController | null = null;
+  private lipRafId: number | null = null;
+  private voiceMode: VoiceMode = 'browser';
+  private neuralAvailable: boolean | null = null;
+  private modeListeners = new Set<(mode: VoiceMode) => void>();
+  private noticeListeners = new Set<(notice: { reason: string; message: string }) => void>();
+  private lastFallbackNotice: { reason: string; message: string } | null = null;
+  private audioBlobCache = new Map<string, string>();
+  private readonly maxBlobCache = 80;
 
-  // Optional Web Audio AnalyserNode helper for audio-element lip-sync (Section 8)
   private analyserCtx: AudioContext | null = null;
   private analyserNode: AnalyserNode | null = null;
   private analyserData: Uint8Array<ArrayBuffer> | null = null;
+
+  public getVoiceMode(): VoiceMode {
+    return this.voiceMode;
+  }
+
+  public getLastFallbackNotice(): { reason: string; message: string } | null {
+    return this.lastFallbackNotice;
+  }
+
+  public onModeChange(cb: (mode: VoiceMode) => void): () => void {
+    this.modeListeners.add(cb);
+    cb(this.voiceMode);
+    return () => this.modeListeners.delete(cb);
+  }
+
+  public onFallbackNotice(cb: (notice: { reason: string; message: string }) => void): () => void {
+    this.noticeListeners.add(cb);
+    if (this.lastFallbackNotice) cb(this.lastFallbackNotice);
+    return () => this.noticeListeners.delete(cb);
+  }
+
+  private emitFallbackNotice(reason: string, message: string): void {
+    this.lastFallbackNotice = { reason, message };
+    this.noticeListeners.forEach((cb) => cb({ reason, message }));
+  }
+
+  public setNeuralAvailableHint(enabled: boolean): void {
+    this.neuralAvailable = enabled;
+    this.setVoiceMode(enabled ? 'neural' : 'browser');
+  }
+
+  private setVoiceMode(mode: VoiceMode): void {
+    if (this.voiceMode !== mode) {
+      this.voiceMode = mode;
+      this.modeListeners.forEach((cb) => cb(mode));
+    }
+  }
 
   public attachAudioElement(el: HTMLAudioElement): () => number {
     try {
@@ -111,6 +241,10 @@ class SpeechServiceImpl {
   private clearVisemeTimers() {
     for (const id of this.visemeTimers) window.clearTimeout(id);
     this.visemeTimers = [];
+    if (this.lipRafId !== null) {
+      cancelAnimationFrame(this.lipRafId);
+      this.lipRafId = null;
+    }
   }
 
   private scheduleWordVisemes(word: string, onViseme?: (v: Viseme) => void) {
@@ -125,22 +259,163 @@ class SpeechServiceImpl {
     this.visemeTimers.push(endId);
   }
 
-  speak(
-    text: string,
-    opts: {
-      pitch?: number;
-      rate?: number;
-      lang?: string;
-      preferFemale?: boolean;
-      englishOnly?: boolean;
-      onWord?: (word: string, charIdx: number) => void;
-      onViseme?: (v: Viseme) => void;
-      onEnd?: () => void;
-    } = {}
-  ): void {
+  speak(text: string, opts: SpeakOptions = {}): void {
     this.stopSpeaking();
+    const cleanText = String(text || '').trim();
+    if (!cleanText) {
+      opts.onEnd?.();
+      return;
+    }
     const token = ++this.activeToken;
+    const profile = opts.voiceProfileId ? VOICE_PROFILES[opts.voiceProfileId] : undefined;
+    const rate = opts.rate ?? profile?.rate ?? 1.0;
+    const pitch = opts.pitch ?? profile?.pitch ?? 1.0;
+    const lang = opts.englishOnly ? 'en-IN' : opts.lang ?? profile?.lang ?? 'en-IN';
+    const preferFemale = opts.preferFemale ?? profile?.preferFemale ?? true;
+    const voiceId = opts.voiceId ?? profile?.neuralVoiceId;
+    const emotion = opts.emotion ?? profile?.emotion ?? 'warm';
 
+    // Try server-side neural TTS first unless we already confirmed server TTS is disabled
+    if (typeof window !== 'undefined' && this.neuralAvailable !== false && !lang.toLowerCase().startsWith('ta')) {
+      void this.tryNeuralSpeak(token, cleanText, { ...opts, rate, pitch, lang, preferFemale, voiceId, emotion });
+      return;
+    }
+
+    this.speakWithBrowserBackup(token, cleanText, { ...opts, rate, pitch, lang, preferFemale });
+  }
+
+  private async tryNeuralSpeak(
+    token: number,
+    text: string,
+    opts: SpeakOptions & { rate: number; pitch: number; lang: string; preferFemale: boolean }
+  ): Promise<void> {
+    const characterId = opts.voiceProfileId || opts.voiceId || 'judge_female';
+    const cacheKey = `${characterId}|${text.trim().toLowerCase()}`;
+    const playBlobUrl = async (url: string, fromCache: boolean) => {
+      if (token !== this.activeToken) return;
+      this.neuralAvailable = true;
+      this.setVoiceMode('neural');
+      const audio = new Audio(url);
+      // Adjust playback speed locally so Slow (0.78x) never burns extra Fish Audio credits!
+      audio.playbackRate = Math.max(0.65, Math.min(1.4, opts.rate || 1.0));
+      this.currentAudio = audio;
+      this.currentAudioUrl = fromCache ? null : url;
+
+      const getLevel = this.attachAudioElement(audio);
+      let tick = 0;
+      const stepLip = () => {
+        if (token !== this.activeToken || audio.paused || audio.ended) return;
+        const level = getLevel();
+        if (opts.onViseme) {
+          if (level > 0.28) opts.onViseme(tick % 2 === 0 ? 'aa' : 'oo');
+          else if (level > 0.12) opts.onViseme('ee');
+          else opts.onViseme('rest');
+        }
+        tick += 1;
+        this.lipRafId = requestAnimationFrame(stepLip);
+      };
+
+      const finish = () => {
+        if (token !== this.activeToken) return;
+        this.clearVisemeTimers();
+        opts.onViseme?.('rest');
+        this.cleanupAudio();
+        opts.onEnd?.();
+      };
+
+      audio.onplay = () => {
+        this.lipRafId = requestAnimationFrame(stepLip);
+      };
+      audio.onended = finish;
+      audio.onerror = () => {
+        this.cleanupAudio();
+        this.setVoiceMode('browser');
+        this.speakWithBrowserBackup(token, text, opts);
+      };
+      await audio.play().catch(() => {
+        this.cleanupAudio();
+        this.setVoiceMode('browser');
+        this.speakWithBrowserBackup(token, text, opts);
+      });
+    };
+
+    const cachedUrl = this.audioBlobCache.get(cacheKey);
+    if (cachedUrl) {
+      await playBlobUrl(cachedUrl, true);
+      return;
+    }
+
+    const controller = new AbortController();
+    this.activeFetchAbort = controller;
+    try {
+      const res = await fetch('/api/voice/tts', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          text,
+          voiceId: opts.voiceId,
+          characterId,
+          lang: opts.lang,
+          rate: 1.0,
+          pitch: opts.pitch,
+          emotion: opts.emotion,
+        }),
+      });
+      if (token !== this.activeToken) return;
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.startsWith('audio/')) {
+        let reason = 'not_configured';
+        let message = 'Natural voice is not ready yet — using captions and browser voice backup.';
+        try {
+          const payload = (await res.json()) as { reason?: string; message?: string };
+          if (payload?.reason) reason = payload.reason;
+          if (payload?.message) message = payload.message;
+        } catch {
+          // ignore JSON parse error
+        }
+        if (reason === 'not_configured' || reason === 'quota') {
+          this.neuralAvailable = false;
+        }
+        this.emitFallbackNotice(reason, message);
+        this.setVoiceMode('browser');
+        this.speakWithBrowserBackup(token, text, opts);
+        return;
+      }
+
+      const blob = await res.blob();
+      if (token !== this.activeToken) return;
+      const url = URL.createObjectURL(blob);
+      if (this.audioBlobCache.size >= this.maxBlobCache) {
+        const oldestKey = this.audioBlobCache.keys().next().value;
+        if (oldestKey) {
+          const oldUrl = this.audioBlobCache.get(oldestKey);
+          if (oldUrl) URL.revokeObjectURL(oldUrl);
+          this.audioBlobCache.delete(oldestKey);
+        }
+      }
+      this.audioBlobCache.set(cacheKey, url);
+      await playBlobUrl(url, true);
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError' || token !== this.activeToken) return;
+      this.emitFallbackNotice(
+        'error',
+        'Natural voice could not connect right now. Using captions and browser voice backup.'
+      );
+      this.setVoiceMode('browser');
+      this.speakWithBrowserBackup(token, text, opts);
+    } finally {
+      if (this.activeFetchAbort === controller) this.activeFetchAbort = null;
+    }
+  }
+
+  private speakWithBrowserBackup(
+    token: number,
+    text: string,
+    opts: SpeakOptions & { rate: number; pitch: number; lang: string; preferFemale: boolean }
+  ): void {
+    this.setVoiceMode('browser');
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       opts.onEnd?.();
       return;
@@ -148,16 +423,15 @@ class SpeechServiceImpl {
 
     const phrases = splitPhrases(text);
     const voices = window.speechSynthesis.getVoices();
-    const targetLang = opts.englishOnly ? 'en-IN' : opts.lang || 'en-IN';
-    const isTamil = !opts.englishOnly && targetLang.toLowerCase().startsWith('ta');
+    const isTamil = !opts.englishOnly && opts.lang.toLowerCase().startsWith('ta');
     const candidateVoices = isTamil
       ? voices.filter((v) => v.lang.toLowerCase().startsWith('ta'))
       : voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
     const chosen =
       candidateVoices.find((v) =>
         opts.preferFemale
-          ? /female|veena|heera|samantha|aria|zira/i.test(v.name)
-          : /male|rishi|prabhat|daniel|david|guy/i.test(v.name)
+          ? /female|veena|heera|neerja|samantha|aria|zira|natural/i.test(v.name)
+          : /male|rishi|prabhat|daniel|david|guy|natural/i.test(v.name)
       ) ||
       candidateVoices.find((v) => v.lang.includes('IN')) ||
       candidateVoices[0];
@@ -178,9 +452,9 @@ class SpeechServiceImpl {
       charOffset = phraseStart + phrase.text.length;
 
       const utter = new SpeechSynthesisUtterance(phrase.text);
-      utter.lang = isTamil && candidateVoices.length === 0 ? 'en-IN' : targetLang;
-      utter.pitch = opts.pitch ?? 1;
-      utter.rate = opts.rate ?? 0.96;
+      utter.lang = isTamil && candidateVoices.length === 0 ? 'en-IN' : opts.lang;
+      utter.pitch = opts.pitch;
+      utter.rate = opts.rate;
       if (chosen) utter.voice = chosen;
 
       let sawBoundary = false;
@@ -192,7 +466,6 @@ class SpeechServiceImpl {
         this.scheduleWordVisemes(slice, opts.onViseme);
       };
 
-      // Gentle fallback word/syllable sync when browser omits boundary events
       const words = phrase.text.split(/\s+/).filter(Boolean);
       const fallbackTimer = window.setTimeout(() => {
         if (token !== this.activeToken || sawBoundary) return;
@@ -209,7 +482,7 @@ class SpeechServiceImpl {
             }
           }, delay);
           this.visemeTimers.push(tid);
-          const rateScale = Math.max(0.65, Math.min(1.6, opts.rate ?? 0.96));
+          const rateScale = Math.max(0.65, Math.min(1.6, opts.rate));
           delay += Math.max(150, Math.min(400, (w.length * 52) / rateScale));
         });
       }, 120);
@@ -235,7 +508,34 @@ class SpeechServiceImpl {
     speakNextPhrase();
   }
 
+  private cleanupAudio(): void {
+    if (this.currentAudio) {
+      try {
+        this.currentAudio.pause();
+        this.currentAudio.src = '';
+      } catch {
+        // ignore
+      }
+      this.currentAudio = null;
+    }
+    if (this.currentAudioUrl) {
+      try {
+        URL.revokeObjectURL(this.currentAudioUrl);
+      } catch {
+        // ignore
+      }
+      this.currentAudioUrl = null;
+    }
+  }
+
   pauseSpeaking(): void {
+    if (this.currentAudio) {
+      try {
+        this.currentAudio.pause();
+      } catch {
+        // ignore
+      }
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.pause();
@@ -246,6 +546,13 @@ class SpeechServiceImpl {
   }
 
   resumeSpeaking(): void {
+    if (this.currentAudio) {
+      try {
+        void this.currentAudio.play();
+      } catch {
+        // ignore
+      }
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.resume();
@@ -257,6 +564,15 @@ class SpeechServiceImpl {
 
   stopSpeaking(): void {
     this.activeToken += 1;
+    if (this.activeFetchAbort) {
+      try {
+        this.activeFetchAbort.abort();
+      } catch {
+        // ignore
+      }
+      this.activeFetchAbort = null;
+    }
+    this.cleanupAudio();
     this.clearVisemeTimers();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {

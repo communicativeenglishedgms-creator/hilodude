@@ -92,9 +92,14 @@ async function importHmacKey(secret: string): Promise<WebCryptoKey> {
 
 export interface SessionPayload {
   uid: string;
-  role: 'student' | 'admin';
+  role: 'student' | 'admin' | 'hr';
   exp: number;
   jti: string;
+}
+
+export function isStrongPassword(password: string): boolean {
+  const s = String(password || '');
+  return s.length >= 10 && /[a-z]/.test(s) && /[A-Z]/.test(s) && /\d/.test(s);
 }
 
 export async function signSessionToken(payload: SessionPayload, secret: string): Promise<string> {

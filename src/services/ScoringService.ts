@@ -65,6 +65,53 @@ function normalizeMistakeType(raw: string): MistakeType {
   return 'grammar';
 }
 
+const STOP_WORDS = new Set([
+  'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was', 'one', 'our', 'out',
+  'with', 'that', 'this', 'have', 'from', 'your', 'about', 'what', 'when', 'where', 'which', 'would', 'could',
+  'should', 'into', 'than', 'then', 'them', 'they', 'their', 'there', 'been', 'will', 'very', 'just', 'some',
+]);
+
+export function computeDeterministicTurnScore(
+  question: string,
+  answer: string,
+  level: StudentLevel
+): number {
+  const clean = answer.trim();
+  const wc = countWords(clean);
+  if (wc === 0) return 0;
+
+  // Target answer length varies gently by age/level
+  const targetWords = level === 'junior' ? 14 : level === 'school' ? 24 : 34;
+  const lengthRatio = Math.min(1, wc / targetWords);
+  const lengthPoints = lengthRatio * 3.2;
+
+  // Sentence structure completeness
+  const sentences = clean.split(/[.!?]+/).map((s) => s.trim()).filter(Boolean).length;
+  const structurePoints = Math.min(1.8, (sentences >= 2 ? 1.4 : 0.7) + (wc >= 8 ? 0.4 : 0));
+
+  // Relevance via deterministic keyword overlap with question
+  const qTokens = Array.from(
+    new Set(
+      question
+        .toLowerCase()
+        .replace(/[^a-z\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length > 3 && !STOP_WORDS.has(w))
+    )
+  );
+  const aLower = clean.toLowerCase();
+  const overlapHits = qTokens.filter((tok) => aLower.includes(tok)).length;
+  const relevancePoints = qTokens.length > 0 ? Math.min(1.4, (overlapHits / Math.min(3, qTokens.length)) * 1.4) : 0.8;
+
+  // Local grammar error penalty & filler penalty (100% deterministic)
+  const localMistakeCount = detectLocalMistakes(clean, 0).length;
+  const fillerCount = Object.values(detectFillers(clean)).reduce((a, b) => a + b, 0);
+  const penalty = Math.min(2.2, localMistakeCount * 0.55) + Math.min(1.2, fillerCount * 0.25);
+
+  // Baseline 3.4 + earned points (up to 9.8) - penalties, floored at 1.5 for any genuine attempt
+  return clampScore(3.4 + lengthPoints + structurePoints + relevancePoints - penalty, 1.5, 9.8);
+}
+
 export function buildInstantReport(params: {
   interviewId: string;
   userId: string;
@@ -90,7 +137,7 @@ export function buildInstantReport(params: {
 
   const mistakes: Mistake[] = [];
   const modelAnswers: Array<{ question: string; answer: string }> = [];
-  const evalScores: number[] = [];
+  const anchoredTurnScores: number[] = [];
 
   for (const t of answered) {
     totalWords += countWords(t.studentAnswer);
@@ -104,22 +151,39 @@ export function buildInstantReport(params: {
       fillerWords[k] = (fillerWords[k] || 0) + v;
       totalFillers += v;
     }
+
+    // Always start from the deterministic rubric score so identical answers stay consistent
+    const detScore = computeDeterministicTurnScore(t.questionText, t.studentAnswer, level);
+    const localMistakes = detectLocalMistakes(t.studentAnswer, t.turnIndex);
+
     if (t.evalJson) {
-      if (typeof t.evalJson.score === 'number') evalScores.push(t.evalJson.score);
-      for (const m of t.evalJson.mistakes || []) {
-        mistakes.push({
-          original: m.original,
-          corrected: m.corrected,
-          explanation: m.explanation,
-          type: normalizeMistakeType(m.type),
-          questionIndex: t.turnIndex,
-        });
+      // Ignore bogus 0/NaN scores on real answered turns; clamp AI variance to ±1.5 around rubric
+      const rawAiScore = typeof t.evalJson.score === 'number' && t.evalJson.score > 0 ? t.evalJson.score : null;
+      const blended =
+        rawAiScore !== null
+          ? detScore * 0.8 + Math.max(detScore - 1.5, Math.min(detScore + 1.5, rawAiScore)) * 0.2
+          : detScore;
+      anchoredTurnScores.push(clampScore(blended, 1.5, 9.8));
+
+      const seenOrig = new Set<string>();
+      for (const m of [...localMistakes, ...(t.evalJson.mistakes || []).map((em) => ({
+        original: em.original,
+        corrected: em.corrected,
+        explanation: em.explanation,
+        type: normalizeMistakeType(em.type),
+        questionIndex: t.turnIndex,
+      }))]) {
+        const mk = m.original.toLowerCase().trim();
+        if (!mk || seenOrig.has(mk)) continue;
+        seenOrig.add(mk);
+        mistakes.push(m);
       }
       if (t.evalJson.modelAnswer) {
         modelAnswers.push({ question: t.questionText, answer: t.evalJson.modelAnswer });
       }
     } else {
-      mistakes.push(...detectLocalMistakes(t.studentAnswer, t.turnIndex));
+      anchoredTurnScores.push(detScore);
+      mistakes.push(...localMistakes);
     }
   }
 
@@ -138,44 +202,61 @@ export function buildInstantReport(params: {
   const wpm = wpmCount ? Math.round(wpmSum / wpmCount) : answered.length ? 115 : 0;
   const vocab = vocabVarietyScore(allText);
 
-  const baseFromEvals = evalScores.length
-    ? evalScores.reduce((a, b) => a + b, 0) / evalScores.length
-    : Math.min(8.2, 4.5 + Math.min(3.5, avgAnswerWords / 18));
-
-  const fillerPenalty = Math.min(2.5, totalFillers * 0.35);
-  const paceScore = wpm === 0 ? 5 : wpm >= 100 && wpm <= 155 ? 8.6 : wpm >= 80 && wpm <= 175 ? 7.2 : 5.8;
-  const depthScore = avgAnswerWords >= 45 ? 8.5 : avgAnswerWords >= 25 ? 7.4 : avgAnswerWords >= 12 ? 6.0 : 4.2;
-
   let bodyLanguage: number | null = null;
   if (cameraNotes.length > 0) {
     const goodEye = cameraNotes.filter((c) => c.eyeContact === 'good').length / cameraNotes.length;
     const upright = cameraNotes.filter((c) => c.posture === 'upright').length / cameraNotes.length;
-    bodyLanguage = clampScore(5.5 + goodEye * 2.5 + upright * 2.0);
+    bodyLanguage = clampScore(5.5 + goodEye * 2.5 + upright * 2.0, 1, 10);
   }
 
-  const grammarScore = clampScore(baseFromEvals + 0.5 - Math.min(2.5, mistakes.filter((m) => m.type !== 'filler').length * 0.45));
-  const fluencyScore = clampScore(paceScore - fillerPenalty * 0.7);
-  const vocabScore = clampScore(4.5 + (vocab / 100) * 4.8);
-  const clarityScore = clampScore((baseFromEvals + paceScore) / 2);
-  const confidenceScore = clampScore((fluencyScore + (bodyLanguage ?? paceScore)) / 2);
-  const relevanceScore = clampScore(baseFromEvals);
-  const timeScore = clampScore(paceScore * 0.95);
+  // If no turns were actually answered, leave skill scores null so UI shows "Not scored yet"
+  let scores: SkillScores;
+  let overallScore = 0;
 
-  const scores: SkillScores = {
-    grammar: grammarScore,
-    vocabulary: vocabScore,
-    fluency: fluencyScore,
-    clarity: clarityScore,
-    confidence: confidenceScore,
-    relevance: relevanceScore,
-    bodyLanguage,
-    timeManagement: timeScore,
-    depth: clampScore(depthScore),
-  };
+  if (answered.length === 0) {
+    scores = {
+      grammar: null,
+      vocabulary: null,
+      fluency: null,
+      clarity: null,
+      confidence: null,
+      relevance: null,
+      bodyLanguage,
+      timeManagement: null,
+      depth: null,
+    };
+  } else {
+    const baseFromTurns = anchoredTurnScores.reduce((a, b) => a + b, 0) / anchoredTurnScores.length;
+    const fillerPenalty = Math.min(2.5, totalFillers * 0.35);
+    const paceScore = wpm === 0 ? 5.5 : wpm >= 100 && wpm <= 155 ? 8.6 : wpm >= 80 && wpm <= 175 ? 7.2 : 5.8;
+    const depthScore = avgAnswerWords >= 45 ? 8.5 : avgAnswerWords >= 25 ? 7.4 : avgAnswerWords >= 12 ? 6.0 : 4.2;
+    const nonFillerMistakes = mistakes.filter((m) => m.type !== 'filler').length;
 
-  const vals = [grammarScore, vocabScore, fluencyScore, clarityScore, confidenceScore, relevanceScore, timeScore, scores.depth];
-  if (bodyLanguage !== null) vals.push(bodyLanguage);
-  const overallScore = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10);
+    const grammarScore = clampScore(baseFromTurns + 0.4 - Math.min(2.5, nonFillerMistakes * 0.45), 1.0, 10);
+    const fluencyScore = clampScore(paceScore - fillerPenalty * 0.7, 1.0, 10);
+    const vocabScore = clampScore(4.5 + (vocab / 100) * 4.8, 1.0, 10);
+    const clarityScore = clampScore((baseFromTurns + paceScore) / 2, 1.0, 10);
+    const confidenceScore = clampScore((fluencyScore + (bodyLanguage ?? paceScore)) / 2, 1.0, 10);
+    const relevanceScore = clampScore(baseFromTurns, 1.0, 10);
+    const timeScore = clampScore(paceScore * 0.95, 1.0, 10);
+    const depthClamped = clampScore(depthScore, 1.0, 10);
+
+    scores = {
+      grammar: grammarScore,
+      vocabulary: vocabScore,
+      fluency: fluencyScore,
+      clarity: clarityScore,
+      confidence: confidenceScore,
+      relevance: relevanceScore,
+      bodyLanguage,
+      timeManagement: timeScore,
+      depth: depthClamped,
+    };
+
+    const vals = [grammarScore, vocabScore, fluencyScore, clarityScore, confidenceScore, relevanceScore, timeScore, depthClamped];
+    if (bodyLanguage !== null) vals.push(bodyLanguage);
+    overallScore = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10);
+  }
 
   const baseReport: Report = {
     id: uid('rep'),

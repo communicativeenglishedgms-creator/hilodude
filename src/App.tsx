@@ -18,6 +18,8 @@ import { LearnHub } from '@/src/components/Learn/LearnHub';
 import { ServerSetupScreen } from '@/src/components/Setup/ServerSetupScreen';
 import { LevelUpModal } from '@/src/components/Progression/LevelUpModal';
 import { HatTrickDanceModal } from '@/src/components/Celebration/HatTrickDanceModal';
+import { ShortcutHelpModal } from '@/src/components/Common/ShortcutHelpModal';
+import { useKeyboardShortcuts } from '@/src/hooks/useKeyboardShortcuts';
 
 const TamilEnglishZone = lazy(() => import('@/src/components/TamilZone/TamilEnglishZone'));
 
@@ -40,6 +42,46 @@ export default function App() {
   } = useAppStore();
 
   const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  useKeyboardShortcuts([
+    { key: '?', handler: () => setShortcutsOpen((prev) => !prev) },
+    {
+      key: '1',
+      alt: true,
+      handler: () => {
+        if (user && role !== 'admin') setRoute('home');
+      },
+    },
+    {
+      key: '2',
+      alt: true,
+      handler: () => {
+        if (user && role !== 'admin') setRoute('interview');
+      },
+    },
+    {
+      key: '3',
+      alt: true,
+      handler: () => {
+        if (user && role !== 'admin') setRoute('learn');
+      },
+    },
+    {
+      key: '4',
+      alt: true,
+      handler: () => {
+        if (user && role !== 'admin') setRoute('practice');
+      },
+    },
+    {
+      key: '5',
+      alt: true,
+      handler: () => {
+        if (user && role !== 'admin') setRoute('progress');
+      },
+    },
+  ]);
 
   useEffect(() => {
     void boot();
@@ -199,6 +241,8 @@ export default function App() {
           </div>
         ))}
       </div>
+      {/* Global Keyboard Shortcuts Help (?) */}
+      <ShortcutHelpModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </>
   );
 }

@@ -44,9 +44,9 @@ export function ServerSetupScreen({ health, onRetry }: Props) {
           icon: Database,
         },
         {
-          label: 'Env var: GEMINI_API_KEY',
-          ok: Boolean(health.secrets?.GEMINI_API_KEY),
-          fix: 'Vercel Dashboard → Project Settings → Environment Variables → Add GEMINI_API_KEY.',
+          label: 'Optional: AI_PROVIDER & AI_API_KEY',
+          ok: true,
+          fix: 'Optional. Without external keys, HILO DUDE runs clearly labelled scripted coaching and browser voice backup.',
           icon: KeyRound,
         },
         {
@@ -76,9 +76,9 @@ export function ServerSetupScreen({ health, onRetry }: Props) {
           icon: Database,
         },
         {
-          label: 'Secret: GEMINI_API_KEY',
-          ok: Boolean(health.secrets?.GEMINI_API_KEY),
-          fix: 'Run: npx wrangler pages secret put GEMINI_API_KEY --project-name=hilodude-app',
+          label: 'Optional: AI_PROVIDER & AI_API_KEY',
+          ok: true,
+          fix: 'Optional. Without external keys, HILO DUDE runs clearly labelled scripted coaching and browser voice backup.',
           icon: KeyRound,
         },
         {

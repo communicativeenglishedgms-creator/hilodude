@@ -22,6 +22,7 @@ import {
   getAuthToken,
   setAuthToken,
   type HealthResponse,
+  type ServerCapabilities,
   type UserPrefsRecord,
 } from '@/src/services/DataService';
 import { BADGES } from '@/src/constants/badges';
@@ -82,6 +83,7 @@ interface AppState {
   route: AppRoute;
   role: 'student' | 'admin' | null;
   user: User | null;
+  capabilities: ServerCapabilities | null;
   reports: Report[];
   attempts: QuizAttempt[];
   resumableInterview: ResumableInterview | null;
@@ -103,6 +105,8 @@ interface AppState {
 
   theme: 'light' | 'dark';
   reducedMotion: boolean;
+  inScenario: boolean;
+  tourActive: boolean;
   toasts: ToastMessage[];
   celebrateBadge: Badge | null;
   levelUpInfo: LevelUpInfo | null;
@@ -124,6 +128,9 @@ interface AppState {
   setTheme: (theme: 'light' | 'dark') => void;
   toggleTheme: () => void;
   setReducedMotion: (v: boolean) => void;
+  setInScenario: (v: boolean) => void;
+  startTour: () => void;
+  closeTour: () => void;
   pushToast: (message: string, tone?: ToastMessage['tone']) => void;
   dismissToast: (id: string) => void;
   dismissBadge: () => void;
@@ -162,8 +169,8 @@ interface AppState {
 const DEFAULT_SETTINGS: AppSettings = {
   enableCamera: true,
   defaultQuestionCount: 5,
-  textModel: 'gemini-helium',
-  fastModel: 'gemini-3.5-flash-lite',
+  textModel: 'provider-neutral',
+  fastModel: 'provider-neutral',
   customBuddies: [],
 };
 
@@ -196,6 +203,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   route: 'login',
   role: null,
   user: null,
+  capabilities: null,
   reports: [],
   attempts: [],
   resumableInterview: null,
@@ -217,6 +225,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   theme: readTheme(),
   reducedMotion: false,
+  inScenario: false,
+  tourActive: false,
   toasts: [],
   celebrateBadge: null,
   levelUpInfo: null,
@@ -228,12 +238,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       const isVercel = h.platform === 'vercel';
       const hasDbIssue = h.dbConfigured === false || h.dbBound === false || h.dbReachable === false;
       const hasCoreSecretIssue =
-        h.secrets &&
-        (!h.secrets.GEMINI_API_KEY || !h.secrets.AUTH_SECRET || !h.secrets.ADMIN_PASSCODE);
+        h.secrets && (!h.secrets.AUTH_SECRET || !h.secrets.ADMIN_PASSCODE);
       const hasTursoIssue =
         isVercel &&
         h.secrets &&
         (!h.secrets.TURSO_DATABASE_URL || !h.secrets.TURSO_AUTH_TOKEN);
+      if (h.capabilities) {
+        set({ capabilities: h.capabilities });
+      }
       if (hasDbIssue || hasCoreSecretIssue || hasTursoIssue) {
         set({ serverSetupIssue: h });
         return false;
@@ -253,7 +265,6 @@ export const useAppStore = create<AppState>((set, get) => ({
             tables: [],
             apiMissing: true,
             secrets: {
-              GEMINI_API_KEY: false,
               AUTH_SECRET: false,
               ADMIN_PASSCODE: false,
               TURSO_DATABASE_URL: false,
@@ -468,6 +479,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setReducedMotion: (v) => set({ reducedMotion: v }),
+  setInScenario: (v) => set({ inScenario: v }),
+  startTour: () => set({ tourActive: true }),
+  closeTour: () => set({ tourActive: false }),
 
   pushToast: (message, tone = 'info') => {
     const id = uid('tst');

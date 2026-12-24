@@ -25,6 +25,8 @@ import { todayISO } from '@/src/utils/helpers';
 import { GRAMMAR_TOPICS } from '@/src/constants/config';
 import { Buddy3DGuide } from '@/src/components/Avatar/Buddy3DGuide';
 import { WordOfTheDayCard } from '@/src/components/WordOfTheDay/WordOfTheDayCard';
+import { SpeakingDrillsTab } from '@/src/components/Practice/SpeakingDrillsTab';
+import { SpeakingStudioHub } from '@/src/components/SpeakingStudio/SpeakingStudioHub';
 
 function toQuizQuestions(items: ManagedQuestion[]): QuizQuestion[] {
   return items.map((item) => ({
@@ -437,6 +439,12 @@ export function PracticePage() {
 
       {/* Word of the Day */}
       <WordOfTheDayCard />
+
+      {/* Speaking & Listening Studio: Fluency, Read-Aloud & Listen-then-Answer */}
+      <SpeakingDrillsTab />
+
+      {/* 15 Child-Friendly Speaking & Learning Activities */}
+      <SpeakingStudioHub />
 
       {/* Daily Quiz Hero */}
       <section className="rounded-[28px] bg-gradient-to-br from-[#0a1633] via-[#122b61] to-teal-700 text-white p-7 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 shadow-lg">

@@ -1,5 +1,14 @@
 export type Role = 'student' | 'admin';
 
+export interface SafetyReportItem {
+  id: string;
+  userId: string | null;
+  context: string;
+  messageText: string;
+  reason: string;
+  createdAt: string;
+}
+
 export type StudentLevel = 'junior' | 'school' | 'college';
 
 export type InstituteGoal =
@@ -145,6 +154,9 @@ export interface User {
   activeDates: string[];
   lastPracticeAt: string;
   onboardingDone: boolean;
+  hasSeenTutorial: boolean;
+  isChildAccount?: boolean;
+  parentConsentAt?: string;
   badges: string[];
   createdAt: string;
 }
@@ -221,15 +233,15 @@ export interface Mistake {
 }
 
 export interface SkillScores {
-  grammar: number;
-  vocabulary: number;
-  fluency: number;
-  clarity: number;
-  confidence: number;
-  relevance: number;
+  grammar: number | null;
+  vocabulary: number | null;
+  fluency: number | null;
+  clarity: number | null;
+  confidence: number | null;
+  relevance: number | null;
   bodyLanguage: number | null;
-  timeManagement: number;
-  depth: number;
+  timeManagement: number | null;
+  depth: number | null;
 }
 
 export interface ReportTip {
@@ -548,5 +560,6 @@ export type AdminTab =
   | 'questions'
   | 'pyq'
   | 'inbox'
+  | 'safety'
   | 'testing-lab'
   | 'settings';

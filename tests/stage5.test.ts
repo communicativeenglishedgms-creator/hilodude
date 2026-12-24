@@ -83,14 +83,14 @@ const last = ordered[ordered.length - 1];
 assert.equal(getScenarioUnlockStatus(first, {}, 0).unlocked, true, 'Scenario #1 must always be unlocked');
 assert.equal(getScenarioUnlockStatus(second, {}, 0).unlocked, false, 'Scenario #2 must be locked with 0 progress');
 assert.equal(
-  getScenarioUnlockStatus(second, { [first.id]: { stars: 2, bestScore: 80, tasksDone: 3, tasksTotal: 4 } }, 0).unlocked,
+  getScenarioUnlockStatus(second, { [first.id]: { stars: 1, bestScore: 55, tasksDone: 2, tasksTotal: 4 } }, 0).unlocked,
   false,
-  'Scenario #2 must stay locked when #1 only has 2 stars'
+  'Scenario #2 must stay locked when #1 only has 1 star'
 );
 assert.equal(
-  getScenarioUnlockStatus(second, { [first.id]: { stars: 3, bestScore: 92, tasksDone: 4, tasksTotal: 4 } }, 0).unlocked,
+  getScenarioUnlockStatus(second, { [first.id]: { stars: 2, bestScore: 75, tasksDone: 3, tasksTotal: 4 } }, 0).unlocked,
   true,
-  'Scenario #2 must unlock when #1 earns 3 stars'
+  'Scenario #2 must unlock when #1 earns 2 stars'
 );
 assert.equal(getScenarioUnlockStatus(last, {}, 0).unlocked, false, 'Scenario #20 must be locked at 0 progress');
 assert.equal(getScenarioUnlockStatus(last, {}, 0, true).unlocked, true, 'Admin bypass must unlock Scenario #20');

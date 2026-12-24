@@ -11,6 +11,7 @@ import {
   extractAuthToken,
   generateSalt,
   hashPin,
+  isStrongPassword,
   normalizeUsername,
   randomToken,
   sha256Hex,
@@ -19,6 +20,14 @@ import {
   verifySessionToken,
 } from './crypto.js';
 import { APP_VERSION, ensureSchema, listTables, type ApiEnv, type DbClient } from './dbTypes.js';
+import {
+  callProviderAI,
+  extractJsonObject,
+  getCapabilities,
+  sanitizeChildSafeReply,
+  synthesizeSpeechWithFallback,
+  transcribeAudio,
+} from './aiAdapter.js';
 
 export type ApiPlatform = 'vercel' | 'cloudflare' | 'local';
 
@@ -26,7 +35,6 @@ interface ReadyEnv extends ApiEnv {
   DB: DbClient;
   AUTH_SECRET: string;
   ADMIN_PASSCODE: string;
-  GEMINI_API_KEY: string;
 }
 
 const rateHits = new Map<string, { count: number; resetAt: number }>();
@@ -86,10 +94,191 @@ function uid(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function todayISO(offset = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+const PIN_WINDOW_MS = 15 * 60 * 1000;
+const PIN_MAX_FAILS_USER = 5;
+const PIN_MAX_FAILS_IP = 20;
+const ADMIN_MAX_FAILS_IP = 5;
+const pinMemoryHits = new Map<string, { failed: number; resetAt: number; lockedUntil: number }>();
+
+function getClientIp(request: Request, fallbackIp?: string): string {
+  const raw =
+    fallbackIp ||
+    request.headers.get('cf-connecting-ip') ||
+    request.headers.get('x-forwarded-for')?.split(',')[0] ||
+    request.headers.get('x-real-ip') ||
+    'unknown';
+  return raw.trim().slice(0, 64) || 'unknown';
+}
+
+async function checkPinLockout(
+  db: DbClient,
+  keys: Array<{ key: string; maxFails: number }>
+): Promise<{ locked: boolean; retryAfterSec: number }> {
+  const now = Date.now();
+  let maxWaitMs = 0;
+  for (const { key } of keys) {
+    let lockedUntil = 0;
+    try {
+      const row = await db
+        .prepare('SELECT locked_until, reset_at, failed_count FROM pin_attempts WHERE attempt_key = ?')
+        .bind(key)
+        .first<{ locked_until: number; reset_at: number; failed_count: number }>();
+      if (row && Number(row.locked_until) > now) {
+        lockedUntil = Number(row.locked_until);
+      }
+    } catch {
+      // Fall back to in-memory limiter if table isn't ready yet
+    }
+    const mem = pinMemoryHits.get(key);
+    if (mem && mem.lockedUntil > now) {
+      lockedUntil = Math.max(lockedUntil, mem.lockedUntil);
+    }
+    if (lockedUntil > now) {
+      maxWaitMs = Math.max(maxWaitMs, lockedUntil - now);
+    }
+  }
+  return { locked: maxWaitMs > 0, retryAfterSec: Math.ceil(maxWaitMs / 1000) };
+}
+
+async function recordPinFailure(
+  db: DbClient,
+  keys: Array<{ key: string; maxFails: number }>
+): Promise<{ lockedNow: boolean; retryAfterSec: number }> {
+  const now = Date.now();
+  let maxWaitMs = 0;
+  for (const { key, maxFails } of keys) {
+    const prevMem = pinMemoryHits.get(key);
+    let nextFailed = prevMem && prevMem.resetAt > now ? prevMem.failed + 1 : 1;
+    let nextReset = prevMem && prevMem.resetAt > now ? prevMem.resetAt : now + PIN_WINDOW_MS;
+    try {
+      const row = await db
+        .prepare('SELECT failed_count, reset_at FROM pin_attempts WHERE attempt_key = ?')
+        .bind(key)
+        .first<{ failed_count: number; reset_at: number }>();
+      if (row && Number(row.reset_at) > now) {
+        nextFailed = Math.max(nextFailed, Number(row.failed_count) + 1);
+        nextReset = Number(row.reset_at);
+      }
+      const nextLocked = nextFailed >= maxFails ? now + PIN_WINDOW_MS : 0;
+      await db
+        .prepare(
+          `INSERT INTO pin_attempts (attempt_key, failed_count, reset_at, locked_until)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(attempt_key) DO UPDATE SET
+             failed_count = excluded.failed_count,
+             reset_at = excluded.reset_at,
+             locked_until = excluded.locked_until`
+        )
+        .bind(key, nextFailed, nextReset, nextLocked)
+        .run();
+      pinMemoryHits.set(key, { failed: nextFailed, resetAt: nextReset, lockedUntil: nextLocked });
+      if (nextLocked > now) maxWaitMs = Math.max(maxWaitMs, nextLocked - now);
+    } catch {
+      const nextLocked = nextFailed >= maxFails ? now + PIN_WINDOW_MS : 0;
+      pinMemoryHits.set(key, { failed: nextFailed, resetAt: nextReset, lockedUntil: nextLocked });
+      if (nextLocked > now) maxWaitMs = Math.max(maxWaitMs, nextLocked - now);
+    }
+  }
+  return { lockedNow: maxWaitMs > 0, retryAfterSec: Math.ceil(maxWaitMs / 1000) };
+}
+
+async function clearPinFailures(db: DbClient, key: string): Promise<void> {
+  pinMemoryHits.delete(key);
+  try {
+    await db.prepare('DELETE FROM pin_attempts WHERE attempt_key = ?').bind(key).run();
+  } catch {
+    // ignore cleanup errors
+  }
+}
+
+export function normalizeTimezone(raw?: string | null): string {
+  const candidate = String(raw || '').trim();
+  if (!candidate || candidate.length > 64) return 'UTC';
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: candidate });
+    return candidate;
+  } catch {
+    return 'UTC';
+  }
+}
+
+function getRequestTimezone(request: Request): string {
+  return normalizeTimezone(request.headers.get('x-timezone'));
+}
+
+export function formatDateKeyInZone(date: Date, timeZone = 'UTC'): string {
+  const tz = normalizeTimezone(timeZone);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const y = parts.find((p) => p.type === 'year')?.value || String(date.getUTCFullYear());
+  const m = parts.find((p) => p.type === 'month')?.value || String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = parts.find((p) => p.type === 'day')?.value || String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function shiftDateKey(dateKey: string, offsetDays: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!match) return dateKey;
+  const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  dt.setUTCDate(dt.getUTCDate() + offsetDays);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
+function todayISO(offset = 0, timeZone = 'UTC', baseDate = new Date()): string {
+  const todayKey = formatDateKeyInZone(baseDate, timeZone);
+  return offset === 0 ? todayKey : shiftDateKey(todayKey, offset);
+}
+
+function getHourInZone(date: Date, timeZone = 'UTC'): number {
+  const tz = normalizeTimezone(timeZone);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const h = Number(parts.find((p) => p.type === 'hour')?.value ?? date.getUTCHours());
+  const min = Number(parts.find((p) => p.type === 'minute')?.value ?? date.getUTCMinutes());
+  return (h % 24) + min / 60;
+}
+
+export function computeConsecutiveStreak(
+  dateKeys: string[],
+  todayKey: string,
+  allowOneFreeze = false
+): { streak: number; freezeUsed: boolean } {
+  const validKeys = new Set(dateKeys.filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)));
+  if (validKeys.size === 0) return { streak: 0, freezeUsed: false };
+
+  let cursor: string | null = null;
+  let freezeUsed = false;
+  if (validKeys.has(todayKey)) {
+    cursor = todayKey;
+  } else if (validKeys.has(shiftDateKey(todayKey, -1))) {
+    cursor = shiftDateKey(todayKey, -1);
+  } else if (allowOneFreeze && validKeys.has(shiftDateKey(todayKey, -2))) {
+    cursor = shiftDateKey(todayKey, -2);
+    freezeUsed = true;
+  }
+  if (!cursor) return { streak: 0, freezeUsed: false };
+
+  let streak = 0;
+  for (let i = 0; i < 400; i++) {
+    if (validKeys.has(cursor)) {
+      streak += 1;
+      cursor = shiftDateKey(cursor, -1);
+    } else if (allowOneFreeze && !freezeUsed && validKeys.has(shiftDateKey(cursor, -1))) {
+      freezeUsed = true;
+      cursor = shiftDateKey(cursor, -1);
+    } else {
+      break;
+    }
+  }
+  return { streak, freezeUsed };
 }
 
 function stripFences(s: string): string {
@@ -131,81 +320,6 @@ function extractSources(interaction: Record<string, unknown>): Array<{ url: stri
   return sources.slice(0, 4);
 }
 
-// Strict timeout keeps every serverless call under Vercel Hobby's 10s limit
-async function callGeminiRest(
-  env: ApiEnv,
-  model: string,
-  body: Record<string, unknown>,
-  timeoutMs = 8000
-): Promise<Record<string, unknown>> {
-  if (!env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not configured.');
-  let lastErr: unknown;
-  const deadline = Date.now() + timeoutMs;
-
-  for (let i = 0; i < 2; i++) {
-    const remaining = deadline - Date.now();
-    if (remaining < 1200) break;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), Math.min(remaining, 7500));
-    try {
-      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': env.GEMINI_API_KEY,
-          'User-Agent': 'aistudio-build',
-        },
-        body: JSON.stringify({ model, store: false, ...body }),
-      });
-      if ((res.status === 429 || res.status === 503) && i === 0 && deadline - Date.now() > 2200) {
-        await new Promise((r) => setTimeout(r, 700));
-        continue;
-      }
-      if (!res.ok) throw new Error(`Gemini error ${res.status}`);
-      return (await res.json()) as Record<string, unknown>;
-    } catch (err) {
-      lastErr = err;
-      if (i === 0 && deadline - Date.now() > 2200 && (err as Error)?.name !== 'AbortError') {
-        await new Promise((r) => setTimeout(r, 600));
-      } else {
-        throw err;
-      }
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  throw lastErr || new Error('AI request timed out.');
-}
-
-async function parseJsonSafe(raw: string, env: ApiEnv, model: string): Promise<Record<string, unknown>> {
-  const clean = stripFences(raw);
-  try {
-    return JSON.parse(clean);
-  } catch {
-    const a = clean.indexOf('{');
-    const b = clean.lastIndexOf('}');
-    if (a !== -1 && b > a) {
-      try {
-        return JSON.parse(clean.slice(a, b + 1));
-      } catch {
-        // fallback repair below
-      }
-    }
-    const fixed = await callGeminiRest(
-      env,
-      model,
-      {
-        system_instruction: 'Return strictly valid JSON only. No fences, no commentary.',
-        input: clean.slice(0, 6000),
-        response_format: { type: 'text', mime_type: 'application/json' },
-      },
-      4500
-    );
-    return JSON.parse(stripFences(extractOutputText(fixed) || '{}'));
-  }
-}
-
 async function getSession(request: Request, env: ReadyEnv) {
   if (!env.AUTH_SECRET) return null;
   const raw = extractAuthToken(request.headers.get('Authorization'), request.headers.get('Cookie'));
@@ -217,7 +331,8 @@ async function getSession(request: Request, env: ReadyEnv) {
     .bind(tokenHash)
     .first<{ user_id: string; role: string; expires_at: number }>();
   if (!row || Number(row.expires_at) < Date.now()) return null;
-  return { ...payload, role: row.role === 'admin' ? ('admin' as const) : ('student' as const) };
+  const role: 'student' | 'admin' = row.role === 'admin' ? 'admin' : 'student';
+  return { ...payload, role };
 }
 
 async function getSettingsMap(env: ReadyEnv): Promise<Record<string, unknown>> {
@@ -227,8 +342,8 @@ async function getSettingsMap(env: ReadyEnv): Promise<Record<string, unknown>> {
   return {
     enableCamera: true,
     defaultQuestionCount: 5,
-    textModel: env.TEXT_MODEL || 'gemini-helium',
-    fastModel: env.FAST_MODEL || 'gemini-3.5-flash-lite',
+    textModel: 'provider-neutral',
+    fastModel: 'provider-neutral',
     customBuddies: [],
     ...safeParse<Record<string, unknown>>(row?.value_json, {}),
   };
@@ -255,6 +370,9 @@ async function mapUserRow(env: ReadyEnv, u: Record<string, unknown>) {
     activeDates: safeParse<string[]>(u.active_dates_json, []),
     lastPracticeAt: String(u.last_practice_at || ''),
     onboardingDone: Boolean(u.onboarding_done),
+    hasSeenTutorial: u.has_seen_tutorial === undefined ? true : Boolean(u.has_seen_tutorial),
+    isChildAccount: Boolean(u.is_child_account),
+    parentConsentAt: String(u.parent_consent_at || ''),
     badges: badgeRows.map((b) => String(b.badge_id)),
     createdAt: String(u.created_at),
   };
@@ -379,17 +497,8 @@ function serverXpMultiplier(level: number): number {
   return 1.0;
 }
 
-function computeWordStreak(dateKeys: string[]): number {
-  const set = new Set(dateKeys);
-  if (set.size === 0) return 0;
-  let streak = 0;
-  const startOffset = set.has(todayISO(0)) ? 0 : set.has(todayISO(-1)) ? -1 : null;
-  if (startOffset === null) return 0;
-  for (let i = startOffset; i >= -365; i--) {
-    if (set.has(todayISO(i))) streak += 1;
-    else break;
-  }
-  return streak;
+function computeWordStreak(dateKeys: string[], timeZone = 'UTC'): number {
+  return computeConsecutiveStreak(dateKeys, todayISO(0, timeZone), false).streak;
 }
 
 async function getUserPrefs(env: ReadyEnv, userId: string) {
@@ -456,27 +565,29 @@ async function applyStreakAndXp(
   userId: string,
   baseXpGain: number,
   badgeIds: string[],
-  breakdownItems: Array<{ label: string; xp: number }> = []
+  breakdownItems: Array<{ label: string; xp: number }> = [],
+  timeZone = 'UTC'
 ) {
   const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first<Record<string, unknown>>();
   if (!row) return { xpGain: 0, oldLevel: 1, newLevel: 1, newBadges: [] as string[], breakdown: breakdownItems };
-  const today = todayISO();
-  const yesterday = todayISO(-1);
-  let streak = Number(row.streak) || 0;
+  const tz = normalizeTimezone(timeZone);
+  const nowDate = new Date();
+  const today = todayISO(0, tz, nowDate);
   let freeze = Number(row.streak_freeze) || 0;
   const oldLevel = calcServerLevelFromXp(Number(row.xp) || 0);
   const lastActive = String(row.last_active_date || '');
   const isFirstActionToday = lastActive !== today;
 
-  if (isFirstActionToday) {
-    if (lastActive === yesterday) streak += 1;
-    else if (lastActive === todayISO(-2) && (freeze || oldLevel >= 10)) {
-      streak += 1;
-      freeze = 0;
-    } else {
-      streak = 1;
-    }
-  }
+  // Merge legacy last_active_date + today into active_dates so existing learners never lose history
+  const priorDates = safeParse<string[]>(row.active_dates_json, []);
+  const activeSet = new Set<string>(priorDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(lastActive)) activeSet.add(lastActive);
+  activeSet.add(today);
+  const activeDates = Array.from(activeSet).sort().slice(-400);
+
+  const computed = computeConsecutiveStreak(activeDates, today, Boolean(freeze || oldLevel >= 10));
+  const streak = Math.max(1, computed.streak);
+  if (computed.freezeUsed && isFirstActionToday) freeze = 0;
   if (streak > 0 && (streak % 7 === 0 || oldLevel >= 10)) freeze = 1;
 
   const mult = serverXpMultiplier(oldLevel);
@@ -490,10 +601,9 @@ async function applyStreakAndXp(
   if (dailyBonus > 0) finalBreakdown.push({ label: 'Daily streak bonus', xp: dailyBonus });
   if (rankBonus > 0) finalBreakdown.push({ label: `Rank multiplier (+${Math.round((mult - 1) * 100)}%)`, xp: rankBonus });
 
-  const activeDates = Array.from(new Set([...safeParse<string[]>(row.active_dates_json, []), today])).slice(-90);
   const newXp = (Number(row.xp) || 0) + multipliedTotal;
   const newLv = calcServerLevelFromXp(newXp);
-  const now = new Date().toISOString();
+  const now = nowDate.toISOString();
 
   await env.DB.prepare(
     'UPDATE users SET xp = ?, level_number = ?, streak = ?, streak_freeze = ?, last_active_date = ?, active_dates_json = ?, last_practice_at = ?, updated_at = ? WHERE id = ?'
@@ -517,11 +627,10 @@ async function applyStreakAndXp(
     if (newLv >= ml) toAward.push(`level_${ml}`);
   }
 
-  // Time-of-day secret badges (UTC fallback approximated safely)
-  const utcHr = new Date().getUTCHours();
-  const istHr = (utcHr + 5.5) % 24;
-  if (istHr >= 21 || istHr < 4) toAward.push('secret_night_owl');
-  if (istHr >= 4.5 && istHr < 7.5) toAward.push('secret_early_bird');
+  // Time-of-day secret badges in the learner's own timezone
+  const localHr = getHourInZone(nowDate, tz);
+  if (localHr >= 21 || localHr < 4) toAward.push('secret_night_owl');
+  if (localHr >= 4.5 && localHr < 7.5) toAward.push('secret_early_bird');
 
   const newBadges: string[] = [];
   for (const bid of new Set(toAward)) {
@@ -549,8 +658,11 @@ export async function handleApiRequest(
   const isSecure = url.protocol === 'https:' || forwardedProto === 'https';
 
   try {
+    const caps = getCapabilities(rawEnv);
     const secretsStatus = {
-      GEMINI_API_KEY: Boolean(rawEnv.GEMINI_API_KEY && rawEnv.GEMINI_API_KEY.trim()),
+      AI_API_KEY: caps.ai.enabled,
+      TTS_API_KEY: caps.tts.enabled,
+      STT_API_KEY: caps.stt.enabled,
       AUTH_SECRET: Boolean(rawEnv.AUTH_SECRET && rawEnv.AUTH_SECRET.trim()),
       ADMIN_PASSCODE: Boolean(rawEnv.ADMIN_PASSCODE && rawEnv.ADMIN_PASSCODE.trim()),
       TURSO_DATABASE_URL: Boolean(rawEnv.TURSO_DATABASE_URL && rawEnv.TURSO_DATABASE_URL.trim()),
@@ -564,6 +676,10 @@ export async function handleApiRequest(
         ? Boolean(secretsStatus.TURSO_DATABASE_URL && (isFileLibsql || secretsStatus.TURSO_AUTH_TOKEN))
         : dbBound;
 
+    if (sub === 'capabilities' && method === 'GET') {
+      return json(caps);
+    }
+
     if (sub === 'health' && method === 'GET') {
       let dbReachable = false;
       let tables: string[] = [];
@@ -576,8 +692,8 @@ export async function handleApiRequest(
           console.error('[HILODUDE][health-db]', err instanceof Error ? err.message : 'DB connectivity check failed');
         }
       }
-      const coreSecretsOk =
-        secretsStatus.GEMINI_API_KEY && secretsStatus.AUTH_SECRET && secretsStatus.ADMIN_PASSCODE;
+      // App works immediately with scripted AI & browser voice backups when optional provider keys are omitted
+      const coreSecretsOk = secretsStatus.AUTH_SECRET && secretsStatus.ADMIN_PASSCODE;
       const tursoSecretsOk =
         platform !== 'vercel' ||
         (secretsStatus.TURSO_DATABASE_URL && (isFileLibsql || secretsStatus.TURSO_AUTH_TOKEN));
@@ -590,6 +706,7 @@ export async function handleApiRequest(
         dbReachable,
         tables,
         secrets: secretsStatus,
+        capabilities: caps,
         version: APP_VERSION,
       });
     }
@@ -669,7 +786,12 @@ export async function handleApiRequest(
         }
         let parsedBody: { username?: unknown; pin?: unknown };
         try {
-          parsedBody = JSON.parse(rawText) as { username?: unknown; pin?: unknown };
+          parsedBody = JSON.parse(rawText) as {
+            username?: unknown;
+            pin?: unknown;
+            isChild?: unknown;
+            parentConsent?: unknown;
+          };
         } catch (parseErr) {
           const msg = `Invalid JSON body: ${safeErrMsg(parseErr)}`;
           console.error(`[HILODUDE][${loginStage}]`, msg);
@@ -687,6 +809,29 @@ export async function handleApiRequest(
         }
 
         loginStage = 'login:lookup';
+        const clientIp = getClientIp(request, opts.ip);
+        const userLockKey = `pin:u:${clientIp}:${key}`;
+        const ipLockKey = `pin:ip:${clientIp}`;
+        const lockKeys = [
+          { key: userLockKey, maxFails: PIN_MAX_FAILS_USER },
+          { key: ipLockKey, maxFails: PIN_MAX_FAILS_IP },
+        ];
+        const lockout = await checkPinLockout(env.DB, lockKeys);
+        if (lockout.locked) {
+          const mins = Math.max(1, Math.ceil(lockout.retryAfterSec / 60));
+          return json(
+            {
+              ok: false,
+              stage: 'login:rate-limit',
+              error: 'TOO_MANY_ATTEMPTS',
+              message: `Too many wrong PIN attempts. Please wait ${mins} minute${mins === 1 ? '' : 's'} and try again.`,
+              retryAfterSec: lockout.retryAfterSec,
+            },
+            429,
+            { 'Retry-After': String(lockout.retryAfterSec) }
+          );
+        }
+
         const existing = await env.DB.prepare('SELECT * FROM users WHERE username_key = ?')
           .bind(key)
           .first<Record<string, unknown>>();
@@ -702,10 +847,39 @@ export async function handleApiRequest(
             'PIN verification'
           );
           if (!ok) {
+            const failState = await recordPinFailure(env.DB, lockKeys);
+            if (failState.lockedNow) {
+              const mins = Math.max(1, Math.ceil(failState.retryAfterSec / 60));
+              return json(
+                {
+                  ok: false,
+                  stage: 'login:rate-limit',
+                  error: 'TOO_MANY_ATTEMPTS',
+                  message: `Too many wrong PIN attempts. Please wait ${mins} minute${mins === 1 ? '' : 's'} and try again.`,
+                  retryAfterSec: failState.retryAfterSec,
+                },
+                429,
+                { 'Retry-After': String(failState.retryAfterSec) }
+              );
+            }
             return json({ ok: false, stage: loginStage, error: 'WRONG_PIN', message: 'Wrong PIN, try again.' }, 401);
           }
+          await clearPinFailures(env.DB, userLockKey);
           userId = String(existing.id);
         } else {
+          const isChild = Boolean((parsedBody as { isChild?: unknown })?.isChild);
+          const parentConsent = Boolean((parsedBody as { parentConsent?: unknown })?.parentConsent);
+          if (isChild && !parentConsent) {
+            return json(
+              {
+                ok: false,
+                stage: 'login:validate',
+                error: 'CONSENT_REQUIRED',
+                message: 'Ask a parent or guardian to tick the consent box first (required for anyone under 18).',
+              },
+              400
+            );
+          }
           isNewUser = true;
           userId = uid('usr');
           loginStage = 'login:hash';
@@ -714,10 +888,10 @@ export async function handleApiRequest(
 
           loginStage = 'login:insert-user';
           await env.DB.prepare(
-            `INSERT INTO users (id, username_key, display_name, pin_hash, pin_salt, role, level, goal, buddy_id, weekly_goal, xp, level_number, streak, streak_freeze, last_active_date, active_dates_json, last_practice_at, onboarding_done, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, 'student', 'college', 'IIT', 'balu', 3, 0, 1, 0, 0, '', '[]', '', 0, ?, ?)`
+            `INSERT INTO users (id, username_key, display_name, pin_hash, pin_salt, role, level, goal, buddy_id, weekly_goal, xp, level_number, streak, streak_freeze, last_active_date, active_dates_json, last_practice_at, onboarding_done, has_seen_tutorial, is_child_account, parent_consent_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'student', 'college', 'IIT', 'balu', 3, 0, 1, 0, 0, '', '[]', '', 0, 0, ?, ?, ?, ?)`
           )
-            .bind(userId, key, display, hash, salt, now, now)
+            .bind(userId, key, display, hash, salt, isChild ? 1 : 0, isChild && parentConsent ? now : '', now, now)
             .run();
         }
 
@@ -759,10 +933,39 @@ export async function handleApiRequest(
       if (!env.ADMIN_PASSCODE || !env.AUTH_SECRET) {
         return json({ error: 'ADMIN_SECRET_MISSING', message: 'Server setup incomplete: ADMIN_PASSCODE or AUTH_SECRET missing.' }, 503);
       }
+      const clientIp = getClientIp(request, opts.ip);
+      const adminLockKeys = [{ key: `admin:ip:${clientIp}`, maxFails: ADMIN_MAX_FAILS_IP }];
+      const adminLockout = await checkPinLockout(env.DB, adminLockKeys);
+      if (adminLockout.locked) {
+        const mins = Math.max(1, Math.ceil(adminLockout.retryAfterSec / 60));
+        return json(
+          {
+            error: 'TOO_MANY_ATTEMPTS',
+            message: `Too many wrong admin attempts. Please wait ${mins} minute${mins === 1 ? '' : 's'} and try again.`,
+            retryAfterSec: adminLockout.retryAfterSec,
+          },
+          429,
+          { 'Retry-After': String(adminLockout.retryAfterSec) }
+        );
+      }
       const { passcode } = (await request.json()) as { passcode?: string };
       if (String(passcode || '').trim() !== env.ADMIN_PASSCODE) {
+        const failState = await recordPinFailure(env.DB, adminLockKeys);
+        if (failState.lockedNow) {
+          const mins = Math.max(1, Math.ceil(failState.retryAfterSec / 60));
+          return json(
+            {
+              error: 'TOO_MANY_ATTEMPTS',
+              message: `Too many wrong admin attempts. Please wait ${mins} minute${mins === 1 ? '' : 's'} and try again.`,
+              retryAfterSec: failState.retryAfterSec,
+            },
+            429,
+            { 'Retry-After': String(failState.retryAfterSec) }
+          );
+        }
         return json({ error: 'WRONG_PASSCODE', message: 'Wrong admin passcode, try again.' }, 401);
       }
+      await clearPinFailures(env.DB, adminLockKeys[0].key);
       const now = new Date().toISOString();
       let admin = await env.DB.prepare("SELECT id FROM users WHERE username_key = '__admin__'").first<{ id: string }>();
       if (!admin) {
@@ -874,7 +1077,8 @@ export async function handleApiRequest(
         level: String(w.level),
         savedAt: String(w.saved_at),
       }));
-      const wordStreak = computeWordStreak(learnedWords.map((w) => w.dateKey));
+      const reqTz = getRequestTimezone(request);
+      const wordStreak = computeWordStreak(learnedWords.map((w) => w.dateKey), reqTz);
       const prefs = await getUserPrefs(env, session.uid);
       const medals = await computeAndPersistMedals(env, session.uid);
 
@@ -916,230 +1120,222 @@ export async function handleApiRequest(
       return json(results.map(mapCustomQuestionRow));
     }
 
-    // --- UNIFIED GEMINI PROXY (bounded under 10s for Vercel Hobby) ---
-    if (sub === 'gemini' && method === 'POST') {
-      if (!env.GEMINI_API_KEY) {
-        return json({ error: 'GEMINI_KEY_MISSING', message: 'AI coach key is not configured on the server yet.' }, 503);
-      }
+    // --- PROVIDER-NEUTRAL AI ADAPTER (ZERO GEMINI / ZERO GOOGLE GENAI) ---
+    if (sub === 'ai' && method === 'POST') {
       const session = await getSession(request, env);
       const rateKey =
         session?.uid || opts.ip || request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'anon';
-      if (!checkRateLimit(rateKey)) {
+      if (!checkRateLimit(`ai:${rateKey}`, 45)) {
         return json({ error: 'RATE_LIMITED', message: 'The coach is thinking, please wait a moment...' }, 429);
       }
       const { action, payload } = (await request.json()) as { action: string; payload?: Record<string, unknown> };
-      const settings = await getSettingsMap(env);
-      const textModel = String(settings.textModel || env.TEXT_MODEL || 'gemini-helium');
-      const fastModel = String(settings.fastModel || env.FAST_MODEL || 'gemini-3.5-flash-lite');
+      const aiCaps = getCapabilities(env);
+      if (!aiCaps.ai.enabled) {
+        return json({ available: false, source: 'scripted', error: 'AI_PROVIDER_NOT_CONFIGURED' }, 200);
+      }
 
       try {
         if (action === 'web-coach') {
-          const cacheKey = await sha256Hex(`wc:${payload?.institute}:${payload?.level}:english`);
+          const cacheKey = await sha256Hex(`wc:v2:${payload?.institute}:${payload?.level}:english`);
           const hit = await env.DB.prepare('SELECT value_json, created_at FROM ai_cache WHERE cache_key = ?')
             .bind(cacheKey)
             .first<{ value_json: string; created_at: number }>();
           if (hit && Date.now() - Number(hit.created_at) < 7 * 86400000) {
-            return json(JSON.parse(String(hit.value_json)));
+            return json({ ...JSON.parse(String(hit.value_json)), source: 'provider' });
           }
-          const res = await callGeminiRest(env, textModel, {
-            input: `Give 3 concise, practical sentences of current advice for a ${payload?.level} candidate preparing for formal English communication interviews (${payload?.institute}), noting what real panels focus on. Focus areas: ${((payload?.weaknesses as string[]) || []).join(', ')}.`,
-            tools: payload?.level === 'junior' ? undefined : [{ type: 'google_search' }],
+          const res = await callProviderAI(env, {
+            system: 'You are a warm, child-safe English communication coach. Never ask for personal info.',
+            user: `Give 3 concise, practical sentences of advice for a ${payload?.level} learner preparing for English speaking interviews (${payload?.institute}). Focus areas: ${((payload?.weaknesses as string[]) || []).join(', ')}.`,
+            maxTokens: 200,
           });
-          const out = { advice: extractOutputText(res).trim(), sources: extractSources(res) };
+          if (!res.available) return json({ available: false, source: 'scripted' }, 200);
+          const out = { advice: sanitizeChildSafeReply(res.text), sources: [] };
           await env.DB.prepare('INSERT OR REPLACE INTO ai_cache (cache_key, value_json, created_at) VALUES (?, ?, ?)')
             .bind(cacheKey, JSON.stringify(out), Date.now())
             .run();
-          return json(out);
+          return json({ ...out, source: 'provider' });
         }
 
         if (action === 'hint') {
-          const res = await callGeminiRest(env, fastModel, {
-            input: `Candidate is paused on: "${payload?.question}". Give ONE brief sentence-starter hint (max 15 words). Do not give the full answer.`,
-            generation_config: { thinking_level: 'minimal' },
+          const res = await callProviderAI(env, {
+            system: 'Give only ONE brief sentence-starter hint (max 14 words). Be warm and child-safe.',
+            user: `Learner paused on: "${String(payload?.question || '').slice(0, 260)}".`,
+            maxTokens: 60,
           });
-          return json({ text: extractOutputText(res).trim() });
+          if (!res.available) return json({ available: false, source: 'scripted' }, 200);
+          return json({ text: sanitizeChildSafeReply(res.text), source: 'provider' });
         }
 
         if (action === 'turn') {
-          const sys = `You are a formal, courteous senior English communication interviewer interviewing a candidate at ${payload?.level} level. Ask ONLY English communication, personal story, opinion, situation, teamwork, or goal questions — never physics, maths, or science textbook questions. Ask exactly ONE question at a time, clear and concise. React politely in at most one short sentence referring to the candidate's real answer. Never reveal scores or mistakes during the interview. Keep spoken output under 35 words.`;
-          const res = await callGeminiRest(env, fastModel, {
-            system_instruction: sys,
-            input: `Question ${payload?.questionIndex} (limit: ${payload?.limit || 'Unlimited'}). Allow follow-up: ${payload?.allowFollowUp}. Difficulty 1-5: ${payload?.difficulty}. Rolling summary: ${payload?.summary}. Student answered: "${String(payload?.studentAnswer || '').slice(0, 900)}". Next bank question: "${payload?.nextBankQuestion}". Return JSON {reaction,nextAction:"followup"|"next",spokenText,questionOnly,emotion:"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned",qualityEstimate,summaryUpdate}.`,
-            generation_config: { thinking_level: 'minimal' },
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: {
-                type: 'object',
-                properties: {
-                  reaction: { type: 'string' },
-                  nextAction: { type: 'string', enum: ['followup', 'next'] },
-                  spokenText: { type: 'string' },
-                  questionOnly: { type: 'string' },
-                  emotion: { type: 'string', enum: ['neutral', 'pleased', 'thoughtful', 'encouraging', 'concerned'] },
-                  qualityEstimate: { type: 'number' },
-                  summaryUpdate: { type: 'string' },
-                },
-                required: ['reaction', 'nextAction', 'spokenText', 'questionOnly', 'emotion', 'qualityEstimate', 'summaryUpdate'],
-              },
-            },
+          const isJunior = payload?.level === 'junior';
+          const sys = isJunior
+            ? 'You are a very kind, cheerful teacher talking with a 6-to-10-year-old child. Use simple short words. Never ask about resumes, work, or personal details like phone/address. Ask ONE tiny fun question at a time under 24 words. Always react to what the child actually said.'
+            : `You are a courteous, realistic English communication interviewer for a ${payload?.level} learner. React in one short sentence referencing what the learner actually said. Never invent answers. Never ask for personal details. Ask ONE clear question at a time under 35 words.`;
+          const res = await callProviderAI(env, {
+            system: sys,
+            user: `Turn ${payload?.questionIndex} (limit: ${payload?.limit || 'Unlimited'}). Allow follow-up: ${payload?.allowFollowUp}. Summary: ${String(payload?.summary || '').slice(0, 400)}. Learner said: "${String(payload?.studentAnswer || '').slice(0, 800)}". Next bank question: "${String(payload?.nextBankQuestion || '').slice(0, 260)}". Return JSON ONLY: {"reaction":"","nextAction":"followup"|"next","spokenText":"","questionOnly":"","emotion":"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned","qualityEstimate":7,"summaryUpdate":""}`,
+            jsonMode: true,
+            temperature: 0.3,
+            maxTokens: 280,
           });
-          return json(await parseJsonSafe(extractOutputText(res) || '{}', env, fastModel));
+          const parsed = res.available ? extractJsonObject(res.text) : null;
+          if (!parsed) return json({ available: false, source: 'scripted' }, 200);
+          parsed.reaction = sanitizeChildSafeReply(String(parsed.reaction || ''));
+          parsed.spokenText = sanitizeChildSafeReply(String(parsed.spokenText || ''));
+          parsed.questionOnly = sanitizeChildSafeReply(String(parsed.questionOnly || ''));
+          return json({ ...parsed, source: 'provider' });
         }
 
         if (action === 'eval-turn') {
-          const res = await callGeminiRest(env, fastModel, {
-            input: `Compactly evaluate this single ${payload?.level} interview answer. Q: ${String(payload?.question || '').slice(0, 300)} A: ${String(payload?.answer || '').slice(0, 900)} Return JSON {score (0-10),mistakes:[{original,corrected,explanation,type}],note,modelAnswer}. Max 3 mistakes.`,
-            generation_config: { thinking_level: 'minimal' },
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: {
-                type: 'object',
-                properties: {
-                  score: { type: 'number' },
-                  mistakes: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        original: { type: 'string' },
-                        corrected: { type: 'string' },
-                        explanation: { type: 'string' },
-                        type: { type: 'string' },
-                      },
-                      required: ['original', 'corrected', 'explanation', 'type'],
-                    },
-                  },
-                  note: { type: 'string' },
-                  modelAnswer: { type: 'string' },
-                },
-                required: ['score', 'mistakes', 'note', 'modelAnswer'],
-              },
-            },
+          const normQ = String(payload?.question || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 300);
+          const normA = String(payload?.answer || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 900);
+          const evalCacheKey = await sha256Hex(`eval:v2:${String(payload?.level || 'school')}:${normQ}:${normA}`);
+          const cached = await env.DB.prepare('SELECT value_json FROM ai_cache WHERE cache_key = ?')
+            .bind(evalCacheKey)
+            .first<{ value_json: string }>();
+          if (cached?.value_json) {
+            return json({ ...JSON.parse(String(cached.value_json)), source: 'provider' });
+          }
+          const res = await callProviderAI(env, {
+            system: 'Score honestly and consistently (0-10). Be kind and child-safe. Return JSON only.',
+            user: `Evaluate this ${payload?.level} spoken answer. Q: ${String(payload?.question || '').slice(0, 300)} A: ${String(payload?.answer || '').slice(0, 900)}. Return JSON: {"score":0,"mistakes":[{"original":"","corrected":"","explanation":"","type":"grammar"}],"note":"","modelAnswer":""}. Max 3 mistakes.`,
+            jsonMode: true,
+            temperature: 0,
+            maxTokens: 320,
           });
-          return json(await parseJsonSafe(extractOutputText(res) || '{}', env, fastModel));
+          const parsed = res.available ? extractJsonObject(res.text) : null;
+          if (!parsed) return json({ available: false, source: 'scripted' }, 200);
+          await env.DB.prepare('INSERT OR REPLACE INTO ai_cache (cache_key, value_json, created_at) VALUES (?, ?, ?)')
+            .bind(evalCacheKey, JSON.stringify(parsed), Date.now())
+            .run();
+          return json({ ...parsed, source: 'provider' });
         }
 
         if (action === 'finalize-report') {
-          const res = await callGeminiRest(env, fastModel, {
-            input: `Aggregate this interview quickly. Level: ${payload?.level} | Goal: ${payload?.goal} | Avg Turn Score: ${payload?.avgTurnScore}/10 | WPM: ${payload?.wpm} | Fillers: ${JSON.stringify(payload?.fillerWords)} | Mistakes count: ${payload?.mistakeCount} | Notes: ${JSON.stringify(((payload?.notes as string[]) || []).slice(0, 6))}. Return JSON {strengths (3),weaknesses (2),tips (5 {title,detail,exercise}),coachSummary (3 sentences),nextPractice (3)}.`,
-            generation_config: { thinking_level: 'minimal' },
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: {
-                type: 'object',
-                properties: {
-                  strengths: { type: 'array', items: { type: 'string' } },
-                  weaknesses: { type: 'array', items: { type: 'string' } },
-                  tips: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        title: { type: 'string' },
-                        detail: { type: 'string' },
-                        exercise: { type: 'string' },
-                      },
-                      required: ['title', 'detail', 'exercise'],
-                    },
-                  },
-                  coachSummary: { type: 'string' },
-                  nextPractice: { type: 'array', items: { type: 'string' } },
-                },
-                required: ['strengths', 'weaknesses', 'tips', 'coachSummary', 'nextPractice'],
-              },
-            },
+          const res = await callProviderAI(env, {
+            system: 'Summarize an English speaking session kindly and clearly. Return JSON only.',
+            user: `Level: ${payload?.level} | Goal: ${payload?.goal} | Avg Turn Score: ${payload?.avgTurnScore}/10 | WPM: ${payload?.wpm} | Fillers: ${JSON.stringify(payload?.fillerWords)} | Mistakes: ${payload?.mistakeCount} | Notes: ${JSON.stringify(((payload?.notes as string[]) || []).slice(0, 6))}. Return JSON: {"strengths":["","",""],"weaknesses":["","",""],"tips":[{"title":"","detail":"","exercise":""}],"coachSummary":"","nextPractice":["","",""]}.`,
+            jsonMode: true,
+            maxTokens: 450,
           });
-          return json(await parseJsonSafe(extractOutputText(res) || '{}', env, fastModel));
-        }
-
-        if (action === 'observe-frame') {
-          const res = await callGeminiRest(env, fastModel, {
-            input: [
-              {
-                type: 'image',
-                mime_type: 'image/jpeg',
-                data: String(payload?.imageBase64 || '').replace(/^data:image\/\w+;base64,/, ''),
-              },
-              {
-                type: 'text',
-                text: 'Observe interview posture/eye contact kindly. Return JSON: { eyeContact: "good"|"fair"|"away", posture: "upright"|"slouching"|"leaning", smile: "warm"|"neutral"|"tense", notes (max 8 words) }.',
-              },
-            ],
-            generation_config: { thinking_level: 'minimal' },
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: {
-                type: 'object',
-                properties: {
-                  eyeContact: { type: 'string', enum: ['good', 'fair', 'away'] },
-                  posture: { type: 'string', enum: ['upright', 'slouching', 'leaning'] },
-                  smile: { type: 'string', enum: ['warm', 'neutral', 'tense'] },
-                  notes: { type: 'string' },
-                },
-                required: ['eyeContact', 'posture', 'smile', 'notes'],
-              },
-            },
-          });
-          return json(await parseJsonSafe(extractOutputText(res) || '{}', env, fastModel));
+          const parsed = res.available ? extractJsonObject(res.text) : null;
+          if (!parsed) return json({ available: false, source: 'scripted' }, 200);
+          return json({ ...parsed, source: 'provider' });
         }
 
         if (action === 'generate-quiz') {
-          const res = await callGeminiRest(env, textModel, {
-            system_instruction:
-              'Write like an experienced school English teacher setting an exam paper. Vary the format and topic. Avoid cliche AI phrasing, avoid generic examples, avoid starting multiple questions the same way, avoid "delve", "tapestry", "realm". Use realistic, everyday Indian contexts. Distractors must reflect typical student mistakes. Keep explanations under 20 words.',
-            input: `Generate ${Math.min(12, Math.max(3, Number(payload?.count) || 5))} multiple-choice questions on "${payload?.topic}" for level "${payload?.level}". Return JSON: { questions: [{ prompt, options (4 strings), correctIndex (0-3), explanation, topic }] }.`,
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: {
-                type: 'object',
-                properties: {
-                  questions: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        prompt: { type: 'string' },
-                        options: { type: 'array', items: { type: 'string' } },
-                        correctIndex: { type: 'number' },
-                        explanation: { type: 'string' },
-                        topic: { type: 'string' },
-                      },
-                      required: ['prompt', 'options', 'correctIndex', 'explanation', 'topic'],
-                    },
-                  },
-                },
-                required: ['questions'],
-              },
-            },
+          const count = Math.min(12, Math.max(3, Number(payload?.count) || 5));
+          const res = await callProviderAI(env, {
+            system: 'Write realistic, everyday Indian-context English grammar MCQs suitable for children and students. Return JSON only.',
+            user: `Generate ${count} MCQs on "${payload?.topic}" for level "${payload?.level}". Return JSON: {"questions":[{"prompt":"","options":["","","",""],"correctIndex":0,"explanation":"","topic":""}]}.`,
+            jsonMode: true,
+            maxTokens: 900,
           });
-          return json(await parseJsonSafe(extractOutputText(res) || '{}', env, textModel));
+          const parsed = res.available ? extractJsonObject(res.text) : null;
+          if (!parsed) return json({ available: false, source: 'scripted' }, 200);
+          return json({ ...parsed, source: 'provider' });
         }
 
         if (action === 'weak-areas-summary') {
-          const res = await callGeminiRest(env, fastModel, {
-            input: `You are a lead English coach reviewing class-wide performance. Write 3 crisp sentences recommending what to drill this week. Data: ${JSON.stringify(payload?.stats || {}).slice(0, 3000)}`,
+          const res = await callProviderAI(env, {
+            system: 'You are a lead English coach. Write 3 crisp, helpful sentences.',
+            user: `Review class-wide performance data: ${JSON.stringify(payload?.stats || {}).slice(0, 2500)}`,
+            maxTokens: 160,
           });
-          return json({ summary: extractOutputText(res).trim() });
+          if (!res.available) return json({ available: false, source: 'scripted' }, 200);
+          return json({ summary: sanitizeChildSafeReply(res.text), source: 'provider' });
         }
 
         return json({ error: 'UNKNOWN_ACTION' }, 400);
-      } catch (aiErr) {
-        const isTimeout = (aiErr as Error)?.name === 'AbortError' || /timed out/i.test(String(aiErr));
+      } catch {
+        return json({ available: false, source: 'scripted', error: 'AI_UNAVAILABLE' }, 200);
+      }
+    }
+
+    // --- PROVIDER-NEUTRAL VOICE TTS / STT ---
+    if (sub === 'voice/tts' && method === 'POST') {
+      const session = await getSession(request, env);
+      const rateKey = session?.uid || getClientIp(request, opts.ip);
+      if (!checkRateLimit(`tts:${rateKey}`, 60)) {
+        return json({ error: 'RATE_LIMITED' }, 429);
+      }
+      const body = (await request.json()) as {
+        text?: string;
+        voiceId?: string;
+        characterId?: string;
+        lang?: string;
+        rate?: number;
+        pitch?: number;
+        emotion?: string;
+      };
+      // Look up display name purely so our server scrubs it BEFORE anything reaches Fish Audio
+      let learnerName = '';
+      if (session?.uid) {
+        const userRow = await env.DB.prepare('SELECT display_name FROM users WHERE id = ?')
+          .bind(session.uid)
+          .first<{ display_name?: string }>();
+        learnerName = String(userRow?.display_name || '');
+      }
+      const ttsResult = await synthesizeSpeechWithFallback(env, {
+        text: String(body.text || ''),
+        voiceId: body.voiceId,
+        characterId: body.characterId || body.voiceId,
+        learnerName,
+        lang: body.lang,
+        rate: body.rate,
+        pitch: body.pitch,
+        emotion: body.emotion,
+      });
+      if (!ttsResult.response) {
         return json(
           {
-            error: isTimeout ? 'AI_TIMEOUT' : 'AI_UNAVAILABLE',
-            message: isTimeout
-              ? 'The coach took too long to respond. Please continue — we will try again on the next turn.'
-              : 'The AI coach is momentarily unavailable. Please try again.',
+            available: false,
+            mode: 'browser_backup',
+            fallback: 'browser_backup',
+            reason: ttsResult.reason || 'not_configured',
+            message:
+              ttsResult.message ||
+              'Natural voice is unavailable right now. Using captions and browser voice backup.',
           },
-          isTimeout ? 504 : 502
+          200
         );
       }
+      return ttsResult.response;
+    }
+
+    if (sub === 'voice/stt' && method === 'POST') {
+      const session = await getSession(request, env);
+      const rateKey = session?.uid || getClientIp(request, opts.ip);
+      if (!checkRateLimit(`stt:${rateKey}`, 40)) {
+        return json({ error: 'RATE_LIMITED' }, 429);
+      }
+      const body = (await request.json()) as { audioBase64?: string; mimeType?: string; lang?: string };
+      const res = await transcribeAudio(env, {
+        audioBase64: String(body.audioBase64 || ''),
+        mimeType: body.mimeType,
+        lang: body.lang,
+      });
+      return json(res);
+    }
+
+    // --- SAFETY REPORT (accessible during practice so learners can flag any reply immediately) ---
+    if (sub === 'safety/report' && method === 'POST') {
+      const session = await getSession(request, env);
+      const body = (await request.json()) as { context?: string; messageText?: string; reason?: string };
+      const id = uid('srep');
+      await env.DB.prepare(
+        'INSERT INTO safety_reports (id, user_id, context, message_text, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+        .bind(
+          id,
+          session?.uid || null,
+          String(body.context || 'app').slice(0, 60),
+          String(body.messageText || '').slice(0, 1000),
+          String(body.reason || 'inappropriate_or_confusing').slice(0, 200),
+          new Date().toISOString()
+        )
+        .run();
+      return json({ ok: true, id });
     }
 
     // Return readable 404 for unknown routes instead of 401 when unauthenticated
@@ -1167,7 +1363,10 @@ export async function handleApiRequest(
         (sub === 'admin/custom-questions' && method === 'POST') ||
         (sub.startsWith('admin/custom-questions/') && method === 'DELETE') ||
         (sub === 'admin/notes' && method === 'POST') ||
-        (sub === 'admin/settings' && method === 'PUT'));
+        (sub === 'admin/settings' && method === 'PUT') ||
+        (sub === 'admin/hr-users' && (method === 'GET' || method === 'POST')) ||
+        (sub.startsWith('admin/hr-users/') && method === 'PUT') ||
+        (sub === 'admin/safety-reports' && method === 'GET'));
 
     if (!isKnownAuthRoute) {
       return json({ ok: false, error: 'Route not found', path: normalizedPath, method }, 404);
@@ -1188,16 +1387,18 @@ export async function handleApiRequest(
 
     if (sub === 'profile' && method === 'PUT') {
       if (session.role !== 'student') return json({ error: 'FORBIDDEN' }, 403);
-      const { level, goal, buddyId, weeklyGoal, onboardingDone } = (await request.json()) as Record<string, unknown>;
+      const { level, goal, buddyId, weeklyGoal, onboardingDone, hasSeenTutorial } = (await request.json()) as Record<string, unknown>;
       const now = new Date().toISOString();
       const cur = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
-      await env.DB.prepare('UPDATE users SET level=?, goal=?, buddy_id=?, weekly_goal=?, onboarding_done=?, updated_at=? WHERE id=?')
+      const currentTutorial = cur?.has_seen_tutorial === undefined ? 1 : Number(cur?.has_seen_tutorial) || 0;
+      await env.DB.prepare('UPDATE users SET level=?, goal=?, buddy_id=?, weekly_goal=?, onboarding_done=?, has_seen_tutorial=?, updated_at=? WHERE id=?')
         .bind(
           level || cur?.level || 'college',
           goal || cur?.goal || 'IIT',
           buddyId || cur?.buddy_id || 'balu',
           Number(weeklyGoal) || Number(cur?.weekly_goal) || 3,
           onboardingDone !== undefined ? (onboardingDone ? 1 : 0) : Number(cur?.onboarding_done) || 0,
+          hasSeenTutorial !== undefined ? (hasSeenTutorial ? 1 : 0) : currentTutorial,
           now,
           session.uid
         )
@@ -1244,7 +1445,7 @@ export async function handleApiRequest(
           level: String(w.level),
           savedAt: String(w.saved_at),
         })),
-        wordStreak: computeWordStreak(learnedWords.map((w) => w.dateKey)),
+        wordStreak: computeWordStreak(learnedWords.map((w) => w.dateKey), getRequestTimezone(request)),
       });
     }
 
@@ -1259,7 +1460,8 @@ export async function handleApiRequest(
       };
       const word = String(body.word || '').trim().slice(0, 60);
       if (!word) return json({ error: 'MISSING_WORD' }, 400);
-      const dateKey = String(body.dateKey || todayISO()).slice(0, 12);
+      const reqTz = getRequestTimezone(request);
+      const dateKey = String(body.dateKey || todayISO(0, reqTz)).slice(0, 12);
       const level = String(body.level || 'school');
       const quizDone = Boolean(body.miniQuizDone || body.miniQuizScore !== undefined);
       const now = new Date().toISOString();
@@ -1306,7 +1508,7 @@ export async function handleApiRequest(
         miniQuizDone: Boolean(w.mini_quiz_done),
         learnedAt: String(w.learned_at),
       }));
-      const wordStreak = computeWordStreak(learnedWords.map((r) => r.dateKey));
+      const wordStreak = computeWordStreak(learnedWords.map((r) => r.dateKey), reqTz);
       const uniqueWords = new Set([
         ...learnedWords.map((r) => r.word.toLowerCase()),
         ...savedCountRow.map((s) => String(s.word).toLowerCase()),
@@ -1318,7 +1520,7 @@ export async function handleApiRequest(
       if (uniqueWords >= 100) badgeIds.push('word_collector_100');
       if (wordStreak >= 7) badgeIds.push('word_streak_7');
 
-      const result = await applyStreakAndXp(env, session.uid, baseXp, badgeIds, breakdown);
+      const result = await applyStreakAndXp(env, session.uid, baseXp, badgeIds, breakdown, reqTz);
       const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
       return json({
         ok: true,
@@ -1458,7 +1660,8 @@ export async function handleApiRequest(
       await env.DB.prepare('UPDATE interviews SET current_index=?, duration_sec=? WHERE id=? AND user_id=?')
         .bind((Number(t.turnIndex) || 0) + 1, Number(t.totalElapsedSec) || 0, intId, session.uid)
         .run();
-      await env.DB.prepare('UPDATE users SET last_practice_at=?, last_active_date=? WHERE id=?').bind(now, todayISO(), session.uid).run();
+      const reqTz = getRequestTimezone(request);
+      await env.DB.prepare('UPDATE users SET last_practice_at=?, last_active_date=? WHERE id=?').bind(now, todayISO(0, reqTz), session.uid).run();
       return json({ id });
     }
 
@@ -1545,7 +1748,7 @@ export async function handleApiRequest(
         { label: 'Spoken answers', xp: answerXp },
       ];
       if (scoreBonus > 0) breakdown.push({ label: `Score bonus (${r.overallScore}/100)`, xp: scoreBonus });
-      const resXp = await applyStreakAndXp(env, session.uid, lenXp + answerXp + scoreBonus, badges, breakdown);
+      const resXp = await applyStreakAndXp(env, session.uid, lenXp + answerXp + scoreBonus, badges, breakdown, getRequestTimezone(request));
       const medals = await computeAndPersistMedals(env, session.uid);
 
       const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
@@ -1573,7 +1776,8 @@ export async function handleApiRequest(
       const u = await env.DB.prepare('SELECT display_name, level FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
       const id = uid('qa');
       const now = new Date().toISOString();
-      const todayKey = todayISO();
+      const reqTz = getRequestTimezone(request);
+      const todayKey = todayISO(0, reqTz);
       const score = Number(a.score) || 0;
       const total = Math.max(1, Number(a.total) || 1);
       const accuracy = Math.round((score / total) * 100);
@@ -1611,7 +1815,7 @@ export async function handleApiRequest(
       if (Number(todayCountRow?.c || 0) >= 1) qBadges.push('speed_thinker');
       if (prevAttempt && accuracy - Number(prevAttempt.accuracy) >= 15) qBadges.push('comeback_kid');
 
-      const resXp = await applyStreakAndXp(env, session.uid, ansXp + firstBonus + perfectBonus, qBadges, breakdown);
+      const resXp = await applyStreakAndXp(env, session.uid, ansXp + firstBonus + perfectBonus, qBadges, breakdown, reqTz);
       const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
       return json({ id, accuracy, ...resXp, user: updatedUser ? await mapUserRow(env, updatedUser) : null });
     }
@@ -1670,7 +1874,7 @@ export async function handleApiRequest(
       if (newlyFixed > 0 || grammarBadges.length > 0) {
         const xpAdd = Math.min(25, newlyFixed * 5);
         const breakdown = xpAdd > 0 ? [{ label: 'Grammar fix', xp: xpAdd }] : [];
-        const resXp = await applyStreakAndXp(env, session.uid, xpAdd, grammarBadges, breakdown);
+        const resXp = await applyStreakAndXp(env, session.uid, xpAdd, grammarBadges, breakdown, getRequestTimezone(request));
         const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
         return json({ ok: true, ...resXp, user: updatedUser ? await mapUserRow(env, updatedUser) : null });
       }
@@ -1701,6 +1905,20 @@ export async function handleApiRequest(
           quizzes: quizRows.map(mapQuizRow),
           customQuestions: cqRows.map(mapCustomQuestionRow),
           settings: await getSettingsMap(env),
+        });
+      }
+
+      if (sub === 'admin/safety-reports' && method === 'GET') {
+        const { results } = await env.DB.prepare('SELECT * FROM safety_reports ORDER BY created_at DESC LIMIT 200').all<Record<string, unknown>>();
+        return json({
+          reports: results.map((r) => ({
+            id: String(r.id),
+            userId: r.user_id ? String(r.user_id) : null,
+            context: String(r.context),
+            messageText: String(r.message_text),
+            reason: String(r.reason),
+            createdAt: String(r.created_at),
+          })),
         });
       }
 

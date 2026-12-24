@@ -3,6 +3,7 @@ import {
   BarChart3,
   BookOpen,
   Download,
+  Flag,
   FlaskConical,
   Inbox,
   LogOut,
@@ -26,6 +27,7 @@ import { useAppStore } from '@/src/store/useAppStore';
 import { QuizBuilderTab } from '@/src/components/AdminPanel/QuizBuilderTab';
 import { PYQManagerTab } from '@/src/components/AdminPanel/PYQManagerTab';
 import { AdminTestingLab } from '@/src/components/Admin/AdminTestingLab';
+import { AdminSafetyReportsTab } from '@/src/components/Admin/AdminHrAndSafetyTabs';
 import { downloadCsv, downloadJson, formatInterviewLabel, formatShortDate, uid } from '@/src/utils/helpers';
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
@@ -37,6 +39,7 @@ const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
   { id: 'pyq', label: 'PYQ Bank', icon: Upload },
   { id: 'questions', label: 'Questions', icon: MessageSquarePlus },
   { id: 'inbox', label: 'Shared Reports', icon: Inbox },
+  { id: 'safety', label: 'Safety Reports', icon: Flag },
   { id: 'testing-lab', label: 'Testing Lab', icon: FlaskConical },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
@@ -468,6 +471,8 @@ export function AdminPage() {
 
         {/* ADMIN TESTING LAB */}
         {tab === 'pyq' && <PYQManagerTab />}
+
+        {tab === 'safety' && <AdminSafetyReportsTab />}
 
         {tab === 'testing-lab' && <AdminTestingLab />}
 

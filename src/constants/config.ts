@@ -1,6 +1,6 @@
 import type { BuddyId, BuddyMeta, InstituteGoal, JudgeId, JudgeMeta, StudentLevel } from '@/src/types';
 
-// Note: Secrets (GEMINI_API_KEY, AUTH_SECRET, ADMIN_PASSCODE) are NEVER stored in client code.
+// Note: Secrets (AI_API_KEY, TTS_API_KEY, STT_API_KEY, AUTH_SECRET, ADMIN_PASSCODE) are NEVER stored in client code.
 
 export const LEVEL_META: Record<
   StudentLevel,
@@ -177,71 +177,71 @@ export const BUDDIES: Record<BuddyId, BuddyMeta> = {
 
 export const BUDDY_LIST: BuddyMeta[] = Object.values(BUDDIES);
 
-// 8 auto-rotating formal judges — NOT user-selectable
+// 3 featured illustrated interviewers (plus 5 legacy IDs kept for backwards-compatible DB reports)
 export const JUDGES: Record<JudgeId, JudgeMeta> = {
-  judge_male: {
-    id: 'judge_male',
-    name: 'Dr. Arvind Mehta',
-    title: 'Chair of Admissions Panel',
-    department: 'English Communication Board',
-    voicePitch: 0.9,
-    voiceRate: 0.96,
-  },
   judge_female: {
     id: 'judge_female',
-    name: 'Prof. Kavitha Rao',
-    title: 'Senior Interviewer',
-    department: 'Language & Expression Committee',
-    voicePitch: 1.08,
-    voiceRate: 0.98,
+    name: 'Ananya',
+    title: 'Warm Teacher',
+    department: 'Everyday English & Confidence',
+    voicePitch: 1.06,
+    voiceRate: 1.0,
+  },
+  judge_male: {
+    id: 'judge_male',
+    name: 'Rohan',
+    title: 'Friendly Manager',
+    department: 'Workplace & Campus Speaking',
+    voicePitch: 0.94,
+    voiceRate: 1.0,
   },
   judge_prof: {
     id: 'judge_prof',
-    name: 'Mr. Daniel Fernandes',
-    title: 'Dean of Student Communication',
-    department: 'Honours Interview Panel',
-    voicePitch: 0.86,
-    voiceRate: 0.93,
+    name: 'Nandhini',
+    title: 'Calm Senior Chair',
+    department: 'Formal Panel Interviews',
+    voicePitch: 1.0,
+    voiceRate: 0.98,
   },
   judge_meera: {
     id: 'judge_meera',
-    name: 'Dr. Meera Nair',
-    title: 'Professor of Rhetoric',
+    name: 'Meera',
+    title: 'Speaking Mentor',
     department: 'Humanities Interview Board',
     voicePitch: 1.05,
-    voiceRate: 0.95,
+    voiceRate: 0.96,
   },
   judge_imran: {
     id: 'judge_imran',
-    name: 'Prof. Imran Qureshi',
+    name: 'Imran',
     title: 'Panel Lead & Mentor',
     department: 'Executive Speaking Forum',
-    voicePitch: 0.84,
-    voiceRate: 0.94,
+    voicePitch: 0.86,
+    voiceRate: 0.96,
   },
   judge_priya: {
     id: 'judge_priya',
-    name: 'Ms. Priya Deshmukh',
-    title: 'Director of People & Talent',
+    name: 'Priya',
+    title: 'Career Coach',
     department: 'Career Readiness Panel',
-    voicePitch: 1.1,
+    voicePitch: 1.08,
     voiceRate: 1.0,
   },
   judge_harpreet: {
     id: 'judge_harpreet',
-    name: 'Dr. Harpreet Singh Gill',
-    title: 'Chair of Public Speaking',
+    name: 'Harpreet',
+    title: 'Public Speaking Chair',
     department: 'Oral Fluency Committee',
-    voicePitch: 0.88,
-    voiceRate: 0.95,
+    voicePitch: 0.9,
+    voiceRate: 0.96,
   },
   judge_lakshmi: {
     id: 'judge_lakshmi',
-    name: 'Dr. Lakshmi Venkatesh',
-    title: 'Associate Professor',
+    name: 'Lakshmi',
+    title: 'Senior Educator',
     department: 'Young Scholars Panel',
-    voicePitch: 1.12,
-    voiceRate: 0.97,
+    voicePitch: 1.1,
+    voiceRate: 0.98,
   },
 };
 

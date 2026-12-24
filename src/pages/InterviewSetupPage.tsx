@@ -4,7 +4,6 @@ import {
   Camera,
   CheckCircle2,
   ExternalLink,
-  Infinity as InfinityIcon,
   Keyboard,
   Lock,
   Mic,
@@ -12,13 +11,13 @@ import {
   Store,
   Volume2,
 } from 'lucide-react';
-import type { QuestionLimit } from '@/src/types';
+import type { JudgeId, QuestionLimit } from '@/src/types';
 import type { ScenarioDef } from '@/src/constants/scenarios';
 import { loadScenarioProgress, RealLifeTalkHub } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
 import { ScenarioPreview } from '@/src/components/RealLifeTalk/ScenarioPreview';
 import { VoiceClarityCheck } from '@/src/components/InterviewRoom/VoiceClarityCheck';
 import type { ConversationMode } from '@/src/services/RealLifeConversationEngine';
-import { JUDGE_ROTATION } from '@/src/constants/config';
+import { JUDGES } from '@/src/constants/config';
 
 const ScenarioSession = lazy(() => import('@/src/components/RealLifeTalk/ScenarioSession'));
 import {
@@ -58,12 +57,18 @@ function saveRememberedMode(mode: CaptureMode) {
 }
 
 export function InterviewSetupPage() {
-  const { user, reports, setActiveSetup, setRoute, pushToast } = useAppStore();
+  const { user, reports, setActiveSetup, setRoute, pushToast, setInScenario } = useAppStore();
   const [phase, setPhase] = useState<'setup' | 'check' | 'reallife' | 'preview' | 'scenario'>('setup');
   const [activeScenario, setActiveScenario] = useState<ScenarioDef | null>(null);
-  const [scenarioMode, setScenarioMode] = useState<ConversationMode>('natural');
+  const [scenarioMode, setScenarioMode] = useState<ConversationMode>('challenge');
   const [scenarioLowPerf, setScenarioLowPerf] = useState<boolean>(false);
   const [limit, setLimit] = useState<QuestionLimit>(5);
+  const [selectedJudgeId, setSelectedJudgeId] = useState<JudgeId>('judge_female');
+
+  useEffect(() => {
+    setInScenario(phase === 'scenario');
+    return () => setInScenario(false);
+  }, [phase, setInScenario]);
 
   // Two clear capture modes with remembered preference
   const [captureMode, setCaptureMode] = useState<CaptureMode>(() => loadRememberedMode());
@@ -90,10 +95,12 @@ export function InterviewSetupPage() {
   }, [phase]);
 
   useEffect(() => {
-    if (videoRef.current && stream) {
-      videoRef.current.srcObject = stream;
+    const video = videoRef.current;
+    if (video && stream) {
+      video.srcObject = stream;
+      void video.play().catch(() => {});
     }
-  }, [stream]);
+  }, [stream, hasVideo, captureMode]);
 
   useEffect(() => {
     return () => {
@@ -173,12 +180,12 @@ export function InterviewSetupPage() {
 
   function enterRoom(mode: 'video' | 'audio' | 'typed') {
     const history = loadWardrobeHistory();
-    const { judgeId, outfit } = pickJudgeAndOutfit(
-      JUDGE_ROTATION,
+    const { outfit } = pickJudgeAndOutfit(
+      [selectedJudgeId],
       history,
       reports.length * 13 + (Date.now() % 97)
     );
-    saveWardrobeEntry({ judgeId, outfitId: outfit.id, ts: Date.now() });
+    saveWardrobeEntry({ judgeId: selectedJudgeId, outfitId: outfit.id, ts: Date.now() });
 
     volRef.current?.stop();
     stopStream(stream);
@@ -191,7 +198,7 @@ export function InterviewSetupPage() {
       cameraEnabled: mode === 'video',
       audioOnly: mode === 'audio',
       typedMode: mode === 'typed',
-      judgeId,
+      judgeId: selectedJudgeId,
       outfitId: outfit.id,
     });
     setRoute('interview-live');
@@ -345,7 +352,13 @@ export function InterviewSetupPage() {
               {hasVideo && stream ? (
                 <>
                   <video
-                    ref={videoRef}
+                    ref={(el) => {
+                      videoRef.current = el;
+                      if (el && stream && el.srcObject !== stream) {
+                        el.srcObject = stream;
+                        void el.play().catch(() => {});
+                      }
+                    }}
                     autoPlay
                     playsInline
                     muted
@@ -511,35 +524,57 @@ export function InterviewSetupPage() {
             </div>
           </div>
 
+          {/* Choose Your Interviewer */}
+          <section className="space-y-2.5">
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Choose your interviewer
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {(['judge_female', 'judge_male', 'judge_prof'] as JudgeId[]).map((jid) => {
+                const j = JUDGES[jid];
+                const active = selectedJudgeId === jid;
+                return (
+                  <button
+                    key={jid}
+                    type="button"
+                    onClick={() => setSelectedJudgeId(jid)}
+                    className={`p-3 rounded-2xl border-2 text-left transition-all ${
+                      active
+                        ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 shadow-sm'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
+                    }`}
+                  >
+                    <p className="font-display font-bold text-sm text-slate-900 dark:text-white leading-tight">{j.name}</p>
+                    <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">{j.title}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
           {/* Choose Number of Questions */}
           <section className="space-y-2.5">
             <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Choose number of questions
             </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {([5, 8, 12, null] as QuestionLimit[]).map((val) => {
+            <div className="grid grid-cols-3 gap-2.5">
+              {([5, 8, 12] as QuestionLimit[]).map((val) => {
                 const active = limit === val;
                 return (
                   <button
                     key={String(val)}
                     onClick={() => setLimit(val)}
-                    className={`p-3 rounded-2xl border-2 text-center transition-all ${
+                    className={`min-h-[56px] p-3 rounded-2xl border-2 text-center transition-all ${
                       active
                         ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 shadow-sm'
                         : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
                     }`}
                   >
                     <span className="font-display font-bold text-lg flex items-center justify-center gap-1">
-                      {val === null ? (
-                        <>
-                          <InfinityIcon className="w-4 h-4" /> Max
-                        </>
-                      ) : (
-                        `${val} Qs`
-                      )}
+                      {`${val} Qs`}
                     </span>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                      {val === null ? 'Unlimited' : val === 5 ? '~4 min' : val === 8 ? '~7 min' : '~11 min'}
+                      {val === 5 ? '~4 min' : val === 8 ? '~7 min' : '~11 min'}
                     </span>
                   </button>
                 );

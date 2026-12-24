@@ -565,29 +565,46 @@ export function buildThreeInterviewerRig(judgeId: JudgeId, outfitId?: string): T
     peak.position.set(0, 0.155, 0.016);
     headPivot.add(peak);
   } else {
+    // Full rounded hair cap seated snugly on the cranium with zero gap or floating blocks
     const hairCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.136, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.SphereGeometry(0.137, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.57),
       hairMat
     );
-    hairCap.position.set(0, 0.106, -0.008);
-    hairCap.scale.set(0.92, 1.07, 0.98);
-    hairCap.rotation.x = -0.18;
+    hairCap.position.set(0, 0.102, -0.008);
+    hairCap.scale.set(0.915, 1.07, 0.965);
+    hairCap.rotation.x = -0.14;
     hairCap.castShadow = true;
     headPivot.add(hairCap);
 
+    // Soft side temple taper connecting hair cap smoothly down toward the ears
+    for (const side of [-1, 1] as const) {
+      const sideburn = new THREE.Mesh(new THREE.CapsuleGeometry(0.015, 0.048, 6, 10), hairMat);
+      sideburn.position.set(side * 0.109, 0.118, 0.016);
+      sideburn.rotation.z = side * 0.08;
+      sideburn.rotation.x = 0.08;
+      headPivot.add(sideburn);
+    }
+
     if (app.hairStyle === 'bun' || app.hairStyle === 'classic_bun') {
       const bun = new THREE.Mesh(new THREE.SphereGeometry(0.062, 18, 14), hairMat);
-      bun.position.set(0, 0.105, -0.145);
+      bun.position.set(0, 0.105, -0.132);
       headPivot.add(bun);
     } else if (app.hairStyle === 'wavy' || app.hairStyle === 'bob') {
-      const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.18, 0.09), hairMat);
-      backHair.position.set(0, 0.06, -0.095);
+      // Smooth rounded rear hair volume instead of a flat rectangular block
+      const backHair = new THREE.Mesh(new THREE.SphereGeometry(0.128, 24, 18), hairMat);
+      backHair.scale.set(0.98, 1.08, 0.72);
+      backHair.position.set(0, 0.055, -0.062);
+      backHair.castShadow = true;
       headPivot.add(backHair);
     } else if (app.hairStyle === 'short' || app.hairStyle === 'parted_silver' || app.hairStyle === 'fade') {
-      const quiff = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.04, 0.09), hairMat);
-      quiff.position.set(0.012, 0.212, 0.056);
-      quiff.rotation.z = -0.09;
-      headPivot.add(quiff);
+      // Sculpted rounded front sweep tucked flush onto the hairline (no floating block!)
+      const frontSweep = new THREE.Mesh(new THREE.SphereGeometry(0.086, 22, 16), hairMat);
+      frontSweep.scale.set(1.16, 0.34, 0.78);
+      frontSweep.position.set(0.008, 0.214, 0.022);
+      frontSweep.rotation.x = 0.28;
+      frontSweep.rotation.z = -0.07;
+      frontSweep.castShadow = true;
+      headPivot.add(frontSweep);
     }
   }
 

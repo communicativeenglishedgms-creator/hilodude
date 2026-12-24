@@ -23,11 +23,29 @@ const serverEnv: ApiEnv = {
   DB: undefined,
   TURSO_DATABASE_URL,
   TURSO_AUTH_TOKEN: TURSO_AUTH_TOKEN || 'local-file-mode',
-  GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   AUTH_SECRET,
   ADMIN_PASSCODE,
-  TEXT_MODEL: process.env.TEXT_MODEL || 'gemini-helium',
-  FAST_MODEL: process.env.FAST_MODEL || 'gemini-3.5-flash-lite',
+  AI_PROVIDER: process.env.AI_PROVIDER,
+  AI_API_KEY: process.env.AI_API_KEY,
+  AI_BASE_URL: process.env.AI_BASE_URL,
+  AI_MODEL: process.env.AI_MODEL,
+  TTS_PROVIDER: process.env.TTS_PROVIDER,
+  TTS_API_KEY: process.env.TTS_API_KEY,
+  TTS_BASE_URL: process.env.TTS_BASE_URL,
+  TTS_REGION: process.env.TTS_REGION,
+  FISH_AUDIO_API_KEY: process.env.FISH_AUDIO_API_KEY,
+  FISH_AUDIO_MODEL: process.env.FISH_AUDIO_MODEL,
+  FISH_VOICE_ANANYA: process.env.FISH_VOICE_ANANYA,
+  FISH_VOICE_ROHAN: process.env.FISH_VOICE_ROHAN,
+  FISH_VOICE_NANDHINI: process.env.FISH_VOICE_NANDHINI,
+  FISH_VOICE_NPC_WARM: process.env.FISH_VOICE_NPC_WARM,
+  FISH_VOICE_NPC_CRISP: process.env.FISH_VOICE_NPC_CRISP,
+  FISH_VOICES: Object.fromEntries(
+    Object.entries(process.env).filter(([k, v]) => k.startsWith('FISH_VOICE_') && typeof v === 'string' && v.trim().length > 0)
+  ),
+  STT_PROVIDER: process.env.STT_PROVIDER,
+  STT_API_KEY: process.env.STT_API_KEY,
+  STT_BASE_URL: process.env.STT_BASE_URL,
 };
 
 function expressToWebRequest(req: Request): globalThis.Request {
@@ -93,8 +111,14 @@ async function createServer() {
         if (single) res.setHeader('Set-Cookie', single);
       }
 
-      const text = await webRes.text();
-      res.send(text);
+      const contentType = webRes.headers.get('content-type') || '';
+      if (contentType.startsWith('audio/') || contentType.startsWith('application/octet-stream')) {
+        const arrBuf = await webRes.arrayBuffer();
+        res.send(Buffer.from(arrBuf));
+      } else {
+        const text = await webRes.text();
+        res.send(text);
+      }
     } catch (err) {
       console.error('[HILODUDE Local Server Error]', err);
       res.status(500).json({ error: 'SERVER_ERROR', message: "Can't reach the server, retrying..." });

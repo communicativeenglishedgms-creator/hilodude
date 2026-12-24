@@ -265,10 +265,12 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
   const ordered = getOrderedScenarios();
   const threeStarCount = ordered.filter((s) => getStoredEntryStars(progress.completed[s.id]) >= 3).length;
 
+  const unlockedCount = ordered.filter((s) => getStoredEntryStars(progress.completed[s.id]) >= 2).length;
+
   const recommended =
     ordered.find((s) => {
       const u = getScenarioUnlockStatus(s, progress.completed, userXp, isAdmin);
-      return u.unlocked && getStoredEntryStars(progress.completed[s.id]) < 3;
+      return u.unlocked && getStoredEntryStars(progress.completed[s.id]) < 2;
     }) ?? ordered[0];
 
   const tiers: Array<1 | 2 | 3 | 4 | 5> = [1, 2, 3, 4, 5];
@@ -279,7 +281,7 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 self-start px-4 py-2 rounded-2xl border-2 border-slate-800 dark:border-slate-300 bg-white dark:bg-slate-900 font-bold text-sm hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors"
+          className="inline-flex items-center gap-2 self-start px-4 py-2.5 min-h-[48px] rounded-2xl border-2 border-slate-800 dark:border-slate-300 bg-white dark:bg-slate-900 font-bold text-sm hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to Interview
@@ -287,7 +289,7 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-100 dark:bg-orange-950/60 border border-orange-300 dark:border-orange-700 text-xs font-bold text-orange-800 dark:text-orange-200">
             <MessageSquareText className="w-3.5 h-3.5" />
-            {threeStarCount} / {REAL_LIFE_SCENARIOS.length} Mastered (3★) · {completedCount} Played
+            {unlockedCount} / {REAL_LIFE_SCENARIOS.length} Passed (2★+) · {threeStarCount} Mastered (3★) · {completedCount} Played
           </div>
           {winStreak > 0 && (
             <div className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black">
@@ -299,13 +301,13 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
 
       <div className="space-y-1.5">
         <p className="text-xs font-bold uppercase tracking-widest text-orange-600 dark:text-orange-400">
-          Real-Life Talk · Sequential 3-Star Journey
+          Real-Life Talk · Challenge Mode Only
         </p>
         <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight">
-          Master 20 Everyday Places — One Level at a Time
+          Master 20 Everyday Places — Real Talk, Zero Hints
         </h1>
         <p className="text-slate-600 dark:text-slate-400 max-w-2xl">
-          Earn <strong>3 stars</strong> (85%+ score &amp; all tasks completed) on your current place to unlock the next one! Win 3 in a row to trigger a special Hat-Trick Dance celebration.
+          Every place plays in <strong>Challenge Mode</strong> with natural replies, no mid-talk hints, and feedback at the end. Earn <strong>2 stars</strong> (65%+ score) to unlock the next place!
           {isAdmin && (
             <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200 text-xs font-extrabold">
               Admin Override Active
@@ -330,11 +332,11 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
           <h2 className="font-display font-bold text-2xl sm:text-3xl">{recommended.title}</h2>
           <p className="text-sm text-white/90">{recommended.subtitle}</p>
           <p className="text-xs font-semibold text-amber-100">
-            Meet {recommended.npcName} · {recommended.tasks.length} tasks · Earn “{recommended.badgeName}”
+            Meet {recommended.npcName} · {recommended.tasks.length} goals · Earn “{recommended.badgeName}”
           </p>
         </div>
         <div className="shrink-0 px-5 py-3 rounded-2xl bg-white text-slate-900 font-extrabold text-sm shadow-[3px_3px_0_#0f172a]">
-          Preview Place →
+          Enter Place →
         </div>
       </button>
 
@@ -364,7 +366,7 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
                       {sampleUnlock.unlocked
                         ? isAdmin && tier > 1
                           ? 'Unlocked via Admin Only Access'
-                          : 'Earn 3 stars on each place to unlock the next'
+                          : 'Earn 2 stars on each place to unlock the next'
                         : sampleUnlock.reason}
                     </p>
                   </div>
@@ -416,7 +418,7 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
                             </span>
                           ) : !unlock.unlocked ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-900 dark:text-amber-200 bg-amber-200/80 dark:bg-amber-950 px-2 py-0.5 rounded-full">
-                              <Lock className="w-3 h-3" /> 3★ Locked
+                              <Lock className="w-3 h-3" /> 2★ Locked
                             </span>
                           ) : (
                             <span className="text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300">
