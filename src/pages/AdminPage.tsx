@@ -30,6 +30,7 @@ import { SceneLevelEditorTab } from '@/src/components/AdminPanel/SceneLevelEdito
 import { PYQManagerTab } from '@/src/components/AdminPanel/PYQManagerTab';
 import { AdminTestingLab } from '@/src/components/Admin/AdminTestingLab';
 import { AdminSafetyReportsTab } from '@/src/components/Admin/AdminHrAndSafetyTabs';
+import { AdminStudentsTab } from '@/src/components/AdminPanel/AdminStudentsTab';
 import { downloadCsv, downloadJson, formatInterviewLabel, formatShortDate, uid } from '@/src/utils/helpers';
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
@@ -66,8 +67,6 @@ export function AdminPage() {
   const [loading, setLoading] = useState(true);
 
   const [aiWeakSummary, setAiWeakSummary] = useState('');
-  const [noteTarget, setNoteTarget] = useState('');
-  const [noteText, setNoteText] = useState('');
 
   // Custom question form
   const [cqText, setCqText] = useState('');
@@ -131,17 +130,6 @@ export function AdminPage() {
       await loadOverview();
     } catch {
       pushToast('Could not remove question.', 'error');
-    }
-  }
-
-  async function sendNote() {
-    if (!noteTarget || !noteText.trim()) return;
-    try {
-      await DataService.sendTeacherNote(noteTarget, noteText.trim());
-      setNoteText('');
-      pushToast('Encouragement note sent!', 'success');
-    } catch {
-      pushToast('Could not send note.', 'error');
     }
   }
 
@@ -366,64 +354,7 @@ export function AdminPage() {
 
         {/* STUDENTS */}
         {tab === 'users' && (
-          <div className="space-y-5">
-            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
-              <h3 className="font-display font-bold text-lg">Send Encouragement Note</h3>
-              <div className="flex flex-col sm:flex-row gap-3">
-                <select
-                  value={noteTarget}
-                  onChange={(e) => setNoteTarget(e.target.value)}
-                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                >
-                  <option value="">Pick student...</option>
-                  {data.users.map((u) => (
-                    <option key={u.id} value={u.id}>{u.displayName}</option>
-                  ))}
-                </select>
-                <input
-                  value={noteText}
-                  onChange={(e) => setNoteText(e.target.value)}
-                  placeholder="Write a warm encouraging message..."
-                  className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                />
-                <button
-                  onClick={() => void sendNote()}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold"
-                >
-                  Send
-                </button>
-              </div>
-            </div>
-
-            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800/70 text-left text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="p-4">Name</th>
-                    <th className="p-4">Level</th>
-                    <th className="p-4">Goal</th>
-                    <th className="p-4">XP</th>
-                    <th className="p-4">Streak</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {data.users.length === 0 ? (
-                    <tr><td colSpan={5} className="p-8 text-center text-slate-500">No students yet.</td></tr>
-                  ) : (
-                    data.users.map((u) => (
-                      <tr key={u.id}>
-                        <td className="p-4 font-semibold">{u.displayName}</td>
-                        <td className="p-4 capitalize">{u.level}</td>
-                        <td className="p-4">{u.goal}</td>
-                        <td className="p-4 font-mono-num">{u.xp}</td>
-                        <td className="p-4 font-mono-num">{u.streak}d</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <AdminStudentsTab students={data.users} onRefresh={loadOverview} onToast={pushToast} />
         )}
 
         {/* LEADERBOARD */}

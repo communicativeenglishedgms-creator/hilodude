@@ -7,11 +7,13 @@ import {
   Clapperboard,
   Eye,
   EyeOff,
+  Flag,
   Link2,
   Play,
   Plus,
   RefreshCw,
   Save,
+  Scissors,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -27,6 +29,7 @@ import {
   type SceneHealthIssue,
   type SceneLevel,
   type SceneLine,
+  type SceneTranscriptUploadResult,
 } from '@/src/types/sceneTyping';
 import {
   mergeTranscriptFragments,
@@ -91,6 +94,24 @@ export function SceneLevelEditorTab() {
   const [currentPlayerSec, setCurrentPlayerSec] = useState(0);
   const [tapActiveIdx, setTapActiveIdx] = useState<number>(0);
 
+  // Bulk upload transcripts & student-flagged mistimed lines (Part 2)
+  const [uploadingBulk, setUploadingBulk] = useState(false);
+  const [bulkResults, setBulkResults] = useState<SceneTranscriptUploadResult[] | null>(null);
+  const [flaggedLines, setFlaggedLines] = useState<
+    Array<{
+      id: string;
+      levelId: string;
+      levelTitle: string;
+      lineId: string;
+      lineIndex: number;
+      lineText: string;
+      flaggedSec: number;
+      userName: string;
+      createdAt: string;
+    }>
+  >([]);
+  const [healthError, setHealthError] = useState<string>('');
+
   const loadLevels = useCallback(async () => {
     setLoading(true);
     try {
@@ -112,9 +133,19 @@ export function SceneLevelEditorTab() {
     }
   }, [pushToast, selectedId]);
 
+  const loadFlags = useCallback(async () => {
+    try {
+      const res = await DataService.getAdminSceneFlags();
+      setFlaggedLines(res.flags || []);
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
   useEffect(() => {
     void loadLevels();
-  }, [loadLevels]);
+    void loadFlags();
+  }, [loadFlags, loadLevels]);
 
   // Mount YouTube player inside Step 2 (Segment) or Step 3 (Lines & Timing)
   const shouldMountPlayer =
@@ -532,13 +563,111 @@ export function SceneLevelEditorTab() {
     setDraft({ ...draft, lines: nextLines });
   }
 
+  function setLineTimeToCurrent(idx: number, field: 'startSec' | 'endSec') {
+    if (!draft) return;
+    const sec = Math.max(0, Math.round(currentPlayerSec * 10) / 10);
+    const next = draft.lines.map((x, i) => {
+      if (i !== idx) return x;
+      if (field === 'startSec') return { ...x, startSec: sec, endSec: Math.max(x.endSec, sec + 0.5) };
+      return { ...x, endSec: Math.max(x.startSec + 0.3, sec) };
+    });
+    setDraft({ ...draft, lines: next });
+  }
+
+  function splitLineAtMidpoint(idx: number) {
+    if (!draft) return;
+    const ln = draft.lines[idx];
+    if (!ln) return;
+    const words = ln.text.trim().split(/\s+/).filter(Boolean);
+    if (words.length < 2) {
+      pushToast('Need at least 2 words to split a line.', 'info');
+      return;
+    }
+    const midWord = Math.floor(words.length / 2);
+    const midSec = Math.round(((ln.startSec + ln.endSec) / 2) * 10) / 10;
+    const first: SceneLine = {
+      ...ln,
+      endSec: midSec,
+      text: words.slice(0, midWord).join(' '),
+      blankWordIndices: [],
+      expertBlankWordIndices: [],
+    };
+    const second: SceneLine = {
+      ...ln,
+      id: `sl-${Date.now()}-${idx}-b`,
+      startSec: midSec,
+      text: words.slice(midWord).join(' '),
+      blankWordIndices: [],
+      expertBlankWordIndices: [],
+    };
+    const next = [...draft.lines.slice(0, idx), first, second, ...draft.lines.slice(idx + 1)].map((l, i) => ({
+      ...l,
+      lineIndex: i,
+    }));
+    setDraft({ ...draft, lines: next });
+  }
+
+  function mergeLineWithNext(idx: number) {
+    if (!draft || idx + 1 >= draft.lines.length) return;
+    const a = draft.lines[idx];
+    const b = draft.lines[idx + 1];
+    const merged: SceneLine = {
+      ...a,
+      endSec: Math.max(a.endSec, b.endSec),
+      text: `${a.text.trim()} ${b.text.trim()}`.trim(),
+      blankWordIndices: [],
+      expertBlankWordIndices: [],
+    };
+    const next = [...draft.lines.slice(0, idx), merged, ...draft.lines.slice(idx + 2)].map((l, i) => ({
+      ...l,
+      lineIndex: i,
+    }));
+    setDraft({ ...draft, lines: next });
+  }
+
+  async function handleBulkTranscriptUpload(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    setUploadingBulk(true);
+    try {
+      const files = await Promise.all(
+        Array.from(fileList).map(async (file) => ({
+          fileName: file.name,
+          content: await file.text(),
+        }))
+      );
+      const res = await DataService.uploadSceneTranscripts(files);
+      setBulkResults(res.results || []);
+      const pubCount = (res.results || []).filter((r) => r.status === 'published').length;
+      const draftCount = (res.results || []).filter((r) => r.status === 'draft').length;
+      pushToast(`Processed ${files.length} file(s): ${pubCount} published, ${draftCount} saved as draft.`, pubCount > 0 ? 'success' : 'info');
+      await loadLevels();
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Transcript upload failed.', 'error');
+    } finally {
+      setUploadingBulk(false);
+    }
+  }
+
+  async function handleResolveFlag(flagId: string) {
+    try {
+      await DataService.resolveAdminSceneFlag(flagId);
+      setFlaggedLines((prev) => prev.filter((f) => f.id !== flagId));
+      pushToast('Flag marked resolved.', 'success');
+    } catch {
+      pushToast('Could not resolve flag.', 'error');
+    }
+  }
+
   async function runHealthCheck() {
+    setHealthError('');
     try {
       const res = await DataService.testAllSceneLevels();
       setHealth({ passing: res.passing, total: res.total, results: res.results });
       pushToast(`Health check: ${res.passing}/${res.total} levels valid.`, res.passing > 0 ? 'success' : 'info');
-    } catch {
-      pushToast('Could not run health check.', 'error');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Server returned an unexpected error.';
+      setHealthError(msg);
+      pushToast(`Health check failed: ${msg}`, 'error');
     }
   }
 
@@ -564,6 +693,21 @@ export function SceneLevelEditorTab() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-bold cursor-pointer">
+            <Upload className="w-4 h-4" />
+            {uploadingBulk ? 'Uploading…' : 'Upload transcripts'}
+            <input
+              type="file"
+              multiple
+              accept=".txt,.srt,.vtt"
+              disabled={uploadingBulk}
+              className="sr-only"
+              onChange={(e) => {
+                void handleBulkTranscriptUpload(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </label>
           <button
             type="button"
             onClick={() => void runHealthCheck()}
@@ -582,6 +726,90 @@ export function SceneLevelEditorTab() {
           </button>
         </div>
       </div>
+
+      {/* Bulk Upload Results */}
+      {bulkResults && (
+        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 p-5 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <p className="font-bold text-sm">Transcript upload results ({bulkResults.length})</p>
+            <button type="button" onClick={() => setBulkResults(null)} className="text-xs text-slate-500 hover:underline cursor-pointer">
+              Dismiss
+            </button>
+          </div>
+          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+            {bulkResults.map((r, i) => (
+              <div
+                key={`${r.fileName}-${i}`}
+                className={`rounded-xl border px-3 py-2 text-xs ${
+                  r.status === 'published'
+                    ? 'border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 dark:border-emerald-800'
+                    : r.status === 'draft'
+                      ? 'border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800'
+                      : 'border-rose-200 bg-rose-50 dark:bg-rose-950/30 dark:border-rose-800'
+                }`}
+              >
+                <p className="font-bold">
+                  {r.fileName} {r.matchedTitle ? `→ ${r.matchedTitle}` : ''} · <span className="uppercase">{r.status}</span>
+                  {r.lineCount > 0 ? ` · ${r.lineCount} lines (${Math.round(r.clipStart)}s–${Math.round(r.clipEnd)}s)` : ''}
+                </p>
+                {r.reasons.length > 0 && (
+                  <p className="text-slate-600 dark:text-slate-300 mt-0.5">{r.reasons.join(' ')}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Health Check Error Banner */}
+      {healthError && (
+        <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-4 py-3 text-xs text-rose-800 dark:text-rose-200 flex items-center justify-between gap-3">
+          <span><strong>Health check error:</strong> {healthError}</span>
+          <button type="button" onClick={() => setHealthError('')} className="underline cursor-pointer">Dismiss</button>
+        </div>
+      )}
+
+      {/* Student-Flagged Mistimed Lines */}
+      {flaggedLines.length > 0 && (
+        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 p-5 space-y-2.5">
+          <p className="font-bold text-sm flex items-center gap-1.5">
+            <Flag className="w-4 h-4 text-amber-500" />
+            Flagged mistimed lines ({flaggedLines.length})
+          </p>
+          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+            {flaggedLines.map((f) => (
+              <div key={f.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 px-3 py-2 text-xs">
+                <div className="min-w-0 flex-1">
+                  <span className="font-bold">{f.levelTitle}</span> · Line {f.lineIndex + 1} ({Math.round(f.flaggedSec * 10) / 10}s) · “{f.lineText}”
+                  <span className="text-slate-500"> — {f.userName}</span>
+                </div>
+                <div className="flex gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = levels.find((l) => l.id === f.levelId);
+                      if (target) {
+                        selectLevel(target, true);
+                        setWizardStep(3);
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-bold cursor-pointer"
+                  >
+                    Open line
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleResolveFlag(f.id)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 font-bold cursor-pointer"
+                  >
+                    Resolve
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Custom Genre Manager */}
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1233,17 +1461,66 @@ export function SceneLevelEditorTab() {
                       placeholder="Exact spoken dialogue"
                       className="flex-1 min-w-[140px] px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs"
                     />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDraft({ ...draft, lines: draft.lines.filter((_, i) => i !== idx) });
-                      }}
-                      className="p-1 text-rose-500 cursor-pointer shrink-0"
-                      aria-label="Remove line"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLineTimeToCurrent(idx, 'startSec');
+                        }}
+                        title="Set start here"
+                        className="px-1.5 py-1 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] font-bold cursor-pointer"
+                      >
+                        S=Now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLineTimeToCurrent(idx, 'endSec');
+                        }}
+                        title="Set end here"
+                        className="px-1.5 py-1 rounded bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 text-[10px] font-bold cursor-pointer"
+                      >
+                        E=Now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          splitLineAtMidpoint(idx);
+                        }}
+                        title="Split line"
+                        aria-label="Split line"
+                        className="p-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        <Scissors className="w-3 h-3" />
+                      </button>
+                      {idx + 1 < draft.lines.length && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            mergeLineWithNext(idx);
+                          }}
+                          title="Merge with next line"
+                          className="px-1.5 py-1 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-bold cursor-pointer"
+                        >
+                          Merge
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDraft({ ...draft, lines: draft.lines.filter((_, i) => i !== idx) });
+                        }}
+                        className="p-1 text-rose-500 cursor-pointer shrink-0"
+                        aria-label="Remove line"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

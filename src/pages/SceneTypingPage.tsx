@@ -12,6 +12,8 @@ import {
 import type {
   SceneAttemptRecord,
   SceneLevel,
+  SceneLine,
+  ScenePlayMode,
   SceneProgressCardSummary,
   SceneProgressRecord,
 } from '@/src/types/sceneTyping';
@@ -193,6 +195,7 @@ export function SceneTypingPage() {
   const [loading, setLoading] = useState(true);
 
   const [mode, setMode] = useState<'map' | 'play' | 'card'>('map');
+  const [playMode, setPlayMode] = useState<ScenePlayMode>('easy');
   const [activeLevel, setActiveLevel] = useState<SceneLevel | null>(null);
   const [popupLevel, setPopupLevel] = useState<SceneLevel | null>(null);
   const [shakingNodeId, setShakingNodeId] = useState<string | null>(null);
@@ -257,7 +260,11 @@ export function SceneTypingPage() {
   }, [levels]);
 
   const totalStars = useMemo(
-    () => progressList.reduce((sum, p) => sum + Math.min(3, Math.max(0, p.stars || 0)), 0),
+    () =>
+      progressList.reduce(
+        (sum, p) => sum + Math.min(3, Math.max(0, p.stars || 0)) + Math.min(3, Math.max(0, p.expertStars || 0)),
+        0
+      ),
     [progressList]
   );
 
@@ -293,7 +300,9 @@ export function SceneTypingPage() {
 
   const handleStageComplete = useCallback(
     async (result: {
+      mode: ScenePlayMode;
       accuracy: number;
+      wpm: number;
       score: number;
       maxCombo: number;
       hintsUsed: number;
@@ -340,12 +349,32 @@ export function SceneTypingPage() {
     [activeLevel, attempts, levels, loadAll, pushToast, setUser]
   );
 
-  const startPlay = (lvl: SceneLevel) => {
+  const handleFlagLine = useCallback(
+    async (line: SceneLine, currentVideoSec: number) => {
+      if (!activeLevel) return;
+      try {
+        await DataService.flagSceneLine({
+          levelId: activeLevel.id,
+          lineId: line.id,
+          lineIndex: line.lineIndex,
+          lineText: line.text,
+          flaggedSec: currentVideoSec,
+        });
+        pushToast('Thanks — flagged this line timing for review.', 'info');
+      } catch {
+        pushToast('Could not submit flag right now.', 'warning');
+      }
+    },
+    [activeLevel, pushToast]
+  );
+
+  const startPlay = (lvl: SceneLevel, chosenMode: ScenePlayMode = playMode) => {
     const hasLines = Array.isArray(lvl.lines) && lvl.lines.length > 0;
     if (!hasLines) {
       pushToast('This scene transcript is coming soon — check back shortly!', 'info');
       return;
     }
+    setPlayMode(chosenMode);
     setPopupLevel(null);
     setActiveLevel(lvl);
     setMode('play');
@@ -355,12 +384,14 @@ export function SceneTypingPage() {
     return (
       <SceneTypingStage
         level={activeLevel}
+        initialMode={playMode}
         initialResume={progressByLevel[activeLevel.id]}
         onExit={() => {
           setMode('map');
           setActiveLevel(null);
         }}
         onSaveResume={handleSaveResume}
+        onFlagLine={handleFlagLine}
         onComplete={(r) => void handleStageComplete(r)}
       />
     );
@@ -426,7 +457,7 @@ export function SceneTypingPage() {
           )}
           <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 font-mono-num text-sm font-bold text-amber-900 dark:text-amber-200">
             <Star className="w-4 h-4 fill-amber-500 text-amber-500" />
-            {totalStars}/{levels.length * 3}
+            {totalStars}/{levels.length * 6}
           </div>
         </div>
       </header>
@@ -705,28 +736,27 @@ export function SceneTypingPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-2">
-                  <p className="text-[10px] font-bold uppercase text-slate-500">Difficulty</p>
-                  <p className="text-xs font-extrabold capitalize mt-0.5">{popupLevel.difficulty}</p>
-                </div>
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-2">
-                  <p className="text-[10px] font-bold uppercase text-slate-500">Length</p>
-                  <p className="text-xs font-extrabold font-mono-num mt-0.5">
-                    {popupLevel.clipEnd > popupLevel.clipStart
-                      ? `${Math.round(popupLevel.clipEnd - popupLevel.clipStart)}s`
-                      : popupHasLines
-                        ? `${popupLevel.lines.length} lines`
-                        : 'Soon'}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-2">
-                  <p className="text-[10px] font-bold uppercase text-slate-500">Best</p>
-                  <p className="text-xs font-extrabold font-mono-num mt-0.5 flex items-center justify-center gap-0.5">
-                    {popupProg?.bestAccuracy ? (
+              <div className="grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-2.5">
+                  <p className="text-[10px] font-bold uppercase text-teal-600 dark:text-teal-400">Easy Best</p>
+                  <p className="text-xs font-extrabold font-mono-num mt-0.5 flex items-center justify-center gap-1">
+                    {popupProg?.bestScore ? (
                       <>
                         <Trophy className="w-3 h-3 text-amber-500" />
-                        {popupProg.bestAccuracy}%
+                        {popupProg.bestAccuracy}% · {'★'.repeat(popupProg.stars || 0)}
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-2.5">
+                  <p className="text-[10px] font-bold uppercase text-indigo-600 dark:text-indigo-400">Expert Best</p>
+                  <p className="text-xs font-extrabold font-mono-num mt-0.5 flex items-center justify-center gap-1">
+                    {popupProg?.expertBestScore ? (
+                      <>
+                        <Trophy className="w-3 h-3 text-indigo-500" />
+                        {popupProg.expertBestAccuracy}% · {'★'.repeat(popupProg.expertStars || 0)}
                       </>
                     ) : (
                       '—'
@@ -742,15 +772,33 @@ export function SceneTypingPage() {
               )}
 
               {popupHasLines ? (
-                <button
-                  type="button"
-                  disabled={!popupUnlocked}
-                  onClick={() => startPlay(popupLevel)}
-                  className="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-display font-extrabold text-base flex items-center justify-center gap-2 shadow-lg cursor-pointer"
-                >
-                  <Play className="w-5 h-5 fill-slate-950" />
-                  Play Scene
-                </button>
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1">
+                    {(['easy', 'expert'] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setPlayMode(m)}
+                        className={`py-2 rounded-xl text-xs font-bold capitalize cursor-pointer transition-colors ${
+                          playMode === m
+                            ? 'bg-teal-600 text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {m === 'easy' ? 'Easy (~40% · faint)' : 'Expert (~80% · +40% XP)'}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!popupUnlocked}
+                    onClick={() => startPlay(popupLevel, playMode)}
+                    className="w-full py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-display font-extrabold text-base flex items-center justify-center gap-2 shadow-lg cursor-pointer"
+                  >
+                    <Play className="w-5 h-5 fill-white" />
+                    Play {playMode === 'expert' ? 'Expert' : 'Easy'}
+                  </button>
+                </div>
               ) : (
                 <div className="rounded-2xl bg-slate-100 dark:bg-slate-800 p-3 text-center text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {isAdmin

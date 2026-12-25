@@ -9,6 +9,7 @@ export type SceneAgeRating = 'all' | '13+' | '16+';
 export type SceneEmbedStatus = 'ok' | 'failed' | 'unchecked';
 
 export type SceneBlankDensity = 'easy' | 'normal' | 'hard';
+export type ScenePlayMode = 'easy' | 'expert';
 
 export const DEFAULT_SCENE_GENRES = [
   'Animation',
@@ -36,8 +37,10 @@ export interface SceneLine {
   text: string;
   /** Ratio 0.25 to 1.0 overriding level default if set */
   blankRatio?: number;
-  /** Optional explicit word indices to blank */
+  /** Optional explicit word indices to blank (Easy mode) */
   blankWordIndices?: number[];
+  /** Optional explicit word indices to blank (Expert mode) */
+  expertBlankWordIndices?: number[];
   translations: SceneTranslationMap;
   hint?: string;
 }
@@ -87,6 +90,9 @@ export interface SceneProgressRecord {
   bestAccuracy: number;
   bestScore: number;
   stars: 0 | 1 | 2 | 3;
+  expertBestAccuracy?: number;
+  expertBestScore?: number;
+  expertStars?: 0 | 1 | 2 | 3;
   attemptsCount: number;
   lastLineIndex: number;
   resumeDraftJson: string;
@@ -98,7 +104,9 @@ export interface SceneAttemptRecord {
   id: string;
   levelId: string;
   levelTitle: string;
+  mode?: ScenePlayMode;
   accuracy: number;
+  wpm?: number;
   score: number;
   xpEarned: number;
   maxCombo: number;
@@ -126,9 +134,23 @@ export interface SceneHealthIssue {
 export interface SceneProgressCardSummary {
   headline: string;
   compliment: string;
+  compliments?: string[];
   weakness: string;
+  weaknesses?: string[];
   tip: string;
+  tips?: string[];
   source: 'provider' | 'rule-based';
+}
+
+export interface SceneTranscriptUploadResult {
+  fileName: string;
+  matchedLevelId?: string;
+  matchedTitle?: string;
+  status: 'published' | 'draft' | 'unmatched' | 'error';
+  lineCount: number;
+  clipStart: number;
+  clipEnd: number;
+  reasons: string[];
 }
 
 export interface SceneEmbedCheckResult {

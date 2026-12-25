@@ -137,8 +137,8 @@ assert.ok(BUDDY_PERSONALITIES.funny && BUDDY_PERSONALITIES.sarcastic_comedy, 'Ke
 
 // 6. Verify setup page preserves Mic only / Camera + Mic and adds Real-Life Talk
 const setupSrc = fs.readFileSync('src/pages/InterviewSetupPage.tsx', 'utf8');
-assert.ok(setupSrc.includes('Interview Room'), 'Setup must include Interview Room card');
-assert.ok(setupSrc.includes('Real-Life Talk'), 'Setup must include Real-Life Talk card');
+assert.ok(setupSrc.includes('Track') && setupSrc.includes('Interviewer') && setupSrc.includes('Start'), 'Setup must include Track, Interviewer, and Start');
+assert.ok(setupSrc.includes('Real-Life Talk'), 'Setup must include Real-Life Talk link');
 assert.ok(setupSrc.includes('Mic only'), 'Setup must preserve Mic only card');
 assert.ok(setupSrc.includes('Camera + Mic'), 'Setup must preserve Camera + Mic card');
 assert.ok(setupSrc.includes('ScenarioPreview'), 'Setup must wire ScenarioPreview');

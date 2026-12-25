@@ -2,6 +2,7 @@ import type {
   SceneAttemptRecord,
   SceneLevel,
   SceneLine,
+  ScenePlayMode,
   SceneProgressCardSummary,
   SceneProgressRecord,
 } from '@/src/types/sceneTyping';
@@ -151,13 +152,52 @@ export function computeCharAccuracy(totalChars: number, wrongChars: number, hint
   return Math.max(0, Math.min(100, Math.round(((denom - penalties) / denom) * 100)));
 }
 
+export function computeWpm(correctChars: number, activeTypingMs: number): number {
+  const minutes = Math.max(1 / 60, activeTypingMs / 60_000);
+  if (correctChars <= 0) return 0;
+  return Math.min(220, Math.round(correctChars / 5 / minutes));
+}
+
+export function formatClockSec(sec: number): string {
+  const safe = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** Deterministic fixed-rule blank indices for a line (identical on replay, always >= 1 word). */
+export function computeDeterministicBlanks(
+  text: string,
+  lineIndex: number,
+  mode: ScenePlayMode
+): number[] {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const ratio = mode === 'expert' ? 0.8 : 0.4;
+  const typeable = words
+    .map((w, idx) => ({ idx, clean: normalizeWordLetters(w) }))
+    .filter((x) => x.clean.length > 0);
+  if (!typeable.length) return [];
+  const targetCount = Math.max(1, Math.min(typeable.length, Math.round(typeable.length * ratio)));
+  const ranked = [...typeable].sort((a, b) => {
+    const scoreA = a.clean.length + ((a.idx * 7 + lineIndex * 3) % 5) * 0.45;
+    const scoreB = b.clean.length + ((b.idx * 7 + lineIndex * 3) % 5) * 0.45;
+    return scoreB - scoreA || a.idx - b.idx;
+  });
+  return ranked.slice(0, targetCount).map((r) => r.idx).sort((a, b) => a - b);
+}
+
+/** Pick a blank percent for Easy (40%) or Expert (80%). */
+export function getBlankPercentForMode(mode: ScenePlayMode): number {
+  return mode === 'expert' ? 80 : 40;
+}
+
 export function getBlankPercentForDensity(
   density: 'easy' | 'normal' | 'hard' | undefined,
   fallbackPercent: number
 ): number {
-  if (density === 'easy') return 30;
+  if (density === 'easy') return 40;
   if (density === 'normal') return 60;
-  if (density === 'hard') return 90;
+  if (density === 'hard') return 80;
   return fallbackPercent;
 }
 
@@ -199,9 +239,50 @@ function parseTimestampToSec(raw: string): number {
   return 0;
 }
 
+/** Clean YouTube sound tags like [Music], (laughs), ♪ while preserving every spoken word. */
+function stripSoundTags(text: string): string {
+  return String(text || '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\[[^\]]{1,40}\]/g, ' ')
+    .replace(/\((?:music|applause|laughs?|laughter|sighs?|cheering|groans?|sfx|sound)[^)]*\)/gi, ' ')
+    .replace(/[♪♫]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Check if a line is a YouTube chapter heading rather than dialogue. */
+function isChapterHeading(line: string): boolean {
+  return /^(?:chapter|part|section|act)\s+\d+[:.\-\s]/i.test(line.trim());
+}
+
 /**
- * Parse SRT, WebVTT, OR YouTube "Show transcript" pasted text into timestamped SceneLine rows.
- * Never invents lines or timestamps; skips malformed cues cleanly.
+ * Strip YouTube's glued spoken-time label from the start of a line, e.g.:
+ *   "0:0505 secondsThe bus is late again." -> { startSec: 5, text: "The bus is late again." }
+ *   "1:021 minute, 2 secondsShall we walk? It is not far." -> { startSec: 62, text: "Shall we walk? It is not far." }
+ */
+function parseGluedYouTubeLine(line: string): { startSec: number; text: string } | null {
+  const m = line.match(
+    /^(\d{1,2}:\d{2}(?::\d{2})?)(?:\s*(?:\d+\s*hours?,?\s*)?(?:\d+\s*minutes?,?\s*)?(?:\d+\s*seconds?)?)?\s*(.*)$/i
+  );
+  if (!m) return null;
+  const startSec = parseTimestampToSec(m[1]);
+  let rest = m[2] || '';
+  // Guard against leading numeric echo right before spoken words like "05 secondsThe"
+  rest = rest.replace(/^(?:\d{1,2}\s*)?(?:\d+\s*hours?,?\s*)?(?:\d+\s*minutes?,?\s*)?\d+\s*seconds?\s*/i, '');
+  // If no "seconds" unit appeared but the clock repeated glued digits like "0:0505", strip matching 2-digit echo
+  if (rest === m[2]) {
+    const secPart = m[1].split(':').pop() || '';
+    if (secPart && rest.startsWith(secPart) && !/^\d{3}/.test(rest)) {
+      const after = rest.slice(secPart.length);
+      if (/^[A-Za-z"'\[♪]/.test(after)) rest = after;
+    }
+  }
+  return { startSec, text: stripSoundTags(rest) };
+}
+
+/**
+ * Parse SRT, WebVTT, OR YouTube "Show transcript" pasted text (including glued spoken-time labels).
+ * Never invents lines, words, or timestamps; removes sound tags and chapter headings only.
  */
 export function parseSrtOrVtt(content: string, levelId: string): Array<Omit<SceneLine, 'id'>> {
   const text = String(content || '')
@@ -238,13 +319,8 @@ export function parseSrtOrVtt(content: string, levelId: string): Array<Omit<Scen
       const endSec = parseTimestampToSec(endRaw || '');
       if (!(endSec > startSec)) continue;
 
-      const dialogue = lines
-        .slice(timeLineIdx + 1)
-        .join(' ')
-        .replace(/<[^>]+>/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      if (!dialogue) continue;
+      const dialogue = stripSoundTags(lines.slice(timeLineIdx + 1).join(' '));
+      if (!dialogue || isChapterHeading(dialogue)) continue;
 
       out.push({
         levelId,
@@ -259,42 +335,48 @@ export function parseSrtOrVtt(content: string, levelId: string): Array<Omit<Scen
     return out;
   }
 
-  // YouTube "Show transcript" pasted text (`0:12\nHello there` or `0:12 Hello there`)
+  // YouTube "Show transcript" pasted text (standalone timestamp, inline, OR glued spoken-time label)
   const rows = text.split('\n').map((l) => l.trim()).filter(Boolean);
   const tsOnlyRe = /^(\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?$/;
-  const tsInlineRe = /^((\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)\s+(.+)$/;
+  const tsStartRe = /^((\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)/;
   const rawCues: Array<{ startSec: number; text: string }> = [];
   let pendingStart: number | null = null;
   let pendingText: string[] = [];
 
   const flush = () => {
     if (pendingStart !== null && pendingText.length > 0) {
-      rawCues.push({
-        startSec: pendingStart,
-        text: pendingText.join(' ').replace(/\s+/g, ' ').trim(),
-      });
+      const cleanedText = stripSoundTags(pendingText.join(' '));
+      if (cleanedText) rawCues.push({ startSec: pendingStart, text: cleanedText });
     }
     pendingStart = null;
     pendingText = [];
   };
 
   for (const row of rows) {
+    if (isChapterHeading(row)) {
+      flush();
+      continue;
+    }
     if (tsOnlyRe.test(row)) {
       flush();
       pendingStart = parseTimestampToSec(row);
       continue;
     }
-    const inline = row.match(tsInlineRe);
-    if (inline) {
-      flush();
-      rawCues.push({
-        startSec: parseTimestampToSec(inline[1]),
-        text: inline[3].replace(/\s+/g, ' ').trim(),
-      });
-      continue;
+    if (tsStartRe.test(row)) {
+      const glued = parseGluedYouTubeLine(row);
+      if (glued) {
+        flush();
+        if (glued.text) {
+          rawCues.push({ startSec: glued.startSec, text: glued.text });
+        } else {
+          pendingStart = glued.startSec;
+        }
+        continue;
+      }
     }
     if (pendingStart !== null) {
-      pendingText.push(row);
+      const stripped = stripSoundTags(row);
+      if (stripped && !isChapterHeading(stripped)) pendingText.push(stripped);
     }
   }
   flush();
@@ -306,7 +388,7 @@ export function parseSrtOrVtt(content: string, levelId: string): Array<Omit<Scen
       const endSec =
         typeof nextStart === 'number' && nextStart > cue.startSec
           ? Math.round(nextStart * 100) / 100
-          : Math.round((cue.startSec + 3.5) * 100) / 100;
+          : Math.round((cue.startSec + 4) * 100) / 100;
       return {
         levelId,
         lineIndex: idx,
@@ -364,54 +446,102 @@ export function extractTopMissedWords(missedWords: string[], limit = 10): string
     .map(([w]) => w);
 }
 
-/** Rule-based progress card wording built strictly from real numbers (zero fake claims). */
+/** Rule-based progress card wording built strictly from real numbers (2 compliments, 2 weaknesses, 3 tips, varied vs recent). */
 export function buildRuleBasedProgressCard(
   attempt: Pick<
     SceneAttemptRecord,
-    'accuracy' | 'maxCombo' | 'hintsUsed' | 'skippedCount' | 'wrongChars' | 'totalChars' | 'missedWords'
+    'accuracy' | 'wpm' | 'maxCombo' | 'hintsUsed' | 'skippedCount' | 'wrongChars' | 'totalChars' | 'missedWords'
   >,
   lastFive: SceneAttemptRecord[]
 ): SceneProgressCardSummary {
+  const seed = Math.abs(
+    lastFive.length * 7 + attempt.accuracy * 3 + attempt.totalChars + attempt.wrongChars * 5 + attempt.maxCombo
+  );
+  const pick = (pool: string[], offset = 0) => pool[(seed + offset) % pool.length];
+
   const prevAvg =
     lastFive.length > 0
       ? Math.round(lastFive.reduce((s, a) => s + a.accuracy, 0) / lastFive.length)
       : null;
   const delta = prevAvg !== null ? attempt.accuracy - prevAvg : null;
-  const topMissed = extractTopMissedWords(attempt.missedWords, 3);
+  const topMissed = extractTopMissedWords(attempt.missedWords, 4);
+  const wpmVal = Math.max(0, Math.round(Number(attempt.wpm || 0)));
 
   const headline =
     attempt.accuracy >= 92
-      ? 'Top-tier listening round'
+      ? pick(['Top-tier listening round', 'Sharp ears from start to finish', 'Clean, confident performance'])
       : attempt.accuracy >= 82
-        ? 'Strong rhythm and recall'
+        ? pick(['Strong rhythm and recall', 'Steady listening flow', 'Solid control through the scene'])
         : attempt.accuracy >= UNLOCK_ACCURACY_THRESHOLD
-          ? 'Level cleared — next ticket unlocked'
-          : 'Solid warm-up — run it once more';
+          ? pick(['Level cleared — next scene unlocked', 'Scene passed and ready to push higher', 'Cleared the gate — nice work'])
+          : pick(['Good warm-up — run it once more', 'First pass complete — build rhythm now', 'Strong practice run — try again for 70%']);
 
-  const compliment =
+  const compliments: string[] = [
     delta !== null && delta > 0
-      ? `You scored ${attempt.accuracy}% (+${delta} points above your last ${lastFive.length} average of ${prevAvg}%) with a best combo of ${attempt.maxCombo}.`
-      : `You reached ${attempt.accuracy}% accuracy across ${attempt.totalChars} letters with a best combo of ${attempt.maxCombo}.`;
+      ? `You hit ${attempt.accuracy}% — up ${delta} points from your last ${lastFive.length} average (${prevAvg}%).`
+      : pick([
+          `You completed ${attempt.totalChars} typed letters at ${attempt.accuracy}% accuracy.`,
+          `You kept focus across ${attempt.totalChars} characters and finished with ${attempt.accuracy}% accuracy.`,
+          `Your accuracy held at ${attempt.accuracy}% across ${attempt.totalChars} letters in this clip.`,
+        ]),
+    wpmVal > 0
+      ? pick([
+          `Your active typing speed reached ${wpmVal} WPM with a best combo of ${attempt.maxCombo}×.`,
+          `While typing, you averaged ${wpmVal} WPM and chained ${attempt.maxCombo} clean letters in a row.`,
+        ], 1)
+      : pick([
+          `Your longest mistake-free streak reached ${attempt.maxCombo} letters.`,
+          `You built a ${attempt.maxCombo}-letter combo while following natural dialogue pace.`,
+        ], 1),
+  ];
 
-  const weakness =
+  const weaknesses: string[] = [
     topMissed.length > 0
-      ? `Tricky words this round: ${topMissed.join(', ')} (${attempt.wrongChars} wrong key${attempt.wrongChars === 1 ? '' : 's'}, ${attempt.hintsUsed} hint${attempt.hintsUsed === 1 ? '' : 's'}).`
-      : attempt.skippedCount > 0
-        ? `You skipped ${attempt.skippedCount} line${attempt.skippedCount === 1 ? '' : 's'}, which held back your score.`
-        : `You made ${attempt.wrongChars} wrong key${attempt.wrongChars === 1 ? '' : 's'} and used ${attempt.hintsUsed} hint${attempt.hintsUsed === 1 ? '' : 's'}.`;
+      ? pick([
+          `Words that tripped you up: ${topMissed.slice(0, 3).join(', ')}.`,
+          `Tricky spellings this round: ${topMissed.slice(0, 3).join(', ')}.`,
+          `Revisit these words from the clip: ${topMissed.slice(0, 3).join(', ')}.`,
+        ])
+      : pick([
+          `You recorded ${attempt.wrongChars} wrong key${attempt.wrongChars === 1 ? '' : 's'} during the scene.`,
+          `Keep an eye on minor slips — ${attempt.wrongChars} mistyped key${attempt.wrongChars === 1 ? '' : 's'} appeared.`,
+        ]),
+    attempt.skippedCount > 0 || attempt.hintsUsed > 0
+      ? `You leaned on ${attempt.hintsUsed} hint${attempt.hintsUsed === 1 ? '' : 's'} and skipped ${attempt.skippedCount} line${attempt.skippedCount === 1 ? '' : 's'}.`
+      : pick([
+          attempt.accuracy < 90
+            ? 'Faster speech lines caused brief pauses — try listening once before typing.'
+            : 'Ready for a harder pass — switch to Expert mode to test recall without faint letters.',
+          wpmVal > 0 && wpmVal < 28
+            ? `Typing pace was ${wpmVal} WPM; aim for smoother word flow without stopping mid-phrase.`
+            : 'Keep building consistency across consecutive fast lines.',
+        ], 2),
+  ];
 
-  const tip =
+  const tips: string[] = [
     topMissed.length > 0
-      ? `Use Shift+Tab to replay lines at 0.75× speed, then launch the 30-second drill on: ${topMissed.join(', ')}.`
-      : attempt.hintsUsed >= 2
-        ? 'Try tapping Tab to replay the phrase twice before pressing Ctrl+H for a letter hint.'
-        : 'Step up to the next blank percentage to train full-sentence listening under real speed.';
+      ? `Run the 30-second drill below to lock in ${topMissed.slice(0, 2).join(' and ')}.`
+      : 'Replay the same clip in Expert mode to train pure ear-to-keyboard recall.',
+    pick([
+      'Press Tab to replay a line once while keeping every letter you already typed.',
+      'Use Shift+Tab for 0.75× slow playback on fast connected speech.',
+      'Tap Esc anytime to pause and catch your breath — typing still works while paused.',
+    ], 1),
+    pick([
+      'Try typing along before the line ends so the clip flows straight into the next sentence.',
+      'Wait one beat on tricky endings (-ed, -s) so you catch plural and past-tense sounds.',
+      'After clearing at 70%+, push for 92%+ accuracy to earn all three stars.',
+    ], 2),
+  ];
 
   return {
     headline,
-    compliment,
-    weakness,
-    tip,
+    compliment: compliments[0],
+    compliments,
+    weakness: weaknesses[0],
+    weaknesses,
+    tip: tips[0],
+    tips,
     source: 'rule-based',
   };
 }

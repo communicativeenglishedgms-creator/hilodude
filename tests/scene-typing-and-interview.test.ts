@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import {
   buildRuleBasedProgressCard,
   computeCharAccuracy,
+  computeDeterministicBlanks,
   computeStars,
+  computeWpm,
   extractTopMissedWords,
+  formatClockSec,
   getBlankPercentForDensity,
   isLetterMatch,
   isLevelUnlocked,
@@ -17,14 +20,22 @@ import {
 import { SEED_SCENE_LEVELS } from '../src/constants/sceneLevelsSeed.ts';
 import {
   SERVER_SEED_SCENE_LEVELS,
+  computeDeterministicBlanksServer,
   isSceneRestrictedForUserLevel,
   isSceneVisibleOnMap,
   isSceneVisibleToStudent,
+  matchSceneByFileName,
   parseSrtOrVttServer,
+  pickAutoSegmentServer,
   validateSceneLevelServer,
 } from '../server/sceneTypingHelpers.ts';
 import { preClassifyInterviewAnswer } from '../src/services/AIService.ts';
 import { JUDGES } from '../src/constants/config.ts';
+import {
+  buildResumeOpeningGreeting,
+  buildResumeQuestions,
+  buildResumeSummary,
+} from '../src/components/InterviewRoom/ResumeIntro.tsx';
 
 // 1. Seed honesty: 12 exact user-provided movie links, hidden drafts, ZERO invented dialogue/timestamps
 const EXPECTED_IDS = [
@@ -102,9 +113,9 @@ assert.equal(validateSceneLevelServer(tooLong).ok, false);
 assert.equal(normalizeDictationText("“We’re starting — NOW!”"), "we're starting now");
 assert.equal(isLetterMatch('A', 'a'), true);
 assert.equal(isLetterMatch('b', 'a'), false);
-assert.equal(getBlankPercentForDensity('easy', 50), 30);
+assert.equal(getBlankPercentForDensity('easy', 50), 40);
 assert.equal(getBlankPercentForDensity('normal', 50), 60);
-assert.equal(getBlankPercentForDensity('hard', 50), 90);
+assert.equal(getBlankPercentForDensity('hard', 50), 80);
 
 // 5. YouTube ID parser handles URLs and rejects invalid input
 assert.equal(parseYouTubeVideoId('https://www.youtube.com/watch?v=KcK_RuuEwkg'), 'KcK_RuuEwkg');
@@ -215,6 +226,95 @@ assert.equal(preClassifyInterviewAnswer({ question: 'What motivates you?', stude
 assert.equal(preClassifyInterviewAnswer({ question: 'Strengths?', studentAnswer: 'asdf qwerty zxcvb', level: 'college', nextBankQuestion: 'Next?', summary: '' })?.category, 'off-topic');
 assert.equal(preClassifyInterviewAnswer({ question: 'Project?', studentAnswer: 'Last semester I built a solar water heater model with two classmates.', level: 'college', nextBankQuestion: 'Next?', summary: '' }), null);
 
+// 11. v4: Glued YouTube transcript parsing (spoken-time labels, chapters, [music]/[applause])
+const gluedSample = `Chapter 1: Morning bus
+0:0505 secondsThe bus is late again. [music]
+Chapter 2: At the stop
+1:021 minute, 2 secondsShall we walk? (applause) It is not far.`;
+const gluedClient = parseSrtOrVtt(gluedSample, 'lvl-glued');
+const gluedServer = parseSrtOrVttServer(gluedSample, 'lvl-glued');
+assert.equal(gluedClient.length, 2, `Expected 2 glued client lines, got ${gluedClient.length}`);
+assert.equal(gluedServer.length, 2, `Expected 2 glued server lines, got ${gluedServer.length}`);
+assert.equal(gluedClient[0].startSec, 5);
+assert.equal(gluedClient[0].text, 'The bus is late again.');
+assert.equal(gluedClient[1].startSec, 62);
+assert.equal(gluedClient[1].text, 'Shall we walk? It is not far.');
+assert.equal(gluedServer[0].text, 'The bus is late again.');
+assert.equal(gluedServer[1].text, 'Shall we walk? It is not far.');
+
+// 12. v4: Deterministic Easy (~40%) and Expert (~80%) blanks, identical on replay, >=1 blank/line
+const sampleLineText = 'We should leave early before the evening traffic gets heavy today';
+const easyA = computeDeterministicBlanks(sampleLineText, 0, 'easy');
+const easyB = computeDeterministicBlanks(sampleLineText, 0, 'easy');
+const expertA = computeDeterministicBlanks(sampleLineText, 0, 'expert');
+const expertServer = computeDeterministicBlanksServer(sampleLineText, 0, 'expert');
+assert.deepEqual(easyA, easyB, 'Easy blanks must be identical across replays');
+assert.deepEqual(expertA, expertServer, 'Client and server deterministic expert blanks must match');
+assert.ok(easyA.length >= 1 && expertA.length > easyA.length, 'Expert must hide more words than Easy');
+assert.ok(computeDeterministicBlanks('Hello', 0, 'easy').length === 1, 'Short line must still have >=1 blank');
+
+// 13. v4: Auto segment picker stays inside 50-120s on whole sentences
+const longLines = Array.from({ length: 25 }, (_, i) => ({
+  id: `al_${i}`,
+  levelId: 'auto',
+  lineIndex: i,
+  startSec: i * 6,
+  endSec: i * 6 + 5.5,
+  speaker: 'A',
+  text: `Sentence number ${i + 1} ends cleanly.`,
+  translations: {},
+}));
+const seg = pickAutoSegmentServer(longLines);
+const segDur = seg.clipEnd - seg.clipStart;
+assert.ok(segDur >= 50 && segDur <= 120, `Expected segment 50-120s, got ${segDur}s`);
+assert.ok(seg.lines.length > 0);
+
+// 14. v4: Bulk filename matching across all 12 movie slugs
+const sampleFileNames = [
+  'toy_story.srt',
+  'kung-fu-panda.vtt',
+  'lion_king.txt',
+  'home_alone.srt',
+  'forrest_gump.srt',
+  'harry_potter.srt',
+  'dead_poets_society.srt',
+  'pursuit_of_happyness.srt',
+  'dark_knight.srt',
+  'no_country_for_old_men.srt',
+  'sixth_sense.srt',
+  'conjuring.srt',
+];
+for (const fname of sampleFileNames) {
+  assert.ok(matchSceneByFileName(fname, SERVER_SEED_SCENE_LEVELS), `Failed to match filename ${fname}`);
+}
+assert.equal(matchSceneByFileName('random_unrelated_notes.txt', SERVER_SEED_SCENE_LEVELS), null);
+
+// 15. v4: Active-typing WPM, clock format, and 2/2/3 progress card
+assert.equal(computeWpm(25, 30_000), 10);
+assert.equal(computeWpm(0, 60_000), 0);
+assert.equal(formatClockSec(65), '1:05');
+assert.equal(card.compliments?.length, 2, 'Expected exactly 2 compliments');
+assert.equal(card.weaknesses?.length, 2, 'Expected exactly 2 weaknesses');
+assert.equal(card.tips?.length, 3, 'Expected exactly 3 tips');
+
+// 16. v4: Resume helpers use only filled resume data, zero fake praise, zero phone/address/DOB
+const sampleResume = {
+  firstName: 'Aarav',
+  classOrGoal: 'Class 7',
+  strengthOne: 'Patience',
+  strengthTwo: 'Teamwork',
+  hobby: 'Drawing',
+  proudMoment: 'Helped build the school garden',
+  dream: 'Architect',
+};
+const rSum = buildResumeSummary(sampleResume);
+const rQs = buildResumeQuestions(sampleResume);
+const rGreet = buildResumeOpeningGreeting(sampleResume, 'Aarav', 10);
+assert.ok(rGreet.startsWith('Good morning, Aarav.'));
+assert.ok(rSum.includes('Class 7') && !/phone|address|birth/i.test(rSum));
+assert.ok(rQs.length >= 4 && rQs.some((q) => q.includes('Patience')));
+assert.ok(!buildResumeOpeningGreeting(null, 'Maya', 19).includes('Amazing'));
+
 console.log(
-  '[PASS] scene-typing-and-interview.test.ts — 12 seeded scenes, oEmbed statuses, zero invented dialogue/timestamps, server-side age/draft gating, per-genre unlock, blank density, SRT/VTT parser, 4 distinct interviewers, and zero fake-praise classifier verified.'
+  '[PASS] scene-typing-and-interview.test.ts — 12 seeded scenes, glued YouTube parser, deterministic Easy/Expert blanks, auto-segment, 12-file matching, WPM, 2/2/3 card, 4 interviewers, resume helpers, and honest classifier verified.'
 );

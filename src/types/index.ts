@@ -187,6 +187,7 @@ export interface User {
   hasSeenTutorial: boolean;
   isChildAccount?: boolean;
   parentConsentAt?: string;
+  disabled?: boolean;
   badges: string[];
   createdAt: string;
 }

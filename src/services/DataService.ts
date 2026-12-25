@@ -659,7 +659,9 @@ export const DataService = {
 
   async saveSceneAttempt(payload: {
     levelId: string;
+    mode?: 'easy' | 'expert';
     accuracy: number;
+    wpm?: number;
     score: number;
     maxCombo: number;
     hintsUsed: number;
@@ -679,6 +681,16 @@ export const DataService = {
       { method: 'POST', body: JSON.stringify(payload) },
       true
     );
+  },
+
+  async flagSceneLine(payload: {
+    levelId: string;
+    lineId: string;
+    lineIndex: number;
+    lineText: string;
+    flaggedSec: number;
+  }): Promise<{ ok: boolean }> {
+    return apiFetch('/api/scene-typing/flag-line', { method: 'POST', body: JSON.stringify(payload) }, true);
   },
 
   // --- Scene Typing Level Editor (admin only) ---
@@ -774,6 +786,76 @@ export const DataService = {
     results: import('@/src/types/sceneTyping').SceneHealthIssue[];
   }> {
     return apiFetch('/api/admin/scene-levels/test-all', { method: 'POST', body: JSON.stringify({}) }, true);
+  },
+
+  async uploadSceneTranscripts(files: Array<{ fileName: string; content: string }>): Promise<{
+    ok: boolean;
+    results: import('@/src/types/sceneTyping').SceneTranscriptUploadResult[];
+  }> {
+    return apiFetch(
+      '/api/admin/scene-levels/upload-transcripts',
+      { method: 'POST', body: JSON.stringify({ files }) },
+      true
+    );
+  },
+
+  async getAdminSceneFlags(): Promise<{
+    flags: Array<{
+      id: string;
+      levelId: string;
+      levelTitle: string;
+      lineId: string;
+      lineIndex: number;
+      lineText: string;
+      flaggedSec: number;
+      userName: string;
+      createdAt: string;
+    }>;
+  }> {
+    return apiFetch('/api/admin/scene-levels/flags');
+  },
+
+  async resolveAdminSceneFlag(flagId: string): Promise<{ ok: boolean }> {
+    return apiFetch(`/api/admin/scene-levels/flags/${encodeURIComponent(flagId)}/resolve`, { method: 'POST', body: '{}' }, true);
+  },
+
+  async getAdminStudentProgress(studentId: string): Promise<{
+    student: User;
+    reports: Array<{ id: string; topicType: string; overallScore: number; createdAt: string }>;
+    quizAttempts: Array<{ id: string; quizTitle: string; accuracy: number; score: number; total: number; completedAt: string }>;
+    sceneProgress: Array<{ levelId: string; bestAccuracy: number; stars: number; expertBestAccuracy: number; expertStars: number; attemptsCount: number }>;
+  }> {
+    return apiFetch(`/api/admin/students/${encodeURIComponent(studentId)}/progress`);
+  },
+
+  async resetAdminStudentPin(studentId: string, newPin: string): Promise<{ ok: boolean }> {
+    return apiFetch(
+      `/api/admin/students/${encodeURIComponent(studentId)}/reset-pin`,
+      { method: 'POST', body: JSON.stringify({ newPin }) },
+      true
+    );
+  },
+
+  async setAdminStudentDisabled(studentId: string, disabled: boolean): Promise<{ ok: boolean; disabled: boolean }> {
+    return apiFetch(
+      `/api/admin/students/${encodeURIComponent(studentId)}/disable`,
+      { method: 'POST', body: JSON.stringify({ disabled }) },
+      true
+    );
+  },
+
+  async deleteAdminStudent(studentId: string, confirmUsername: string): Promise<{ ok: boolean; deletedUserId: string }> {
+    return apiFetch(
+      `/api/admin/students/${encodeURIComponent(studentId)}`,
+      { method: 'DELETE', body: JSON.stringify({ confirmUsername }) },
+      true
+    );
+  },
+
+  async getAdminAuditLog(): Promise<{
+    logs: Array<{ id: string; adminId: string; action: string; targetUserId: string; targetUsername: string; createdAt: string }>;
+  }> {
+    return apiFetch('/api/admin/audit-log');
   },
 
   async testAdminAI(): Promise<{

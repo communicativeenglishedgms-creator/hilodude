@@ -488,8 +488,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   closeTour: () => set({ tourActive: false }),
 
   pushToast: (message, tone = 'info') => {
+    const trimmed = String(message || '').trim();
+    if (!trimmed) return;
+    if (get().toasts.some((t) => t.message === trimmed && t.tone === tone)) return;
     const id = uid('tst');
-    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, message, tone }] }));
+    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, message: trimmed, tone }] }));
     window.setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
     }, 3800);

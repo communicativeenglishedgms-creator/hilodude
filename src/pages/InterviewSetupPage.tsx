@@ -501,187 +501,99 @@ export function InterviewSetupPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
-      <div className="text-center space-y-2">
-        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
-          Speaking Studio
-        </p>
-        <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight">
-          Ready for your conversation?
+    <div className="max-w-2xl mx-auto py-4 sm:py-8 space-y-6">
+      <div className="text-center">
+        <h1 className="font-display font-bold text-3xl tracking-tight text-slate-900 dark:text-white">
+          Interview
         </h1>
-        <p className="text-slate-600 dark:text-slate-400 max-w-xl mx-auto">
-          Choose the formal English Interview Room or practice everyday conversations in 20 Real-Life Talk places.
-        </p>
       </div>
 
-      {/* Top-level 2-card choice: Interview Room | Real-Life Talk */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-indigo-700 dark:border-indigo-500 p-6 shadow-[5px_5px_0_#1e1b4b] flex flex-col gap-5">
-          <div className="flex items-start gap-3.5">
-            <span className="w-12 h-12 rounded-2xl bg-indigo-900 text-amber-300 flex items-center justify-center shrink-0 border-2 border-slate-900">
-              <Mic className="w-6 h-6" />
-            </span>
-            <div>
-              <h2 className="font-display font-bold text-2xl">Interview Room</h2>
-              <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-                Speak naturally about your story, goals, and opinions with a live panel judge and result letter.
-              </p>
-            </div>
+      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-7">
+        {/* Track */}
+        <section className="space-y-2.5">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Track
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {(['school', 'college', 'job', 'daily_life'] as InterviewTrack[]).map((tid) => {
+              const meta = INTERVIEW_TRACK_META[tid];
+              const active = interviewTrack === tid;
+              return (
+                <button
+                  key={tid}
+                  type="button"
+                  onClick={() => setInterviewTrack(tid)}
+                  className={`px-3 py-3.5 rounded-2xl border-2 text-center font-display font-bold text-sm transition-colors cursor-pointer ${
+                    active
+                      ? 'border-indigo-600 bg-indigo-50 text-indigo-900 dark:bg-indigo-950/60 dark:border-indigo-400 dark:text-indigo-100'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-indigo-300'
+                  }`}
+                >
+                  {meta.label}
+                </button>
+              );
+            })}
           </div>
+        </section>
 
-          {/* Choose Your Interviewer (4 distinct personas) */}
-          <section className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Choose your interviewer
-              </h3>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {(['judge_female', 'judge_male', 'judge_prof', 'judge_karthik'] as JudgeId[]).map((jid) => {
-                const j = JUDGES[jid];
-                const active = selectedJudgeId === jid;
-                return (
-                  <button
-                    key={jid}
-                    type="button"
-                    onClick={() => setSelectedJudgeId(jid)}
-                    className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                      active
-                        ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 shadow-sm'
-                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="font-display font-bold text-sm text-slate-900 dark:text-white leading-tight">{j.name}</p>
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                        {j.pace || 'steady'} · {j.strictness || 'balanced'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">{j.title}</p>
-                    {j.personality && (
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{j.personality}</p>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Choose Interview Track */}
-          <section className="space-y-2">
-            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Choose your topic track
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {(['school', 'college', 'job', 'daily_life'] as InterviewTrack[]).map((tid) => {
-                const meta = INTERVIEW_TRACK_META[tid];
-                const active = interviewTrack === tid;
-                return (
-                  <button
-                    key={tid}
-                    type="button"
-                    onClick={() => setInterviewTrack(tid)}
-                    className={`p-2.5 rounded-2xl border-2 text-left transition-all ${
-                      active
-                        ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 shadow-sm'
-                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
-                    }`}
-                  >
-                    <p className="font-display font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-tight">
-                      {meta.label}
-                    </p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight line-clamp-2">
-                      {meta.shortDesc}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Includes warm-up, picture description, role-play, follow-ups, and an Ask-Me round.
-            </p>
-          </section>
-
-          {/* Choose Number of Questions */}
-          <section className="space-y-2.5">
-            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Choose number of questions
-            </h3>
-            <div className="grid grid-cols-3 gap-2.5">
-              {([5, 8, 12] as QuestionLimit[]).map((val) => {
-                const active = limit === val;
-                return (
-                  <button
-                    key={String(val)}
-                    onClick={() => setLimit(val)}
-                    className={`min-h-[56px] p-3 rounded-2xl border-2 text-center transition-all ${
-                      active
-                        ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 shadow-sm'
-                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
-                    }`}
-                  >
-                    <span className="font-display font-bold text-lg flex items-center justify-center gap-1">
-                      {`${val} Qs`}
-                    </span>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                      {val === 5 ? '~4 min' : val === 8 ? '~7 min' : '~11 min'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <button
-            onClick={() => setPhase('check')}
-            className={`mt-auto w-full inline-flex items-center justify-center gap-2.5 rounded-2xl bg-indigo-900 hover:bg-indigo-800 text-amber-200 font-extrabold border-2 border-slate-900 shadow-[3px_3px_0_#0f172a] transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
-              isKids ? 'px-8 py-4 text-lg' : 'px-7 py-3.5 text-base'
-            }`}
-          >
-            <Mic className="w-5 h-5" />
-            Enter Interview Room
-          </button>
-        </div>
-
-        <div className="rounded-3xl bg-gradient-to-br from-orange-50 to-teal-50 dark:from-orange-950/35 dark:to-teal-950/35 border-2 border-slate-900 dark:border-teal-600 p-6 shadow-[5px_5px_0_#0f766e] flex flex-col gap-5">
-          <div className="flex items-start gap-3.5">
-            <span className="w-12 h-12 rounded-2xl bg-orange-500 text-white flex items-center justify-center shrink-0 border-2 border-slate-900">
-              <Store className="w-6 h-6" />
-            </span>
-            <div>
-              <h2 className="font-display font-bold text-2xl">Real-Life Talk</h2>
-              <p className="text-sm text-slate-700 dark:text-slate-300 mt-0.5">
-                Practice everyday English in 20 animated places: grocery shop, railway station, mall, classroom, airport, job interview, and more.
-              </p>
-            </div>
+        {/* Interviewer */}
+        <section className="space-y-2.5">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Interviewer
+          </h2>
+          <div className="grid grid-cols-2 gap-2.5">
+            {(['judge_female', 'judge_male', 'judge_prof', 'judge_karthik'] as JudgeId[]).map((jid) => {
+              const j = JUDGES[jid];
+              const active = selectedJudgeId === jid;
+              return (
+                <button
+                  key={jid}
+                  type="button"
+                  onClick={() => setSelectedJudgeId(jid)}
+                  className={`p-3.5 rounded-2xl border-2 text-left transition-colors cursor-pointer ${
+                    active
+                      ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 dark:border-indigo-400'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
+                  }`}
+                >
+                  <p className="font-display font-bold text-base text-slate-900 dark:text-white leading-tight">
+                    {j.name}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{j.title}</p>
+                </button>
+              );
+            })}
           </div>
+        </section>
 
-          <div className="grid grid-cols-2 gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-            <span className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-orange-200 dark:border-orange-800">
-              20 Animated Places
-            </span>
-            <span className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-teal-200 dark:border-teal-800">
-              Mission Checklists
-            </span>
-            <span className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-amber-200 dark:border-amber-800">
-              Voice NPC Replies
-            </span>
-            <span className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-emerald-200 dark:border-emerald-800">
-              Unique Scene Badges
-            </span>
-          </div>
+        {/* Start */}
+        <button
+          type="button"
+          onClick={() => {
+            setLimit(5);
+            setPhase('check');
+          }}
+          className={`w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-sm transition-colors cursor-pointer ${
+            isKids ? 'px-8 py-4 text-lg' : 'px-7 py-3.5 text-base'
+          }`}
+        >
+          <Mic className="w-5 h-5" />
+          Start
+        </button>
+      </div>
 
-          <button
-            onClick={() => setPhase('reallife')}
-            className={`mt-auto w-full inline-flex items-center justify-center gap-2.5 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold border-2 border-slate-900 shadow-[3px_3px_0_#0f172a] transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
-              isKids ? 'px-8 py-4 text-lg' : 'px-7 py-3.5 text-base'
-            }`}
-          >
-            <Store className="w-5 h-5" />
-            Explore Real-Life Talk
-          </button>
-        </div>
+      {/* Quiet link to Real-Life Talk scenarios so they stay reachable */}
+      <div className="text-center">
+        <button
+          type="button"
+          onClick={() => setPhase('reallife')}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors cursor-pointer"
+        >
+          <Store className="w-3.5 h-3.5" />
+          Real-Life Talk
+        </button>
       </div>
     </div>
   );
 }
+

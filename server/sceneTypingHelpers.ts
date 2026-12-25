@@ -11,6 +11,7 @@ export interface ServerSceneLine {
   text: string;
   blankRatio?: number | null;
   blankWordIndices?: number[];
+  expertBlankWordIndices?: number[];
   translations: Record<string, string | undefined>;
   hint?: string;
 }
@@ -137,8 +138,41 @@ function tsToSec(raw: string): number {
   return 0;
 }
 
+function stripSoundTagsServer(text: string): string {
+  return String(text || '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\[[^\]]{1,40}\]/g, ' ')
+    .replace(/\((?:music|applause|laughs?|laughter|sighs?|cheering|groans?|sfx|sound)[^)]*\)/gi, ' ')
+    .replace(/[♪♫]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isChapterHeadingServer(line: string): boolean {
+  return /^(?:chapter|part|section|act)\s+\d+[:.\-\s]/i.test(line.trim());
+}
+
+function parseGluedYouTubeLineServer(line: string): { startSec: number; text: string } | null {
+  const m = line.match(
+    /^(\d{1,2}:\d{2}(?::\d{2})?)(?:\s*(?:\d+\s*hours?,?\s*)?(?:\d+\s*minutes?,?\s*)?(?:\d+\s*seconds?)?)?\s*(.*)$/i
+  );
+  if (!m) return null;
+  const startSec = tsToSec(m[1]);
+  let rest = m[2] || '';
+  rest = rest.replace(/^(?:\d{1,2}\s*)?(?:\d+\s*hours?,?\s*)?(?:\d+\s*minutes?,?\s*)?\d+\s*seconds?\s*/i, '');
+  if (rest === m[2]) {
+    const secPart = m[1].split(':').pop() || '';
+    if (secPart && rest.startsWith(secPart) && !/^\d{3}/.test(rest)) {
+      const after = rest.slice(secPart.length);
+      if (/^[A-Za-z"'\[♪]/.test(after)) rest = after;
+    }
+  }
+  return { startSec, text: stripSoundTagsServer(rest) };
+}
+
 /**
- * Parse SRT, WebVTT, OR YouTube "Show transcript" pasted text into timestamped lines.
+ * Parse SRT, WebVTT, OR YouTube "Show transcript" pasted text (including glued spoken-time labels).
+ * Never alters spoken words or invents timestamps.
  */
 export function parseSrtOrVttServer(content: string, levelId: string): Array<Omit<ServerSceneLine, 'id'>> {
   const cleaned = String(content || '')
@@ -162,8 +196,8 @@ export function parseSrtOrVttServer(content: string, levelId: string): Array<Omi
       const startSec = tsToSec(sRaw || '');
       const endSec = tsToSec((ePart || '').trim().split(/\s+/)[0] || '');
       if (!(endSec > startSec)) continue;
-      const text = lines.slice(tIdx + 1).join(' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-      if (!text) continue;
+      const text = stripSoundTagsServer(lines.slice(tIdx + 1).join(' '));
+      if (!text || isChapterHeadingServer(text)) continue;
       out.push({
         levelId,
         lineIndex: out.length,
@@ -177,42 +211,45 @@ export function parseSrtOrVttServer(content: string, levelId: string): Array<Omi
     return out;
   }
 
-  // Format B: YouTube "Show transcript" copy-paste (standalone timestamp line or inline `0:12 text`)
+  // Format B: YouTube "Show transcript" (standalone, inline, or glued spoken-time label)
   const rows = cleaned.split('\n').map((l) => l.trim()).filter(Boolean);
   const tsOnlyRe = /^(\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?$/;
-  const tsInlineRe = /^((\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)\s+(.+)$/;
+  const tsStartRe = /^((\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)/;
   const rawCues: Array<{ startSec: number; text: string }> = [];
   let pendingStart: number | null = null;
   let pendingText: string[] = [];
 
   const flush = () => {
     if (pendingStart !== null && pendingText.length > 0) {
-      rawCues.push({
-        startSec: pendingStart,
-        text: pendingText.join(' ').replace(/\s+/g, ' ').trim(),
-      });
+      const t = stripSoundTagsServer(pendingText.join(' '));
+      if (t) rawCues.push({ startSec: pendingStart, text: t });
     }
     pendingStart = null;
     pendingText = [];
   };
 
   for (const row of rows) {
+    if (isChapterHeadingServer(row)) {
+      flush();
+      continue;
+    }
     if (tsOnlyRe.test(row)) {
       flush();
       pendingStart = tsToSec(row);
       continue;
     }
-    const inline = row.match(tsInlineRe);
-    if (inline) {
-      flush();
-      rawCues.push({
-        startSec: tsToSec(inline[1]),
-        text: inline[3].replace(/\s+/g, ' ').trim(),
-      });
-      continue;
+    if (tsStartRe.test(row)) {
+      const glued = parseGluedYouTubeLineServer(row);
+      if (glued) {
+        flush();
+        if (glued.text) rawCues.push({ startSec: glued.startSec, text: glued.text });
+        else pendingStart = glued.startSec;
+        continue;
+      }
     }
     if (pendingStart !== null) {
-      pendingText.push(row);
+      const stripped = stripSoundTagsServer(row);
+      if (stripped && !isChapterHeadingServer(stripped)) pendingText.push(stripped);
     }
   }
   flush();
@@ -224,7 +261,7 @@ export function parseSrtOrVttServer(content: string, levelId: string): Array<Omi
       const endSec =
         typeof nextStart === 'number' && nextStart > cue.startSec
           ? Math.round(nextStart * 100) / 100
-          : Math.round((cue.startSec + 3.5) * 100) / 100;
+          : Math.round((cue.startSec + 4) * 100) / 100;
       return {
         levelId,
         lineIndex: idx,
@@ -235,6 +272,141 @@ export function parseSrtOrVttServer(content: string, levelId: string): Array<Omi
         translations: {},
       };
     });
+}
+
+export function mergeTranscriptFragmentsServer(
+  cues: Array<Omit<ServerSceneLine, 'id'>>,
+  levelId: string,
+  maxWords = 14
+): Array<Omit<ServerSceneLine, 'id'>> {
+  const merged: Array<Omit<ServerSceneLine, 'id'>> = [];
+  for (const cue of cues) {
+    const cleanText = cue.text.replace(/\s+/g, ' ').trim();
+    if (!cleanText) continue;
+    const last = merged[merged.length - 1];
+    if (!last) {
+      merged.push({ ...cue, levelId, lineIndex: 0, text: cleanText });
+      continue;
+    }
+    const combinedWords = `${last.text} ${cleanText}`.split(/\s+/).length;
+    const gap = cue.startSec - last.endSec;
+    const endsSentence = /[.!?]["']?$/.test(last.text);
+    if (endsSentence || combinedWords > maxWords || gap > 1.2) {
+      merged.push({ ...cue, levelId, lineIndex: merged.length, text: cleanText });
+    } else {
+      merged[merged.length - 1] = {
+        ...last,
+        endSec: Math.max(last.endSec, cue.endSec),
+        text: `${last.text} ${cleanText}`,
+      };
+    }
+  }
+  return merged;
+}
+
+/** Pick a 50–120s whole-sentence segment automatically (prefers ~75s near the start). */
+export function pickAutoSegmentServer(
+  lines: Array<Omit<ServerSceneLine, 'id'>>
+): { lines: Array<Omit<ServerSceneLine, 'id'>>; clipStart: number; clipEnd: number } {
+  if (!lines.length) return { lines: [], clipStart: 0, clipEnd: 0 };
+  const totalSpan = lines[lines.length - 1].endSec - lines[0].startSec;
+  if (totalSpan >= 50 && totalSpan <= 120) {
+    return {
+      lines: lines.map((l, i) => ({ ...l, lineIndex: i })),
+      clipStart: lines[0].startSec,
+      clipEnd: lines[lines.length - 1].endSec,
+    };
+  }
+  if (totalSpan < 50) {
+    return {
+      lines: lines.map((l, i) => ({ ...l, lineIndex: i })),
+      clipStart: lines[0].startSec,
+      clipEnd: lines[lines.length - 1].endSec,
+    };
+  }
+  // Find the first window spanning 50–120s ending cleanly on a sentence
+  let bestSlice = lines.slice(0, Math.min(lines.length, 15));
+  let bestScore = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const startSec = lines[i].startSec;
+    for (let j = i; j < lines.length; j++) {
+      const span = lines[j].endSec - startSec;
+      if (span < 50) continue;
+      if (span > 120) break;
+      const endsClean = /[.!?]["']?$/.test(lines[j].text.trim()) ? 20 : 0;
+      const targetScore = 100 - Math.abs(span - 75) + endsClean;
+      if (targetScore > bestScore) {
+        bestScore = targetScore;
+        bestSlice = lines.slice(i, j + 1);
+      }
+    }
+    if (bestScore >= 115) break;
+  }
+  const reindexed = bestSlice.map((l, idx) => ({ ...l, lineIndex: idx }));
+  return {
+    lines: reindexed,
+    clipStart: reindexed[0].startSec,
+    clipEnd: reindexed[reindexed.length - 1].endSec,
+  };
+}
+
+/** Deterministic blank word indices on server (Easy ~40%, Expert ~80%, always >= 1 word). */
+export function computeDeterministicBlanksServer(
+  text: string,
+  lineIndex: number,
+  mode: 'easy' | 'expert'
+): number[] {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const ratio = mode === 'expert' ? 0.8 : 0.4;
+  const typeable = words
+    .map((w, idx) => ({ idx, clean: w.replace(/[\u2018\u2019]/g, "'").toLowerCase().replace(/[^a-z0-9]/g, '') }))
+    .filter((x) => x.clean.length > 0);
+  if (!typeable.length) return [];
+  const targetCount = Math.max(1, Math.min(typeable.length, Math.round(typeable.length * ratio)));
+  const ranked = [...typeable].sort((a, b) => {
+    const scoreA = a.clean.length + ((a.idx * 7 + lineIndex * 3) % 5) * 0.45;
+    const scoreB = b.clean.length + ((b.idx * 7 + lineIndex * 3) % 5) * 0.45;
+    return scoreB - scoreA || a.idx - b.idx;
+  });
+  return ranked.slice(0, targetCount).map((r) => r.idx).sort((a, b) => a - b);
+}
+
+/** Match uploaded transcript file name (e.g. `toy-story.txt`, `dark-knight.srt`) to a seeded movie scene. */
+export const FILENAME_ALIAS_MAP: Record<string, string> = {
+  'toy-story': 'scene-slot-01',
+  'kung-fu-panda': 'scene-slot-02',
+  'lion-king': 'scene-slot-03',
+  'home-alone': 'scene-slot-04',
+  'forrest-gump': 'scene-slot-05',
+  'harry-potter': 'scene-slot-06',
+  'dead-poets-society': 'scene-slot-07',
+  'pursuit-of-happyness': 'scene-slot-08',
+  'dark-knight': 'scene-slot-09',
+  'no-country': 'scene-slot-10',
+  'sixth-sense': 'scene-slot-11',
+  conjuring: 'scene-slot-12',
+};
+
+export function matchSceneByFileName(
+  fileName: string,
+  levels: ServerSceneLevel[]
+): ServerSceneLevel | null {
+  const base = String(fileName || '')
+    .replace(/\.[^.]+$/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (!base) return null;
+  const aliasId = FILENAME_ALIAS_MAP[base];
+  if (aliasId) {
+    const found = levels.find((l) => l.id === aliasId);
+    if (found) return found;
+  }
+  return (
+    levels.find((l) => l.slug.toLowerCase().includes(base)) ||
+    levels.find((l) => l.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').includes(base)) ||
+    null
+  );
 }
 
 export function computeStarsServer(accuracy: number, threshold = 70): 0 | 1 | 2 | 3 {

@@ -173,14 +173,14 @@ function runTests() {
   assert.ok(afterSkip.topicsToRevisit.includes(prevTopic));
   console.log('PASS: Explicit skip drops difficulty (5->3), switches topic, logs topicsToRevisit');
 
-  // 7. Verify InterviewLivePage keeps exactly ONE End button label and uses WaitingHallScene + InterviewEngine
+  // 7. Verify InterviewLivePage keeps exactly ONE End button label and uses ResumeIntro + InterviewEngine
   const liveSrc = fs.readFileSync('src/pages/InterviewLivePage.tsx', 'utf8');
   const endMatches = liveSrc.match(/>End</g) || [];
   assert.equal(endMatches.length, 1, `Expected exactly 1 >End< button label, found ${endMatches.length}`);
-  assert.ok(liveSrc.includes('WaitingHallScene'), 'Expected WaitingHallScene wired in InterviewLivePage');
+  assert.ok(liveSrc.includes('ResumeIntro'), 'Expected ResumeIntro wired in InterviewLivePage');
   assert.ok(liveSrc.includes('interviewEngineReducer'), 'Expected interviewEngineReducer wired in InterviewLivePage');
   assert.ok(liveSrc.includes('handleSkipQuestion'), 'Expected Skip button wired in InterviewLivePage');
-  console.log('PASS: InterviewLivePage invariants verified (1 >End< button, WaitingHall, Engine, Skip)');
+  console.log('PASS: InterviewLivePage invariants verified (1 >End< button, ResumeIntro, Engine, Skip)');
 }
 
 runTests();

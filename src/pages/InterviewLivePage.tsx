@@ -25,7 +25,13 @@ import type {
   Viseme,
 } from '@/src/types';
 import { JUDGES } from '@/src/constants/config';
-import { WaitingHallScene } from '@/src/components/InterviewRoom/WaitingHallScene';
+import {
+  ResumeIntro,
+  buildResumeOpeningGreeting,
+  buildResumeQuestions,
+  buildResumeSummary,
+  type CandidateResume,
+} from '@/src/components/InterviewRoom/ResumeIntro';
 import { InterviewPictureCard } from '@/src/components/InterviewRoom/InterviewPictureCard';
 import {
   buildInterviewerReply,
@@ -66,13 +72,6 @@ function pickTransition(idx: number): string {
   return TRANSITION_LINES[idx % TRANSITION_LINES.length];
 }
 
-function greetingForHour(): string {
-  const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
 export function InterviewLivePage() {
   const {
     user,
@@ -92,7 +91,9 @@ export function InterviewLivePage() {
   const judge = JUDGES[judgeId] || JUDGES.judge_male;
   const isResuming = Boolean(setup?.resumeInterview);
 
-  const [showWaitingHall, setShowWaitingHall] = useState<boolean>(!isResuming);
+  const [showResumeIntro, setShowResumeIntro] = useState<boolean>(!isResuming);
+  const [candidateResume, setCandidateResume] = useState<CandidateResume | null>(null);
+  const resumeQueueRef = useRef<string[]>([]);
   const [interviewId, setInterviewId] = useState<string | null>(setup?.resumeInterview?.id || null);
   const [turns, setTurns] = useState<InterviewTurnRecord[]>(setup?.resumeInterview?.turns || []);
   const [qIndex, setQIndex] = useState<number>(setup?.resumeInterview?.currentIndex || 0);
@@ -324,9 +325,9 @@ export function InterviewLivePage() {
     };
   }, []);
 
-  // Initialize structured InterviewEngine & DB row once WaitingHall completes
+  // Initialize structured InterviewEngine & DB row once ResumeIntro completes
   useEffect(() => {
-    if (!setup || !user || showWaitingHall || startedRef.current) return;
+    if (!setup || !user || showResumeIntro || startedRef.current) return;
     startedRef.current = true;
 
     void (async () => {
@@ -357,8 +358,19 @@ export function InterviewLivePage() {
       setPictureScene(initialEngine.pictureScene);
       setRoleplayBrief(initialEngine.roleplayBrief || '');
 
-      const openingQ = initialEngine.currentQuestion?.question || 'Please introduce yourself.';
-      recordSessionQuestionHistory(localSessionId, initialEngine.askedTexts, 5);
+      const resumeQuestions = buildResumeQuestions(candidateResume);
+      const resumeSummaryText = buildResumeSummary(candidateResume);
+      if (resumeSummaryText) {
+        setSummary(resumeSummaryText);
+      }
+      // If learner provided resume items, use the first one as the opener and keep the rest queued
+      const openingQ =
+        !isResuming && resumeQuestions.length > 0
+          ? resumeQuestions[0]
+          : initialEngine.currentQuestion?.question || 'Please introduce yourself.';
+      resumeQueueRef.current = !isResuming ? resumeQuestions.slice(1) : [];
+
+      recordSessionQuestionHistory(localSessionId, [...initialEngine.askedTexts, openingQ], 5);
       void DataService.recordInterviewSeen({
         track: interviewTrack,
         sessionId: localSessionId,
@@ -384,27 +396,21 @@ export function InterviewLivePage() {
       }
 
       setCurrentQuestion(openingQ);
-      // Natural opening: glance down at the folder briefly, look up, greet, invite to sit, small talk, then question
       setLookingAtFile(true);
       setActivity('writing');
-      const smallTalk =
-        interviewTrack === 'school'
-          ? 'How has your day been so far?'
-          : interviewTrack === 'daily_life'
-            ? 'Hope you are having a relaxed day.'
-            : 'Did you find everything comfortable getting here?';
-      const opening = `${greetingForHour()}, ${user.displayName}. Please have a seat. ${smallTalk} Take your time and speak naturally. To start us off: ${openingQ}`;
+      const greeting = buildResumeOpeningGreeting(candidateResume, user.displayName);
+      const opening = `${greeting} ${openingQ}`;
       window.setTimeout(() => {
         setLookingAtFile(false);
         speakLine(opening, 'pleased');
-      }, reducedMotion ? 120 : 850);
+      }, reducedMotion ? 120 : 650);
     })();
 
     return () => {
       SpeechService.stopSpeaking();
       SpeechService.stopListening();
     };
-  }, [setup, user, showWaitingHall, isResuming, judgeId, reports.length, speakLine, pushToast]);
+  }, [setup, user, showResumeIntro, candidateResume, isResuming, judgeId, reports.length, speakLine, pushToast, reducedMotion]);
 
   function startMic() {
     SpeechService.stopSpeaking();
@@ -731,7 +737,16 @@ export function InterviewLivePage() {
     setRoleplayBrief(committed.roleplayBrief || '');
     setThinkSecLeft(0);
 
-    const finalQ = committed.currentQuestion?.question || bankQ;
+    const nextResumeQ =
+      !explicitSkip &&
+      committed.currentRound !== 'picture' &&
+      committed.currentRound !== 'roleplay' &&
+      committed.currentRound !== 'ask_interviewer' &&
+      !aiFollowUp &&
+      resumeQueueRef.current.length > 0
+        ? resumeQueueRef.current.shift()!
+        : null;
+    const finalQ = nextResumeQ || committed.currentQuestion?.question || bankQ;
     const reaction = committed.lastReaction || spokenLead || pickTransition(nextIdx);
     if (committed.lastReaction) {
       setReactionBanner(committed.lastReaction);
@@ -812,7 +827,7 @@ export function InterviewLivePage() {
       { key: 'n', handler: () => handleSkipQuestion() },
       { key: 'Escape', handler: () => setShowEndConfirm(true) },
     ],
-    Boolean(setup && user && !showWaitingHall && !showEndConfirm && !showMicCheck && !showReportConfirm)
+    Boolean(setup && user && !showResumeIntro && !showEndConfirm && !showMicCheck && !showReportConfirm)
   );
 
   if (!setup || !user) {
@@ -828,12 +843,17 @@ export function InterviewLivePage() {
     );
   }
 
-  if (showWaitingHall) {
+  if (showResumeIntro) {
     return (
-      <WaitingHallScene
-        candidateName={user.displayName}
+      <ResumeIntro
+        defaultFirstName={user.displayName}
+        track={interviewTrack}
+        judgeId={judgeId}
         reducedMotion={reducedMotion}
-        onEnterRoom={() => setShowWaitingHall(false)}
+        onComplete={(resumeData) => {
+          setCandidateResume(resumeData);
+          setShowResumeIntro(false);
+        }}
       />
     );
   }
