@@ -108,9 +108,10 @@ assert.ok(liveSrc.includes('IllustratedOffice'), 'InterviewLivePage must use 2D 
 assert.ok(liveSrc.includes('100dvh'), 'InterviewLivePage must use 100dvh for mobile bar stability');
 assert.ok(!liveSrc.includes('handleToggleAmbience'), 'InterviewLivePage must remove noisy ambience toggle');
 const officeSrc = readRel('src/components/InterviewRoom/IllustratedOffice.tsx');
-assert.ok(officeSrc.includes('translate(34, 386)'), 'Nameplate must sit in foreground bottom-left');
-assert.ok(officeSrc.includes('Ashoka Chakra'), 'Office must include Indian desk flag');
-assert.ok(officeSrc.includes('IllustratedInterviewerLayer'), 'Interviewer must render inside the unified SVG scene');
+assert.ok(officeSrc.includes('/assets/interview/room.webp'), 'Office must load painted room.webp layer');
+assert.ok(officeSrc.includes('/assets/interview/desk.webp'), 'Office must load painted desk.webp foreground layer');
+assert.ok(officeSrc.includes('Placeholder Artwork'), 'Office must render clearly labelled placeholder until painted files exist');
+assert.ok(officeSrc.includes('aria-label={`Interviewer: ${firstName}`}'), 'Compact desk name plate must render first name');
 const ambienceSrc = readRel('src/services/AmbienceService.ts');
 assert.ok(ambienceSrc.includes('Intentionally silent'), 'AmbienceService must be completely silenced');
 
@@ -126,6 +127,6 @@ assert.ok(privacyHtml.includes('under 18'), 'Privacy policy must state under-18 
 assert.ok(privacyHtml.includes('Fish Audio'), 'Privacy policy must disclose Fish Audio');
 assert.ok(!privacyHtml.includes('HR reviewer'), 'Privacy policy must remove HR reviewer section');
 const loginSrc = readRel('src/pages/LoginPage.tsx');
-assert.ok(loginSrc.includes('under 18'), 'LoginPage must require consent under 18');
+assert.ok(!loginSrc.includes('CONSENT_REQUIRED'), 'LoginPage must NOT require under-18 qualification checkbox');
 
 console.log('ALL FINAL UPGRADE ASSERTIONS PASSED!');

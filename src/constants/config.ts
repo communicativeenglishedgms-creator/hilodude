@@ -177,7 +177,7 @@ export const BUDDIES: Record<BuddyId, BuddyMeta> = {
 
 export const BUDDY_LIST: BuddyMeta[] = Object.values(BUDDIES);
 
-// 3 featured illustrated interviewers (plus 5 legacy IDs kept for backwards-compatible DB reports)
+// 4 featured distinct interviewers (first names only, no surnames/caste names)
 export const JUDGES: Record<JudgeId, JudgeMeta> = {
   judge_female: {
     id: 'judge_female',
@@ -185,7 +185,11 @@ export const JUDGES: Record<JudgeId, JudgeMeta> = {
     title: 'Warm Teacher',
     department: 'Everyday English & Confidence',
     voicePitch: 1.06,
-    voiceRate: 1.0,
+    voiceRate: 0.96,
+    personality: 'Encouraging mentor who checks clarity gently and rewards concrete examples.',
+    pace: 'relaxed',
+    strictness: 'gentle',
+    voiceEnvKey: 'FISH_VOICE_ANANYA',
   },
   judge_male: {
     id: 'judge_male',
@@ -193,7 +197,11 @@ export const JUDGES: Record<JudgeId, JudgeMeta> = {
     title: 'Friendly Manager',
     department: 'Workplace & Campus Speaking',
     voicePitch: 0.94,
-    voiceRate: 1.0,
+    voiceRate: 1.02,
+    personality: 'Curious, conversational lead who probes vague claims with realistic follow-ups.',
+    pace: 'steady',
+    strictness: 'balanced',
+    voiceEnvKey: 'FISH_VOICE_ROHAN',
   },
   judge_prof: {
     id: 'judge_prof',
@@ -201,7 +209,23 @@ export const JUDGES: Record<JudgeId, JudgeMeta> = {
     title: 'Calm Senior Chair',
     department: 'Formal Panel Interviews',
     voicePitch: 1.0,
-    voiceRate: 0.98,
+    voiceRate: 0.94,
+    personality: 'Composed academic chair who remembers earlier statements and tests depth.',
+    pace: 'steady',
+    strictness: 'balanced',
+    voiceEnvKey: 'FISH_VOICE_NANDHINI',
+  },
+  judge_karthik: {
+    id: 'judge_karthik',
+    name: 'Karthik',
+    title: 'Direct Hiring Lead',
+    department: 'Jobs, Case & Pressure Rounds',
+    voicePitch: 0.86,
+    voiceRate: 1.08,
+    personality: 'Brisk, fair hiring lead who spots off-topic answers immediately and asks for proof.',
+    pace: 'brisk',
+    strictness: 'firm',
+    voiceEnvKey: 'FISH_VOICE_KARTHIK',
   },
   judge_meera: {
     id: 'judge_meera',

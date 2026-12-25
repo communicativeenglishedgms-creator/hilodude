@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, Flame, Gift, Languages, MessageSquareHeart, Mic, Play, Sparkles, Store, TrendingUp, Wrench } from 'lucide-react';
+import { ArrowRight, BookOpen, Clapperboard, Flame, Gift, Languages, MessageSquareHeart, Mic, Play, Sparkles, Store, TrendingUp, Wrench } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
 import { BUDDIES } from '@/src/constants/config';
 import { getBuddyLine } from '@/src/constants/buddyLines';
@@ -141,8 +141,23 @@ export function HomePage() {
       {/* Word of the Day Compact Card */}
       <WordOfTheDayCard compact />
 
-      {/* Real-Life Talk + Tamil->English + Surprise Arcade Shortcuts */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Scene Typing + Real-Life Talk + Tamil->English + Surprise Arcade Shortcuts */}
+      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <button
+          type="button"
+          onClick={() => setRoute('scene-typing')}
+          className="pop-card text-left p-5 bg-gradient-to-br from-slate-900 to-indigo-950 text-white border-2 border-slate-900 flex items-center gap-4 cursor-pointer"
+        >
+          <span className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 border-2 border-slate-900 flex items-center justify-center shrink-0">
+            <Clapperboard className="w-6 h-6" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">New Game</p>
+            <h3 className="font-display font-bold text-xl leading-tight">Scene Typing</h3>
+            <p className="text-xs text-slate-300 truncate">Listen, auto-pause &amp; type every line</p>
+          </div>
+          <ArrowRight className="w-5 h-5 text-amber-300 shrink-0" />
+        </button>
         <button
           type="button"
           data-tour="real-life-talk"

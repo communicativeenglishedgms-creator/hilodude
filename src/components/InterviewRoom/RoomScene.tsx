@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Box } from 'lucide-react';
 import type { AvatarActivity, AvatarEmotion, JudgeId, Viseme } from '@/src/types';
 import { JUDGES } from '@/src/constants/config';
 import { JudgeAvatar } from '@/src/components/Avatar/JudgeAvatar';
 import { computeJudgeFrameSize } from '@/src/components/Avatar/judgeRigData';
 import type { SoundCueType } from '@/src/components/Avatar/GestureScheduler';
 import { CeilingFan3D } from './CeilingFan3D';
-import { ThreeInterviewerScene } from './ThreeInterviewerScene';
 
 interface RoomSceneProps {
   judgeId: JudgeId;
@@ -61,8 +59,6 @@ export function RoomScene({
   const judge = JUDGES[judgeId] || JUDGES.judge_male;
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [drinkProgress, setDrinkProgress] = useState(0);
-  const [render3D, setRender3D] = useState(true);
-  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1280,
     h: typeof window !== 'undefined' ? window.innerHeight : 720,
@@ -86,11 +82,6 @@ export function RoomScene({
     setDrinkProgress(p);
   }, []);
 
-  const handleWebGLUnavailable = useCallback(() => {
-    setWebglUnavailable(true);
-    setRender3D(false);
-  }, []);
-
   const now = new Date(nowMs);
   const phase = getDayPhase(now.getHours());
   const sky = SKY_GRADIENTS[phase];
@@ -105,54 +96,11 @@ export function RoomScene({
   const showDeskGlass = drinkProgress < 0.12;
   const frameSize = computeJudgeFrameSize(viewport.w, viewport.h);
   const deskHeightPct = viewport.w < 640 ? 18 : 19;
-  const use3D = render3D && !webglUnavailable;
 
   // One-point perspective vanishing point behind judge's head at ~40% frame height
   // (y=360 on 900 height viewBox)
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#1B1410] room-enter select-none">
-      {/* Subtle 3D / 2D View Switcher (top-right corner below header) */}
-      {!webglUnavailable && (
-        <button
-          type="button"
-          onClick={() => setRender3D((v) => !v)}
-          title={use3D ? 'Switch to 2D Lite View' : 'Switch to 3D Studio View'}
-          className="absolute top-14 left-4 z-30 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/55 hover:bg-black/75 border border-white/20 text-[11px] font-bold text-amber-100 transition-colors"
-        >
-          <Box className="w-3.5 h-3.5 text-amber-300" />
-          {use3D ? '3D Studio' : '2D Lite'}
-        </button>
-      )}
-
-      {use3D ? (
-        <>
-          {/* Full-screen realistic 3D Interviewer & Formal 3D Room (no backdrop-blur over WebGL) */}
-          <div className="absolute inset-0 z-0">
-            <ThreeInterviewerScene
-              judgeId={judgeId}
-              outfitId={outfitId}
-              activity={activity}
-              emotion={emotion}
-              viseme={viseme}
-              micLevel={micLevel}
-              reducedMotion={reducedMotion}
-              onWebGLUnavailable={handleWebGLUnavailable}
-              className="w-full h-full"
-            />
-          </div>
-
-          {/* Crisp Judge Nameplate mounted cleanly at bottom-left above controls */}
-          <div className="pointer-events-none hidden sm:inline-flex flex-col items-start absolute left-6 bottom-[82px] z-20 px-3 py-1 rounded-[4px] border border-[#D4AF6A]/65 shadow-lg bg-gradient-to-b from-[#3E2A1A]/95 to-[#23170F]/95">
-            <span className="text-[11px] font-display font-bold tracking-wide text-[#F3DFB4] leading-tight whitespace-nowrap">
-              {judge.name}
-            </span>
-            <span className="text-[9px] text-[#CBB28A]/90 leading-tight whitespace-nowrap">
-              {judge.title}
-            </span>
-          </div>
-        </>
-      ) : (
-        <>
       {/* 1. Background Room Layer (subtle 2.5px depth-of-field blur on wall objects) */}
       <svg
         viewBox="0 0 1440 900"
@@ -507,8 +455,6 @@ export function RoomScene({
           background: 'radial-gradient(ellipse at center, transparent 52%, rgba(8, 5, 3, 0.46) 100%)',
         }}
       />
-        </>
-      )}
 
       {/* Quiet Listening Meter beside desk */}
       {isListening && (

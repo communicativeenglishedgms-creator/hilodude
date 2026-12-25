@@ -27,8 +27,30 @@ import {
   getRecommendedLessons,
   type CourseId,
   type GrammarLesson,
-  type LessonQuestion,
 } from '@/src/constants/grammarLessons';
+import { LESSON_BANKS } from '@/src/constants/banks';
+import {
+  bankQuestionToQuizQuestion,
+  checkReorderAnswer,
+  checkSpeakAnswer,
+  getBankSeenStats,
+  loadSeenLocal,
+  mergeSeenRecords,
+  recordSeenOutcomesLocal,
+  saveSeenLocal,
+  selectNextQuestions,
+  type SeenMap,
+} from '@/src/utils/questionSelector';
+import {
+  FourChoiceGrid,
+  getQuestionFormatLabel,
+  ListenPromptBar,
+  ReorderWordsInput,
+  shuffleWordTiles,
+  SpeakAnswerInput,
+} from '@/src/components/Practice/MixedQuestionInputs';
+import { DataService } from '@/src/services/DataService';
+import type { QuizQuestion, StudentLevel } from '@/src/types';
 import { LessonStage } from '@/src/components/Learn/LessonStage';
 import { Buddy3DGuide, type BuddyExpression } from '@/src/components/Avatar/Buddy3DGuide';
 import { TamilHelpButton } from '@/src/components/TamilHelp/TamilHelpButton';
@@ -54,13 +76,7 @@ const COURSE_ICONS = {
   wrench: Wrench,
 };
 
-const FORMAT_LABELS: Record<LessonQuestion['format'], string> = {
-  mcq: 'Multiple Choice',
-  fill_blank: 'Fill in the Blank',
-  correct_sentence: 'Correct the Sentence',
-  arrange_words: 'Arrange the Words',
-  spot_mistake: 'Spot the Mistake',
-};
+const SESSION_QUIZ_SIZE = 10;
 
 function shuffleWords(words: string[]): string[] {
   const arr = [...words];
@@ -97,11 +113,17 @@ export function LearnHub() {
   const [builderPicked, setBuilderPicked] = useState<string[]>([]);
   const [builderStatus, setBuilderStatus] = useState<null | 'right' | 'wrong'>(null);
 
-  // Quiz state
+  // Quiz state (from 40-question checked banks with seen/wrong persistence)
+  const [quizAgeFilter, setQuizAgeFilter] = useState<'all' | StudentLevel>('all');
+  const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
+  const [quizOutcomes, setQuizOutcomes] = useState<Array<{ questionId: string; isCorrect: boolean }>>([]);
+  const [seenByLesson, setSeenByLesson] = useState<Record<string, SeenMap>>({});
+  const [quizWrongFirstCount, setQuizWrongFirstCount] = useState(0);
   const [qIdx, setQIdx] = useState(0);
-  const [selectedOpt, setSelectedOpt] = useState<string | null>(null);
+  const [selectedOptIdx, setSelectedOptIdx] = useState<number | null>(null);
   const [arrangePool, setArrangePool] = useState<string[]>([]);
   const [arrangePicked, setArrangePicked] = useState<string[]>([]);
+  const [speakText, setSpeakText] = useState('');
   const [qFeedback, setQFeedback] = useState<null | 'right' | 'wrong'>(null);
   const [correctCount, setCorrectCount] = useState(0);
   const [wrongCount, setWrongCount] = useState(0);
@@ -117,6 +139,35 @@ export function LearnHub() {
     if (!activeLesson) return [];
     return activeLesson.narrationEn.split(/\s+/).filter(Boolean);
   }, [activeLesson]);
+
+  // Hydrate seen questions from account DB on sign-in
+  useEffect(() => {
+    if (!user?.id) return;
+    let alive = true;
+    void DataService.getSeenQuestions()
+      .then((res) => {
+        if (!alive || !Array.isArray(res?.records)) return;
+        const grouped: Record<string, SeenMap> = {};
+        for (const r of res.records) {
+          if (!grouped[r.bankId]) grouped[r.bankId] = {};
+          grouped[r.bankId][r.questionId] = r;
+        }
+        setSeenByLesson((prev) => {
+          const next: Record<string, SeenMap> = { ...prev };
+          for (const [bid, recMap] of Object.entries(grouped)) {
+            const local = loadSeenLocal(user.id, bid);
+            const merged = mergeSeenRecords(local, Object.values(recMap));
+            saveSeenLocal(user.id, bid, merged);
+            next[bid] = merged;
+          }
+          return next;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     return () => {
@@ -225,7 +276,10 @@ export function LearnHub() {
     setBuilderPicked([]);
     setBuilderStatus(null);
     setQIdx(0);
-    setSelectedOpt(null);
+    setSelectedOptIdx(null);
+    setSpeakText('');
+    setQuizQuestions([]);
+    setQuizOutcomes([]);
     setQFeedback(null);
     setCorrectCount(0);
     setWrongCount(0);
@@ -233,20 +287,34 @@ export function LearnHub() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function startQuiz(lesson: GrammarLesson) {
+  function startQuiz(lesson: GrammarLesson, ageOverride?: 'all' | StudentLevel) {
     stopNarration();
+    const ageChoice = ageOverride ?? quizAgeFilter;
+    const rawBank = (LESSON_BANKS[lesson.id] || []).map(bankQuestionToQuizQuestion);
+    const localSeen = seenByLesson[lesson.id] || loadSeenLocal(user?.id, lesson.id);
+    const selected = selectNextQuestions({
+      bank: rawBank,
+      count: Math.min(SESSION_QUIZ_SIZE, rawBank.length || SESSION_QUIZ_SIZE),
+      seenMap: localSeen,
+      age: ageChoice,
+    });
+    const list = selected.questions;
+    setQuizQuestions(list);
+    setQuizOutcomes([]);
+    setQuizWrongFirstCount(selected.wrongFirstUsed);
     setMode('quiz');
     setQIdx(0);
     setCorrectCount(0);
     setWrongCount(0);
-    setSelectedOpt(null);
+    setSelectedOptIdx(null);
+    setSpeakText('');
     setQFeedback(null);
     setQuizStartMs(Date.now());
     setElapsedSec(0);
     setBuddyExpr('thinking');
-    const first = lesson.check[0];
-    if (first?.format === 'arrange_words' && first.words) {
-      setArrangePool(shuffleWords(first.words));
+    const first = list[0];
+    if (first?.format === 'reorder_words' && first.words) {
+      setArrangePool(shuffleWordTiles(first.words));
       setArrangePicked([]);
     }
     if (timerRef.current) window.clearInterval(timerRef.current);
@@ -291,11 +359,20 @@ export function LearnHub() {
     }
   }
 
-  function submitQuizAnswer(q: LessonQuestion) {
+  function submitQuizAnswer(q: QuizQuestion) {
     if (qFeedback) return;
-    const candidate = q.format === 'arrange_words' ? arrangePicked.join(' ').trim() : (selectedOpt || '').trim();
-    if (!candidate) return;
-    const isRight = candidate.toLowerCase() === q.answer.toLowerCase();
+    let isRight = false;
+    if (q.format === 'reorder_words') {
+      if (arrangePicked.length === 0) return;
+      isRight = checkReorderAnswer(arrangePicked, q.answer || (q.words || []).join(' '));
+    } else if (q.format === 'speak_answer') {
+      if (!speakText.trim()) return;
+      isRight = checkSpeakAnswer(speakText, q.acceptKeywords || []).matched;
+    } else {
+      if (selectedOptIdx === null) return;
+      isRight = selectedOptIdx === q.correctIndex;
+    }
+    setQuizOutcomes((prev) => [...prev, { questionId: q.id, isCorrect: isRight }]);
     setQFeedback(isRight ? 'right' : 'wrong');
     if (isRight) {
       setCorrectCount((c) => c + 1);
@@ -307,21 +384,31 @@ export function LearnHub() {
   }
 
   function nextQuestion(lesson: GrammarLesson) {
+    SpeechService.stopSpeaking();
+    SpeechService.stopListening();
+    const total = quizQuestions.length;
     const nextIdx = qIdx + 1;
-    if (nextIdx >= lesson.check.length) {
+    if (nextIdx >= total) {
       if (timerRef.current) {
         window.clearInterval(timerRef.current);
         timerRef.current = null;
       }
       const spent = Math.max(10, Math.round((Date.now() - quizStartMs) / 1000) || elapsedSec);
       setElapsedSec(spent);
-      const pts = correctCount * 20 + (wrongCount === 0 ? 30 : 10);
-      setEarnedPoints(pts);
+
+      // Persist seen & wrong outcomes per account (never repeats until bank is exhausted)
+      const updatedSeen = recordSeenOutcomesLocal(user?.id, lesson.id, quizOutcomes);
+      setSeenByLesson((prev) => ({ ...prev, [lesson.id]: updatedSeen }));
+      if (user?.id && quizOutcomes.length > 0) {
+        void DataService.recordSeenQuestions(
+          quizOutcomes.map((o) => ({ bankId: lesson.id, questionId: o.questionId, isCorrect: o.isCorrect }))
+        ).catch(() => {});
+      }
 
       const { stats: updated, newlyUnlocked, pointsEarned } = recordQuizOutcome({
         topic: lesson.topicKey,
         correct: correctCount,
-        total: lesson.check.length,
+        total: Math.max(1, total),
         secondsSpent: spent,
         lessonId: lesson.id,
         isSpeakingLesson: lesson.courseId === 'speaking',
@@ -350,13 +437,14 @@ export function LearnHub() {
       return;
     }
 
-    const upcoming = lesson.check[nextIdx];
+    const upcoming = quizQuestions[nextIdx];
     setQIdx(nextIdx);
-    setSelectedOpt(null);
+    setSelectedOptIdx(null);
+    setSpeakText('');
     setQFeedback(null);
     setBuddyExpr('thinking');
-    if (upcoming.format === 'arrange_words' && upcoming.words) {
-      setArrangePool(shuffleWords(upcoming.words));
+    if (upcoming.format === 'reorder_words' && upcoming.words) {
+      setArrangePool(shuffleWordTiles(upcoming.words));
       setArrangePicked([]);
     }
   }
@@ -384,7 +472,12 @@ export function LearnHub() {
 
   /* ==================== ACTIVE LESSON PLAYER ==================== */
   if (activeLesson) {
-    const currentQ = activeLesson.check[qIdx];
+    const currentQ = quizQuestions[qIdx] || null;
+    const lessonBank = LESSON_BANKS[activeLesson.id] || [];
+    const lessonSeenStats = getBankSeenStats(
+      lessonBank,
+      seenByLesson[activeLesson.id] || loadSeenLocal(user?.id, activeLesson.id)
+    );
     const accuracy = Math.round(
       (correctCount / Math.max(1, correctCount + wrongCount)) * 100,
     );
@@ -709,7 +802,7 @@ export function LearnHub() {
                   onClick={() => startQuiz(activeLesson)}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                 >
-                  Start 5-Question Quiz <ArrowRight className="w-4 h-4" />
+                  Start 10-Question Practice <ArrowRight className="w-4 h-4" />
                 </button>
               ) : (
                 <div className="flex gap-2">
@@ -734,18 +827,45 @@ export function LearnHub() {
           </div>
         )}
 
-        {/* MODE: 5-QUESTION QUIZ */}
+        {/* MODE: 10-QUESTION MIXED PRACTICE FROM 40-QUESTION CHECKED BANK */}
         {mode === 'quiz' && currentQ && (
           <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 sm:p-7 space-y-5 shadow-md">
-            <div className="flex items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-[#0c1a3a] text-sky-300">
-                    Q{qIdx + 1} / {activeLesson.check.length}
+                    Q{qIdx + 1} / {quizQuestions.length}
                   </span>
-                  <span className="text-xs font-bold text-slate-500">
-                    {FORMAT_LABELS[currentQ.format]}
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                    {getQuestionFormatLabel(currentQ)}
                   </span>
+                  <span className="text-[11px] font-mono-num font-bold text-blue-700 dark:text-sky-300 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-md">
+                    {lessonSeenStats.seenCount}/{lessonSeenStats.totalCount} seen
+                  </span>
+                  {quizWrongFirstCount > 0 && (
+                    <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded-md">
+                      Reviewing missed items first
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {(['all', 'junior', 'school', 'college'] as const).map((ag) => (
+                    <button
+                      key={ag}
+                      type="button"
+                      onClick={() => {
+                        setQuizAgeFilter(ag);
+                        startQuiz(activeLesson, ag);
+                      }}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase transition-colors ${
+                        quizAgeFilter === ag
+                          ? 'bg-blue-700 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {ag === 'all' ? 'All Ages' : ag}
+                    </button>
+                  ))}
                 </div>
               </div>
               <Buddy3DGuide expression={buddyExpr} size="sm" />
@@ -754,82 +874,45 @@ export function LearnHub() {
             <div className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-blue-600 to-sky-400 rounded-full transition-all duration-500"
-                style={{ width: `${Math.round(((qIdx + (qFeedback ? 1 : 0)) / activeLesson.check.length) * 100)}%` }}
+                style={{ width: `${Math.round(((qIdx + (qFeedback ? 1 : 0)) / Math.max(1, quizQuestions.length)) * 100)}%` }}
               />
             </div>
 
-            {currentQ.context && (
-              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-4 py-3 text-base font-bold text-slate-900 dark:text-white">
-                {currentQ.context}
-              </div>
+            {currentQ.format === 'listen_choose' && currentQ.listenText && (
+              <ListenPromptBar text={currentQ.listenText} />
             )}
 
             <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900 dark:text-white">
               {currentQ.prompt}
             </h2>
 
-            {currentQ.format === 'arrange_words' ? (
-              <div className="space-y-3">
-                <div className="min-h-[60px] rounded-2xl border-2 border-dashed border-blue-300 dark:border-blue-700 p-3 flex flex-wrap gap-2 items-center bg-slate-50 dark:bg-slate-800/50">
-                  {arrangePicked.length === 0 ? (
-                    <span className="text-xs font-semibold text-slate-400">
-                      Tap words below in order…
-                    </span>
-                  ) : (
-                    arrangePicked.map((w, i) => (
-                      <button
-                        key={`${w}-ap-${i}`}
-                        type="button"
-                        onClick={() => selectArrangeWord(w, 'picked', i)}
-                        className="px-3.5 py-2 rounded-xl bg-blue-700 text-white font-bold text-sm"
-                      >
-                        {w}
-                      </button>
-                    ))
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2 justify-center">
-                  {arrangePool.map((w, i) => (
-                    <button
-                      key={`${w}-al-${i}`}
-                      type="button"
-                      onClick={() => selectArrangeWord(w, 'pool', i)}
-                      className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-blue-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-bold text-sm"
-                    >
-                      {w}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            {currentQ.format === 'reorder_words' ? (
+              <ReorderWordsInput
+                pool={arrangePool}
+                picked={arrangePicked}
+                disabled={Boolean(qFeedback)}
+                onMove={selectArrangeWord}
+                onReset={() => {
+                  setArrangePool(shuffleWordTiles(currentQ.words || []));
+                  setArrangePicked([]);
+                }}
+              />
+            ) : currentQ.format === 'speak_answer' ? (
+              <SpeakAnswerInput
+                value={speakText}
+                onChange={setSpeakText}
+                disabled={Boolean(qFeedback)}
+                keywords={currentQ.acceptKeywords}
+                sampleAnswer={currentQ.answer}
+              />
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {(currentQ.options || []).map((opt) => {
-                  const chosen = selectedOpt === opt;
-                  const isCorrect = opt.toLowerCase() === currentQ.answer.toLowerCase();
-                  let cls =
-                    'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-blue-400 text-slate-800 dark:text-slate-100';
-                  if (qFeedback) {
-                    if (isCorrect) {
-                      cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-100 quiz-pop-yes';
-                    } else if (chosen) {
-                      cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-100 quiz-wiggle-no';
-                    }
-                  } else if (chosen) {
-                    cls = 'border-blue-600 bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-white ring-2 ring-blue-300';
-                  }
-                  return (
-                    <button
-                      key={opt}
-                      type="button"
-                      disabled={Boolean(qFeedback)}
-                      onClick={() => setSelectedOpt(opt)}
-                      className={`text-left px-4 py-3.5 rounded-2xl border-2 font-bold text-sm transition-all ${cls}`}
-                    >
-                      {opt}
-                    </button>
-                  );
-                })}
-              </div>
+              <FourChoiceGrid
+                options={currentQ.options}
+                correctIndex={currentQ.correctIndex}
+                selectedIndex={selectedOptIdx}
+                locked={Boolean(qFeedback)}
+                onSelect={setSelectedOptIdx}
+              />
             )}
 
             {qFeedback && (
@@ -847,7 +930,13 @@ export function LearnHub() {
                 )}
                 <div className="text-sm">
                   <p className={`font-extrabold ${qFeedback === 'right' ? 'text-emerald-800 dark:text-emerald-200' : 'text-rose-800 dark:text-rose-200'}`}>
-                    {qFeedback === 'right' ? 'Great job!' : `Good try! Correct answer: ${currentQ.answer}`}
+                    {qFeedback === 'right'
+                      ? 'Great job!'
+                      : `Good try! Correct answer: ${
+                          currentQ.format === 'reorder_words' || currentQ.format === 'speak_answer'
+                            ? currentQ.answer || ''
+                            : currentQ.options[currentQ.correctIndex] || ''
+                        }`}
                   </p>
                   <p className="text-slate-700 dark:text-slate-300 mt-0.5">{currentQ.explanation}</p>
                 </div>
@@ -867,9 +956,11 @@ export function LearnHub() {
                   type="button"
                   onClick={() => submitQuizAnswer(currentQ)}
                   disabled={
-                    currentQ.format === 'arrange_words'
+                    currentQ.format === 'reorder_words'
                       ? arrangePicked.length === 0
-                      : !selectedOpt
+                      : currentQ.format === 'speak_answer'
+                        ? speakText.trim().length < 2
+                        : selectedOptIdx === null
                   }
                   className="px-6 py-3 rounded-2xl bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white font-bold"
                 >
@@ -881,7 +972,7 @@ export function LearnHub() {
                   onClick={() => nextQuestion(activeLesson)}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                 >
-                  {qIdx + 1 >= activeLesson.check.length ? 'See Results' : 'Next Question'}
+                  {qIdx + 1 >= quizQuestions.length ? 'See Results' : 'Next Question'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               )}
@@ -909,7 +1000,7 @@ export function LearnHub() {
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               {[
-                ['Score', `${correctCount}/${activeLesson.check.length}`],
+                ['Score', `${correctCount}/${Math.max(1, quizQuestions.length)}`],
                 ['Correct', String(correctCount)],
                 ['Incorrect', String(wrongCount)],
                 ['Accuracy', `${accuracy}%`],

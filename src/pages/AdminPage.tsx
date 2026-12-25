@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
+  Clapperboard,
   Download,
   Flag,
   FlaskConical,
@@ -21,10 +22,11 @@ import {
 import type { AdminTab, AppSettings, BuddyId, CustomInterviewQuestion, StudentLevel } from '@/src/types';
 import { BUDDY_LIST } from '@/src/constants/config';
 import { getRankForLevel } from '@/src/constants/progression';
-import { DataService, type AdminOverviewResponse } from '@/src/services/DataService';
+import { DataService, type AdminOverviewResponse, type ServerCapabilities } from '@/src/services/DataService';
 import { AIService } from '@/src/services/AIService';
 import { useAppStore } from '@/src/store/useAppStore';
 import { QuizBuilderTab } from '@/src/components/AdminPanel/QuizBuilderTab';
+import { SceneLevelEditorTab } from '@/src/components/AdminPanel/SceneLevelEditorTab';
 import { PYQManagerTab } from '@/src/components/AdminPanel/PYQManagerTab';
 import { AdminTestingLab } from '@/src/components/Admin/AdminTestingLab';
 import { AdminSafetyReportsTab } from '@/src/components/Admin/AdminHrAndSafetyTabs';
@@ -36,6 +38,7 @@ const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
   { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
   { id: 'weak-areas', label: 'Weak Areas', icon: AlertTriangle },
   { id: 'quizzes', label: 'Quizzes', icon: BookOpen },
+  { id: 'scene-levels', label: 'Scene Levels', icon: Clapperboard },
   { id: 'pyq', label: 'PYQ Bank', icon: Upload },
   { id: 'questions', label: 'Questions', icon: MessageSquarePlus },
   { id: 'inbox', label: 'Shared Reports', icon: Inbox },
@@ -48,6 +51,18 @@ export function AdminPage() {
   const { logout, pushToast, setSettings } = useAppStore();
   const [tab, setTab] = useState<AdminTab>('overview');
   const [data, setData] = useState<AdminOverviewResponse | null>(null);
+  const [caps, setCaps] = useState<ServerCapabilities | null>(null);
+  const [testingAI, setTestingAI] = useState(false);
+  const [aiTestResult, setAiTestResult] = useState<{
+    ok: boolean;
+    configured: boolean;
+    provider: string;
+    model: string;
+    httpStatus?: number;
+    latencyMs: number;
+    reply?: string;
+    error?: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [aiWeakSummary, setAiWeakSummary] = useState('');
@@ -66,8 +81,12 @@ export function AdminPage() {
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await DataService.getAdminOverview();
+      const [res, capRes] = await Promise.all([
+        DataService.getAdminOverview(),
+        DataService.getCapabilities().catch(() => null),
+      ]);
       setData(res);
+      setCaps(capRes);
       setDraftSettings(res.settings);
       setSettings(res.settings);
     } catch {
@@ -251,6 +270,92 @@ export function AdminPage() {
                 </div>
               ))}
             </div>
+            {caps && (
+              <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-display font-bold text-base">Service Status (Admin Only)</h3>
+                    <p className="text-xs text-slate-500">Live server configuration check. API keys stay strictly on the server and are never sent to students.</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={testingAI}
+                    onClick={async () => {
+                      setTestingAI(true);
+                      try {
+                        const res = await DataService.testAdminAI();
+                        setAiTestResult(res);
+                      } catch (err) {
+                        setAiTestResult({
+                          ok: false,
+                          configured: false,
+                          provider: 'unknown',
+                          model: 'unknown',
+                          latencyMs: 0,
+                          error: err instanceof Error ? err.message : 'Request failed.',
+                        });
+                      } finally {
+                        setTestingAI(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    {testingAI ? 'Testing AI...' : 'Test AI connection'}
+                  </button>
+                </div>
+                {aiTestResult && (
+                  <div
+                    className={`rounded-2xl border p-3.5 text-xs space-y-1 ${
+                      aiTestResult.ok
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200'
+                        : 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200'
+                    }`}
+                  >
+                    <p className="font-bold">
+                      {aiTestResult.ok
+                        ? `AI connected (${aiTestResult.provider} · ${aiTestResult.model} · ${aiTestResult.latencyMs}ms)`
+                        : `AI connection failed (${aiTestResult.provider} · ${aiTestResult.model})`}
+                    </p>
+                    {aiTestResult.error && <p className="font-mono break-words">{aiTestResult.error}</p>}
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {[
+                    {
+                      label: 'AI Coach',
+                      ok: caps.ai.enabled,
+                      detail: caps.ai.enabled ? `Connected (${caps.ai.provider})` : 'Not configured — add AI_PROVIDER & AI_API_KEY',
+                    },
+                    {
+                      label: 'Voice (TTS)',
+                      ok: caps.tts.enabled,
+                      detail: caps.tts.enabled ? `Connected (${caps.tts.provider})` : 'Browser voice backup — add FISH_AUDIO_API_KEY, model & voice IDs',
+                    },
+                    {
+                      label: 'Speech-to-Text',
+                      ok: caps.stt.enabled,
+                      detail: caps.stt.enabled ? `Connected (${caps.stt.provider})` : 'Browser mic backup — add STT_PROVIDER & STT_API_KEY',
+                    },
+                  ].map((svc) => (
+                    <div key={svc.label} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold">{svc.label}</span>
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                            svc.ok
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                          }`}
+                        >
+                          {svc.ok ? 'Active' : 'Fallback'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">{svc.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {data.users.length === 0 && (
               <div className="rounded-3xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center text-slate-500">
                 No students yet — real student accounts will appear here automatically as they sign in with their name and 4-digit PIN.
@@ -470,6 +575,8 @@ export function AdminPage() {
         )}
 
         {/* ADMIN TESTING LAB */}
+        {tab === 'scene-levels' && <SceneLevelEditorTab />}
+
         {tab === 'pyq' && <PYQManagerTab />}
 
         {tab === 'safety' && <AdminSafetyReportsTab />}

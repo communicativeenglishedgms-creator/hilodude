@@ -397,3 +397,39 @@ html, body {
 .cloud-drift { animation: cloudDrift 18s ease-in-out infinite; }
 .cloud-drift-slow { animation: cloudDriftSlow 26s ease-in-out infinite; }
 .tour-ring-pulse { animation: tourRingPulse 1.8s ease-in-out infinite; }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  90% { transform: translateX(3px); }
+}
+
+@keyframes starPop {
+  0% { transform: scale(0) rotate(-25deg); opacity: 0; }
+  65% { transform: scale(1.28) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes lockBurst {
+  0% { transform: scale(1); opacity: 1; }
+  45% { transform: scale(1.35) rotate(-12deg); opacity: 0.9; }
+  100% { transform: scale(2.1) rotate(18deg); opacity: 0; }
+}
+
+@keyframes mapBounce {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes gentleBreathe {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  50% { transform: translateY(-2.5px) scaleY(1.008); }
+}
+
+.animate-star-pop { animation: starPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.animate-lock-burst { animation: lockBurst 0.55s ease-out forwards; }
+.animate-map-bounce { animation: mapBounce 1.9s ease-in-out infinite; }
+.animate-gentle-breathe { animation: gentleBreathe 4.2s ease-in-out infinite; transform-origin: bottom center; }
+

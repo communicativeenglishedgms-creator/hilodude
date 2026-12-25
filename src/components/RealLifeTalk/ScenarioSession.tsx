@@ -157,10 +157,13 @@ export default function ScenarioSession({
     if (muted) return;
     setNpcSpeaking(true);
     AmbienceService.setDucked(true);
+    const baseRate = npcMeta.voiceRate || 1.0;
     SpeechService.speak(text, {
-      voiceProfileId: npcMeta.preferFemale ? 'npc_warm' : 'npc_crisp',
+      voiceProfileId: scene.npcId,
+      voiceId: scene.npcId,
       pitch: npcMeta.voicePitch,
-      rate: slow ? 0.78 : level === 'junior' ? 0.92 : 1.0,
+      rate: slow ? 0.78 : level === 'junior' ? Math.max(0.84, baseRate - 0.08) : baseRate,
+      emotion: npcMeta.voiceStyle,
       preferFemale: npcMeta.preferFemale,
       onEnd: () => {
         setNpcSpeaking(false);

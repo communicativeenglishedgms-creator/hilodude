@@ -75,26 +75,26 @@ const SCHOOL_TUPLES: QTuple[] = [
   ['One word for: "A period of fourteen days."', ['Week', 'Fortnight', 'Quarter', 'Decade'], 1, 'Two weeks equal a fortnight.', 'word choice', 'one_word'],
 
   // Idioms & Phrases (20)
-  ['"Burning the midnight oil" means ___.', ['lighting diyas', 'working late into the night', 'wasting time', 'cooking dinner'], 1, 'Studying or working well past bedtime.', 'word choice', 'idiom'],
-  ['"Bite the bullet" means to ___.', ['argue loudly', 'face a tough duty bravely', 'skip breakfast', 'run away'], 1, 'Accept an unpleasant task with courage.', 'word choice', 'idiom'],
-  ['"A blessing in disguise" is something that ___.', ['causes loss', 'seems bad at first but turns helpful', 'stays hidden forever', 'costs a lot'], 1, 'Unexpected good emerging from trouble.', 'word choice', 'idiom'],
-  ['"Barking up the wrong tree" means ___.', ['gardening poorly', 'blaming or chasing the wrong option', 'speaking softly', 'being patient'], 1, 'Looking in the wrong place for an answer.', 'word choice', 'idiom'],
-  ['"Hit the nail on the head" means to ___.', ['hurt your thumb', 'state something exactly right', 'speak too fast', 'avoid the point'], 1, 'Pinpointing the exact truth.', 'word choice', 'idiom'],
-  ['"Cry over spilt milk" means to ___.', ['buy fresh milk', 'regret what cannot be undone', 'clean the floor', 'laugh loudly'], 1, 'Pointless sorrow over a finished mistake.', 'word choice', 'idiom'],
-  ['"Cost an arm and a leg" describes something ___.', ['broken', 'very expensive', 'very tiny', 'borrowed'], 1, 'Extremely costly.', 'word choice', 'idiom'],
-  ['"Let the cat out of the bag" means ___.', ['free a pet', 'reveal a secret by accident', 'pack neatly', 'tell a joke'], 1, 'Accidentally leaking hidden news.', 'word choice', 'idiom'],
-  ['"Break the ice" means to ___.', ['cool drinks', 'ease awkward silence first', 'end a party', 'win a race'], 1, 'Helping strangers feel comfortable talking.', 'word choice', 'idiom'],
-  ['"On cloud nine" means feeling ___.', ['sleepy', 'delighted and joyful', 'confused', 'nervous'], 1, 'Pure joy after great news.', 'word choice', 'idiom'],
-  ['"Kill two birds with one stone" means ___.', ['play outside', 'finish two tasks with one action', 'waste effort', 'build a fence'], 1, 'Achieving double benefit efficiently.', 'word choice', 'idiom'],
-  ['"Sit on the fence" means to ___.', ['climb a wall', 'refuse to choose a side', 'rest after sports', 'watch cricket'], 1, 'Staying undecided between two options.', 'word choice', 'idiom'],
-  ['"Speak of the devil" is said when ___.', ['storms arrive', 'someone you just mentioned walks in', 'a joke fails', 'exams start'], 1, 'A light-hearted remark on timing.', 'word choice', 'idiom'],
-  ['"Cut corners" means to ___.', ['fold paper', 'do something cheaply leaving out quality', 'drive safely', 'save trees'], 1, 'Skipping important steps to save time or cash.', 'word choice', 'idiom'],
-  ['"Call it a day" means to ___.', ['name a holiday', 'stop working for now', 'wake up early', 'plan a trip'], 1, 'Wrapping up a task or session.', 'word choice', 'idiom'],
-  ['"Add fuel to the fire" means to ___.', ['cook faster', 'make an argument worse', 'calm someone down', 'warm a room'], 1, 'Escalating an already tense situation.', 'word choice', 'idiom'],
-  ['"Get cold feet" means to ___.', ['sit near a fan', 'suddenly feel nervous and hesitate', 'walk barefoot', 'run fast'], 1, 'Losing confidence just before acting.', 'word choice', 'idiom'],
-  ['"Beat around the bush" means ___.', ['sweep the lawn', 'avoid saying something directly', 'speak loudly', 'whisper secrets'], 1, 'Talking indirectly instead of getting to the point.', 'word choice', 'idiom'],
-  ['"Pull someone’s leg" means to ___.', ['trip them', 'tease playfully', 'help them climb', 'scold harshly'], 1, 'Friendly joking.', 'word choice', 'idiom'],
-  ['"Turn a blind eye" means to ___.', ['wear sunglasses', 'pretend not to notice a fault', 'read closely', 'look away shyly'], 1, 'Deliberately ignoring something wrong.', 'word choice', 'idiom'],
+  ['"Burning the midnight oil" means ___.', ['lighting oil diyas now', 'working late at night', 'wasting precious time', 'cooking a late dinner'], 1, 'Studying or working well past bedtime.', 'word choice', 'idiom'],
+  ['"Bite the bullet" means to ___.', ['argue loudly outside', 'face tough duty', 'skip morning breakfast', 'run far away quickly'], 1, 'Accept an unpleasant task with courage.', 'word choice', 'idiom'],
+  ['"A blessing in disguise" is something that ___.', ['causes lasting damage', 'turns out helpful', 'stays hidden forever', 'costs far too much'], 1, 'Unexpected good emerging from trouble.', 'word choice', 'idiom'],
+  ['"Barking up the wrong tree" means ___.', ['gardening very poorly', 'chasing wrong lead', 'speaking too softly', 'being overly patient'], 1, 'Looking in the wrong place for an answer.', 'word choice', 'idiom'],
+  ['"Hit the nail on the head" means to ___.', ['hurt your own thumb', 'state exact truth', 'speak way too fast', 'avoid the real point'], 1, 'Pinpointing the exact truth.', 'word choice', 'idiom'],
+  ['"Cry over spilt milk" means to ___.', ['buy some fresh milk', 'regret past loss', 'clean the tiled floor', 'laugh way too loudly'], 1, 'Pointless sorrow over a finished mistake.', 'word choice', 'idiom'],
+  ['"Cost an arm and a leg" describes something ___.', ['badly broken down', 'very costly', 'remarkably tiny', 'lightly borrowed'], 1, 'Extremely costly.', 'word choice', 'idiom'],
+  ['"Let the cat out of the bag" means ___.', ['free a sleepy pet', 'reveal a secret', 'pack bags neatly', 'tell a silly joke'], 1, 'Accidentally leaking hidden news.', 'word choice', 'idiom'],
+  ['"Break the ice" means to ___.', ['cool cold drinks', 'ease shy silence', 'end a loud party', 'win a short race'], 1, 'Helping strangers feel comfortable talking.', 'word choice', 'idiom'],
+  ['"On cloud nine" means feeling ___.', ['slightly sleepy now', 'very joyful', 'terribly confused', 'quite nervous today'], 1, 'Pure joy after great news.', 'word choice', 'idiom'],
+  ['"Kill two birds with one stone" means ___.', ['play outside all day', 'finish two tasks', 'waste careful effort', 'build a garden fence'], 1, 'Achieving double benefit efficiently.', 'word choice', 'idiom'],
+  ['"Sit on the fence" means to ___.', ['climb a brick wall', 'stay undecided', 'rest after sports', 'watch local cricket'], 1, 'Staying undecided between two options.', 'word choice', 'idiom'],
+  ['"Speak of the devil" is said when ___.', ['sudden storms arrive', 'someone appears', 'a mild joke fails', 'annual exams start'], 1, 'A light-hearted remark on timing.', 'word choice', 'idiom'],
+  ['"Cut corners" means to ___.', ['fold neat paper sheets', 'skip quality steps', 'drive calmly and safely', 'save tall green trees'], 1, 'Skipping important steps to save time or cash.', 'word choice', 'idiom'],
+  ['"Call it a day" means to ___.', ['name a new holiday', 'stop working now', 'wake up very early', 'plan a weekend trip'], 1, 'Wrapping up a task or session.', 'word choice', 'idiom'],
+  ['"Add fuel to the fire" means to ___.', ['cook lunch faster', 'worsen a fight', 'calm someone down', 'warm a chilly room'], 1, 'Escalating an already tense situation.', 'word choice', 'idiom'],
+  ['"Get cold feet" means to ___.', ['sit near a loud fan', 'feel nervous', 'walk out barefoot', 'run fast indoors'], 1, 'Losing confidence just before acting.', 'word choice', 'idiom'],
+  ['"Beat around the bush" means ___.', ['sweep the front lawn', 'speak indirectly', 'shout far too loudly', 'whisper old secrets'], 1, 'Talking indirectly instead of getting to the point.', 'word choice', 'idiom'],
+  ['"Pull someone’s leg" means to ___.', ['trip them suddenly', 'tease playfully', 'help them climb up', 'scold very harshly'], 1, 'Friendly joking.', 'word choice', 'idiom'],
+  ['"Turn a blind eye" means to ___.', ['wear dark sunglasses', 'ignore a fault', 'read very closely', 'look away shyly'], 1, 'Deliberately ignoring something wrong.', 'word choice', 'idiom'],
 
   // Synonyms, Antonyms & Spelling (20)
   ['Synonym of "diligent":', ['careless', 'hard-working', 'noisy', 'proud'], 1, 'Diligent students show steady effort.', 'word choice', 'synonym'],
@@ -107,16 +107,16 @@ const SCHOOL_TUPLES: QTuple[] = [
   ['Antonym of "optimistic":', ['cheerful', 'pessimistic', 'curious', 'calm'], 1, 'Expecting poor outcomes.', 'word choice', 'antonym'],
   ['Antonym of "transparent":', ['clear', 'opaque', 'bright', 'thin'], 1, 'Light cannot pass through opaque objects.', 'word choice', 'antonym'],
   ['Antonym of "humble":', ['modest', 'arrogant', 'shy', 'kind'], 1, 'Arrogant people boast about themselves.', 'word choice', 'antonym'],
-  ['Choose the correct spelling:', ['accomodate', 'accommodate', 'acommodate', 'accomodete'], 1, 'Double "c" and double "m".', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['occurence', 'occurrence', 'ocurrence', 'occurrance'], 1, 'Double "c", double "r", ends in "-ence".', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['definately', 'definitely', 'definatly', 'definetely'], 1, 'Root word is "finite".', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['enviroment', 'environment', 'envirnment', 'enviornment'], 1, 'Keep "iron" inside env-iron-ment.', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['goverment', 'government', 'govermant', 'govarnment'], 1, 'Do not drop the "n" after "r".', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['neccessary', 'necessary', 'necesary', 'neccesary'], 1, 'One collar ("c"), two sleeves ("s").', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['recieve', 'receive', 'receeve', 'reciive'], 1, '"i" before "e" except after "c".', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['tomorrows', 'embarrass', 'embarass', 'emberrass'], 1, 'Double "r" and double "s".', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['mischeivous', 'mischievous', 'mischivous', 'mischievious'], 1, 'Only three syllables: mis-chie-vous.', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['priviledge', 'privilege', 'privelege', 'privilage'], 1, 'No "d" in privilege.', 'spelling', 'spelling'],
+  ['Correct spelling meaning "to make room for guests":', ['accomodate', 'accommodate', 'acommodate', 'accomodete'], 1, 'Double "c" and double "m".', 'spelling', 'spelling'],
+  ['Correct spelling meaning "an event that happens":', ['occurence', 'occurrence', 'ocurrence', 'occurrance'], 1, 'Double "c", double "r", ends in "-ence".', 'spelling', 'spelling'],
+  ['Correct spelling meaning "without any doubt":', ['definately', 'definitely', 'definatly', 'definetely'], 1, 'Root word is "finite".', 'spelling', 'spelling'],
+  ['Correct spelling for the natural world around us:', ['enviroment', 'environment', 'envirnment', 'enviornment'], 1, 'Keep "iron" inside env-iron-ment.', 'spelling', 'spelling'],
+  ['Correct spelling for the body that runs a country:', ['goverment', 'government', 'govermant', 'govarnment'], 1, 'Do not drop the "n" after "r".', 'spelling', 'spelling'],
+  ['Correct spelling meaning "needed or essential":', ['neccessary', 'necessary', 'necesary', 'neccesary'], 1, 'One collar ("c"), two sleeves ("s").', 'spelling', 'spelling'],
+  ['Correct spelling meaning "to get something sent":', ['recieve', 'receive', 'receeve', 'reciive'], 1, '"i" before "e" except after "c".', 'spelling', 'spelling'],
+  ['Correct spelling meaning "to make someone feel shy":', ['emarrasss', 'embarrass', 'embarass', 'emberrass'], 1, 'Double "r" and double "s".', 'spelling', 'spelling'],
+  ['Correct spelling meaning "playfully naughty":', ['mischeivous', 'mischievous', 'mischivous', 'mischievious'], 1, 'Only three syllables: mis-chie-vous.', 'spelling', 'spelling'],
+  ['Correct spelling meaning "a special right or honour":', ['priviledge', 'privilege', 'privelege', 'privilage'], 1, 'No "d" in privilege.', 'spelling', 'spelling'],
 
   // Para-jumbles, Cloze, Passages & GK (40)
   ['Arrange: (P) packed our raincoats (Q) because the forecast (R) we quickly (S) warned of heavy showers.', ['RQSP', 'RPSQ', 'RQPS', 'QSRP'], 1, '"We quickly packed our raincoats because..." flows naturally.', 'grammar', 'para_jumble'],
@@ -135,13 +135,13 @@ const SCHOOL_TUPLES: QTuple[] = [
   ['Fill in: "The referee blew the whistle ___ the final minute."', ['in', 'on', 'at', 'of'], 0, 'Happening inside that period takes "in".', 'prepositions', 'fill_blank'],
   ['Fill in: "Had I studied harder, I ___ solved the last puzzle."', ['would have', 'will', 'would', 'am'], 0, 'Third conditional pattern: had + V3 → would have + V3.', 'tenses', 'fill_blank'],
   ['Fill in: "Choose between tea ___ buttermilk."', ['nor', 'or', 'and', 'but'], 1, '"Either/between choices" uses "or" for selection.', 'grammar', 'fill_blank'],
-  ['Fill in: "He left early ___ miss the school bus."', ['so as not to', 'for not', 'to not for', 'because not'], 0, 'Polite formal purpose phrase.', 'word choice', 'fill_blank'],
+  ['Fill in: "He left early ___ miss the school bus."', ['so as not to', 'for not to be', 'to not ever', 'because not to'], 0, 'Polite formal purpose phrase.', 'word choice', 'fill_blank'],
   ['Fill in: "The choir ___ practising for Independence Day."', ['is', 'are', 'were been', 'have'], 0, 'Collective noun acting as one unit takes "is".', 'subject-verb', 'fill_blank'],
   ['Fill in: "I bought ___ dozen bananas from the corner cart."', ['a', 'an', 'the', 'many'], 0, 'Standard expression: "a dozen".', 'articles', 'fill_blank'],
   ['Fill in: "The teacher reminded us not to jump ___ conclusions."', ['to', 'on', 'at', 'with'], 0, 'Idiom: "jump to conclusions".', 'prepositions', 'fill_blank'],
-  ['According to the passage, why did the school start a repair club?', ['To sell new phones', 'To cut e-waste and teach practical skills', 'To skip science labs', 'To paint walls'], 1, 'Students fix fans and lamps instead of throwing them away.', 'comprehension', 'passage', 'Last monsoon, a school in Kochi opened a Saturday Repair Club. Students bring broken table lamps, calculators, and loose cycle bells to fix with retired electricians. In six months, they kept 140 gadgets out of the landfill while learning real circuitry.'],
-  ['Who mentored the students in the Repair Club?', ['Local shop owners', 'Retired electricians', 'Bus drivers', 'Senior cricketers'], 1, 'Retired electricians guided the Saturday fixes.', 'comprehension', 'passage', 'Last monsoon, a school in Kochi opened a Saturday Repair Club. Students bring broken table lamps, calculators, and loose cycle bells to fix with retired electricians. In six months, they kept 140 gadgets out of the landfill while learning real circuitry.'],
-  ['What lesson does the passage suggest?', ['Broken items are useless', 'Small local habits can reduce waste meaningfully', 'Clubs waste study time', 'Electronics never break'], 1, '140 repaired items prove local impact.', 'comprehension', 'passage', 'Last monsoon, a school in Kochi opened a Saturday Repair Club. Students bring broken table lamps, calculators, and loose cycle bells to fix with retired electricians. In six months, they kept 140 gadgets out of the landfill while learning real circuitry.'],
+  ['According to the passage, why did the school start a repair club?', ['To sell brand new phones', 'To cut e-waste', 'To skip science lab work', 'To paint school walls'], 1, 'Students fix fans and lamps instead of throwing them away.', 'comprehension', 'passage', 'Last monsoon, a school in Kochi opened a Saturday Repair Club. Students bring broken table lamps, calculators, and loose cycle bells to fix with retired electricians. In six months, they kept 140 gadgets out of the landfill while learning real circuitry.'],
+  ['Who mentored the students in the Repair Club?', ['Local shop owners', 'Retired electricians', 'City bus drivers', 'Senior cricketers'], 1, 'Retired electricians guided the Saturday fixes.', 'comprehension', 'passage', 'Last monsoon, a school in Kochi opened a Saturday Repair Club. Students bring broken table lamps, calculators, and loose cycle bells to fix with retired electricians. In six months, they kept 140 gadgets out of the landfill while learning real circuitry.'],
+  ['What lesson does the passage suggest?', ['Broken items are useless', 'Small habits cut waste', 'Clubs waste study time', 'Gadgets never break down'], 1, '140 repaired items prove local impact.', 'comprehension', 'passage', 'Last monsoon, a school in Kochi opened a Saturday Repair Club. Students bring broken table lamps, calculators, and loose cycle bells to fix with retired electricians. In six months, they kept 140 gadgets out of the landfill while learning real circuitry.'],
   ['Which Indian city is nicknamed the Pink City?', ['Udaipur', 'Jaipur', 'Jodhpur', 'Bhopal'], 1, 'Jaipur’s old walled buildings share terracotta pink walls.', 'gk', 'gk'],
   ['Which metal is liquid at normal room temperature?', ['Iron', 'Mercury', 'Copper', 'Aluminium'], 1, 'Mercury stays liquid and was used in classic thermometers.', 'gk', 'gk'],
   ['How many fundamental rights are currently guaranteed by the Indian Constitution?', ['Five', 'Six', 'Seven', 'Eight'], 1, 'Six fundamental rights protect every citizen.', 'gk', 'gk'],
@@ -161,14 +161,25 @@ const SCHOOL_TUPLES: QTuple[] = [
   ['Which river is known as the "Sorrow of Bihar"?', ['Kosi', 'Kaveri', 'Tapi', 'Luni'], 0, 'The shifting Kosi river causes frequent floods.', 'gk', 'gk'],
 ];
 
-export const QUIZ_BANK_SCHOOL: QuizQuestion[] = SCHOOL_TUPLES.map(([prompt, options, correctIndex, explanation, topic, format, passage], i) => ({
-  id: `q_sc_${i + 1}`,
-  prompt,
-  options,
-  correctIndex,
-  explanation,
-  topic,
-  format,
-  level: 'school',
-  passage,
-}));
+function rotateOpts(opts: [string, string, string, string], orig: number, target: number): [string, string, string, string] {
+  const shift = (target - orig + 4) % 4;
+  if (shift === 0) return [...opts] as [string, string, string, string];
+  const out = new Array<string>(4);
+  for (let i = 0; i < 4; i++) out[(i + shift) % 4] = opts[i];
+  return out as [string, string, string, string];
+}
+
+export const QUIZ_BANK_SCHOOL: QuizQuestion[] = SCHOOL_TUPLES.map(([prompt, options, correctIndex, explanation, topic, format, passage], i) => {
+  const balancedIdx = i % 4;
+  return {
+    id: `q_sc_${i + 1}`,
+    prompt,
+    options: rotateOpts(options, correctIndex, balancedIdx),
+    correctIndex: balancedIdx,
+    explanation,
+    topic,
+    format,
+    level: 'school',
+    passage,
+  };
+});

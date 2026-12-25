@@ -39,6 +39,7 @@ export type JudgeId =
   | 'judge_male'
   | 'judge_female'
   | 'judge_prof'
+  | 'judge_karthik'
   | 'judge_meera'
   | 'judge_imran'
   | 'judge_priya'
@@ -135,6 +136,35 @@ export interface JudgeMeta {
   department: string;
   voicePitch: number;
   voiceRate: number;
+  personality?: string;
+  pace?: 'relaxed' | 'steady' | 'brisk';
+  strictness?: 'gentle' | 'balanced' | 'firm';
+  voiceEnvKey?: string;
+}
+
+export type InterviewAnswerCategory =
+  | 'strong'
+  | 'partial'
+  | 'vague'
+  | 'off-topic'
+  | 'dont_know'
+  | 'clarification'
+  | 'silence'
+  | 'rude';
+
+export type InterviewVisualMode = '2d' | '3d';
+
+export interface ClassifiedTurnResult {
+  category: InterviewAnswerCategory;
+  evidence_from_answer: string;
+  score: number;
+  next_action: 'followup' | 'clarify' | 'redirect' | 'next' | 'close';
+  reply: string;
+  emotion: AvatarEmotion;
+  summaryUpdate?: string;
+  source: 'provider' | 'rule-based';
+  needsRetry?: boolean;
+  errorMessage?: string;
 }
 
 export interface User {
@@ -212,8 +242,11 @@ export interface ResumableInterview {
   turns: InterviewTurnRecord[];
 }
 
+export type InterviewTrack = 'school' | 'college' | 'job' | 'daily_life';
+
 export interface InterviewSetupConfig {
   topicType: TopicType;
+  interviewTrack?: InterviewTrack;
   subject?: string;
   questionLimit: QuestionLimit;
   cameraEnabled: boolean;
@@ -221,6 +254,7 @@ export interface InterviewSetupConfig {
   typedMode: boolean;
   judgeId: JudgeId;
   outfitId?: string;
+  visualMode?: InterviewVisualMode;
   resumeInterview?: ResumableInterview | null;
 }
 
@@ -329,7 +363,10 @@ export type QuizFormat =
   | 'para_jumble'
   | 'cloze'
   | 'passage'
-  | 'gk';
+  | 'gk'
+  | 'reorder_words'
+  | 'listen_choose'
+  | 'speak_answer';
 
 export interface QuizQuestion {
   id: string;
@@ -341,6 +378,12 @@ export interface QuizQuestion {
   format?: QuizFormat;
   level?: StudentLevel;
   passage?: string;
+  words?: string[];
+  answer?: string;
+  listenText?: string;
+  acceptKeywords?: string[];
+  age?: StudentLevel;
+  difficulty?: 'easy' | 'medium' | 'hard';
 }
 
 export interface Quiz {
@@ -545,6 +588,7 @@ export type AppRoute =
   | 'report'
   | 'learn'
   | 'practice'
+  | 'scene-typing'
   | 'grammar-fix'
   | 'progress'
   | 'profile'
@@ -557,6 +601,7 @@ export type AdminTab =
   | 'leaderboard'
   | 'weak-areas'
   | 'quizzes'
+  | 'scene-levels'
   | 'questions'
   | 'pyq'
   | 'inbox'

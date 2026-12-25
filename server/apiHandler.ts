@@ -28,6 +28,253 @@ import {
   synthesizeSpeechWithFallback,
   transcribeAudio,
 } from './aiAdapter.js';
+import {
+  SERVER_DEFAULT_SCENE_GENRES,
+  SERVER_SEED_SCENE_LEVELS,
+  checkYouTubeEmbedServer,
+  computeStarsServer,
+  isSceneVisibleOnMap,
+  isSceneVisibleToStudent,
+  parseSrtOrVttServer,
+  parseYouTubeIdServer,
+  validateSceneLevelServer,
+  type ServerSceneAgeRating,
+  type ServerSceneEmbedStatus,
+  type ServerSceneLevel,
+  type ServerSceneLine,
+} from './sceneTypingHelpers.js';
+
+const seededSceneDbs = new WeakSet<DbClient>();
+
+async function ensureSceneLevelsSeeded(db: DbClient): Promise<void> {
+  if (seededSceneDbs.has(db)) return;
+  const now = new Date().toISOString();
+
+  // Remove legacy TTS-only practice sets so only real movie scenes exist
+  await db.prepare('DELETE FROM scene_lines WHERE level_id IN (SELECT id FROM scene_levels WHERE is_original_practice = 1)').run();
+  await db.prepare('DELETE FROM scene_levels WHERE is_original_practice = 1').run();
+  await db.prepare("DELETE FROM scene_genres WHERE name IN ('Hilo Practice', 'Inspiration', 'Mystery')").run();
+
+  // Seed default genres idempotently
+  for (let i = 0; i < SERVER_DEFAULT_SCENE_GENRES.length; i++) {
+    await db
+      .prepare('INSERT OR IGNORE INTO scene_genres (name, order_index, created_at) VALUES (?, ?, ?)')
+      .bind(SERVER_DEFAULT_SCENE_GENRES[i], i, now)
+      .run();
+  }
+
+  for (const lvl of SERVER_SEED_SCENE_LEVELS) {
+    const existingRow = await db
+      .prepare('SELECT id, youtube_video_id, status, published FROM scene_levels WHERE id = ?')
+      .bind(lvl.id)
+      .first<{ id: string; youtube_video_id: string; status: string; published: number }>();
+
+    if (!existingRow) {
+      await db
+        .prepare(
+          `INSERT OR IGNORE INTO scene_levels
+           (id, order_index, slug, title, source_film, description, difficulty, blank_percent, genre, genres_json, age_rating, content_note, clip_start, clip_end, provider, youtube_video_id, video_url, embed_status, embed_note, status, published, is_original_practice, unlock_threshold, duration_sec, tags_json, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          lvl.id,
+          lvl.orderIndex,
+          lvl.slug,
+          lvl.title,
+          lvl.sourceFilm,
+          lvl.description,
+          lvl.difficulty,
+          lvl.blankPercent,
+          lvl.genre,
+          JSON.stringify(lvl.genres),
+          lvl.ageRating,
+          lvl.contentNote,
+          lvl.clipStart,
+          lvl.clipEnd,
+          lvl.provider,
+          lvl.youtubeVideoId,
+          lvl.videoUrl,
+          lvl.embedStatus,
+          lvl.embedNote,
+          lvl.status,
+          lvl.published ? 1 : 0,
+          lvl.isOriginalPractice ? 1 : 0,
+          lvl.unlockThreshold,
+          lvl.durationSec,
+          JSON.stringify(lvl.tags),
+          now
+        )
+        .run();
+      for (const ln of lvl.lines) {
+        await db
+          .prepare(
+            `INSERT OR IGNORE INTO scene_lines
+             (id, level_id, line_index, start_sec, end_sec, speaker, text, blank_ratio, blank_indices_json, translations_json, hint)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            ln.id,
+            lvl.id,
+            ln.lineIndex,
+            ln.startSec,
+            ln.endSec,
+            ln.speaker,
+            ln.text,
+            ln.blankRatio ?? null,
+            JSON.stringify(ln.blankWordIndices || []),
+            JSON.stringify(ln.translations || {}),
+            ln.hint || ''
+          )
+          .run();
+      }
+    } else if (lvl.isOriginalPractice) {
+      // Ensure built-in original practice sets stay published and assigned to Hilo Practice
+      await db
+        .prepare(
+          `UPDATE scene_levels SET genre = ?, genres_json = ?, age_rating = 'all', embed_status = 'ok', published = 1, status = 'ready'
+           WHERE id = ? AND is_original_practice = 1`
+        )
+        .bind(lvl.genre, JSON.stringify(lvl.genres), lvl.id)
+        .run();
+    } else if (
+      !String(existingRow.youtube_video_id || '').trim() &&
+      String(existingRow.status || '') === 'needs_source' &&
+      !Number(existingRow.published || 0)
+    ) {
+      // Safe upgrade of untouched empty placeholder slots to the 12 real draft movie scenes (never overwrites admin edits or lines)
+      const lineCntRow = await db
+        .prepare('SELECT COUNT(*) as cnt FROM scene_lines WHERE level_id = ?')
+        .bind(lvl.id)
+        .first<{ cnt: number }>();
+      if (Number(lineCntRow?.cnt || 0) === 0) {
+        await db
+          .prepare(
+            `UPDATE scene_levels
+             SET slug = ?, title = ?, source_film = ?, description = ?, difficulty = ?, blank_percent = ?,
+                 genre = ?, genres_json = ?, age_rating = ?, content_note = ?, clip_start = ?, clip_end = ?,
+                 provider = ?, youtube_video_id = ?, video_url = ?, embed_status = ?, embed_note = ?,
+                 status = 'draft', published = 0, tags_json = ?, updated_at = ?
+             WHERE id = ?`
+          )
+          .bind(
+            lvl.slug,
+            lvl.title,
+            lvl.sourceFilm,
+            lvl.description,
+            lvl.difficulty,
+            lvl.blankPercent,
+            lvl.genre,
+            JSON.stringify(lvl.genres),
+            lvl.ageRating,
+            lvl.contentNote,
+            lvl.clipStart,
+            lvl.clipEnd,
+            lvl.provider,
+            lvl.youtubeVideoId,
+            lvl.videoUrl,
+            lvl.embedStatus,
+            lvl.embedNote,
+            JSON.stringify(lvl.tags),
+            now,
+            lvl.id
+          )
+          .run();
+      }
+    }
+  }
+  seededSceneDbs.add(db);
+}
+
+async function loadSceneLevelWithLines(db: DbClient, levelId: string): Promise<ServerSceneLevel | null> {
+  const row = await db.prepare('SELECT * FROM scene_levels WHERE id = ?').bind(levelId).first<Record<string, unknown>>();
+  if (!row) return null;
+  const { results: lineRows } = await db
+    .prepare('SELECT * FROM scene_lines WHERE level_id = ? ORDER BY line_index ASC')
+    .bind(levelId)
+    .all<Record<string, unknown>>();
+  return mapSceneLevelRow(row, lineRows);
+}
+
+function mapSceneLineRow(r: Record<string, unknown>): ServerSceneLine {
+  let translations: Record<string, string | undefined> = {};
+  let blankWordIndices: number[] = [];
+  try {
+    translations = JSON.parse(String(r.translations_json || '{}'));
+  } catch {
+    translations = {};
+  }
+  try {
+    blankWordIndices = JSON.parse(String(r.blank_indices_json || '[]'));
+  } catch {
+    blankWordIndices = [];
+  }
+  return {
+    id: String(r.id),
+    levelId: String(r.level_id),
+    lineIndex: Number(r.line_index || 0),
+    startSec: Number(r.start_sec || 0),
+    endSec: Number(r.end_sec || 0),
+    speaker: String(r.speaker || 'Speaker'),
+    text: String(r.text || ''),
+    blankRatio: r.blank_ratio === null || r.blank_ratio === undefined ? null : Number(r.blank_ratio),
+    blankWordIndices,
+    translations,
+    hint: String(r.hint || ''),
+  };
+}
+
+function mapSceneLevelRow(r: Record<string, unknown>, lineRows: Array<Record<string, unknown>> = []): ServerSceneLevel {
+  let tags: string[] = [];
+  let genres: string[] = [];
+  try {
+    tags = JSON.parse(String(r.tags_json || '[]'));
+  } catch {
+    tags = [];
+  }
+  try {
+    const parsedGenres = JSON.parse(String(r.genres_json || '[]'));
+    genres = Array.isArray(parsedGenres) ? parsedGenres.map((g) => String(g || '').trim()).filter(Boolean) : [];
+  } catch {
+    genres = [];
+  }
+  const primaryGenre = String(r.genre || genres[0] || (r.is_original_practice ? 'Hilo Practice' : 'Animation')).trim();
+  if (!genres.includes(primaryGenre)) genres = [primaryGenre, ...genres];
+  const rawAge = String(r.age_rating || 'all');
+  const ageRating: ServerSceneAgeRating = rawAge === '16+' || rawAge === '13+' ? rawAge : 'all';
+  const rawEmbed = String(r.embed_status || 'unchecked');
+  const embedStatus: ServerSceneEmbedStatus = rawEmbed === 'ok' || rawEmbed === 'failed' ? rawEmbed : 'unchecked';
+  const rawStatus = String(r.status || 'draft');
+  const status: 'ready' | 'needs_source' | 'draft' =
+    rawStatus === 'ready' || rawStatus === 'needs_source' ? rawStatus : 'draft';
+  return {
+    id: String(r.id),
+    orderIndex: Number(r.order_index || 0),
+    slug: String(r.slug || r.id),
+    title: String(r.title || ''),
+    sourceFilm: String(r.source_film || ''),
+    description: String(r.description || ''),
+    difficulty: (String(r.difficulty || 'easy') as 'easy' | 'medium' | 'hard'),
+    blankPercent: Number(r.blank_percent || 30),
+    genre: primaryGenre,
+    genres,
+    ageRating,
+    contentNote: String(r.content_note || ''),
+    clipStart: Number(r.clip_start || 0),
+    clipEnd: Number(r.clip_end || 0),
+    provider: (String(r.provider || 'youtube') as 'youtube' | 'html5' | 'speech'),
+    youtubeVideoId: String(r.youtube_video_id || ''),
+    videoUrl: String(r.video_url || ''),
+    embedStatus,
+    embedNote: String(r.embed_note || ''),
+    status,
+    published: Boolean(r.published),
+    isOriginalPractice: Boolean(r.is_original_practice),
+    unlockThreshold: Number(r.unlock_threshold || 70),
+    durationSec: Number(r.duration_sec || 0),
+    tags,
+    lines: lineRows.map(mapSceneLineRow),
+  };
+}
 
 export type ApiPlatform = 'vercel' | 'cloudflare' | 'local';
 
@@ -867,19 +1114,6 @@ export async function handleApiRequest(
           await clearPinFailures(env.DB, userLockKey);
           userId = String(existing.id);
         } else {
-          const isChild = Boolean((parsedBody as { isChild?: unknown })?.isChild);
-          const parentConsent = Boolean((parsedBody as { parentConsent?: unknown })?.parentConsent);
-          if (isChild && !parentConsent) {
-            return json(
-              {
-                ok: false,
-                stage: 'login:validate',
-                error: 'CONSENT_REQUIRED',
-                message: 'Ask a parent or guardian to tick the consent box first (required for anyone under 18).',
-              },
-              400
-            );
-          }
           isNewUser = true;
           userId = uid('usr');
           loginStage = 'login:hash';
@@ -889,9 +1123,9 @@ export async function handleApiRequest(
           loginStage = 'login:insert-user';
           await env.DB.prepare(
             `INSERT INTO users (id, username_key, display_name, pin_hash, pin_salt, role, level, goal, buddy_id, weekly_goal, xp, level_number, streak, streak_freeze, last_active_date, active_dates_json, last_practice_at, onboarding_done, has_seen_tutorial, is_child_account, parent_consent_at, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, 'student', 'college', 'IIT', 'balu', 3, 0, 1, 0, 0, '', '[]', '', 0, 0, ?, ?, ?, ?)`
+             VALUES (?, ?, ?, ?, ?, 'student', 'college', 'IIT', 'balu', 3, 0, 1, 0, 0, '', '[]', '', 0, 0, 0, '', ?, ?)`
           )
-            .bind(userId, key, display, hash, salt, isChild ? 1 : 0, isChild && parentConsent ? now : '', now, now)
+            .bind(userId, key, display, hash, salt, now, now)
             .run();
         }
 
@@ -1168,47 +1402,80 @@ export async function handleApiRequest(
 
         if (action === 'turn') {
           const isJunior = payload?.level === 'junior';
+          const persona = String(payload?.interviewerStyle || 'Balanced and courteous').slice(0, 220);
+          const strictness = String(payload?.strictness || 'balanced').slice(0, 40);
+          const currentQ = String(payload?.currentQuestion || '').slice(0, 320);
           const sys = isJunior
-            ? 'You are a very kind, cheerful teacher talking with a 6-to-10-year-old child. Use simple short words. Never ask about resumes, work, or personal details like phone/address. Ask ONE tiny fun question at a time under 24 words. Always react to what the child actually said.'
-            : `You are a courteous, realistic English communication interviewer for a ${payload?.level} learner. React in one short sentence referencing what the learner actually said. Never invent answers. Never ask for personal details. Ask ONE clear question at a time under 35 words.`;
+            ? `You are a kind, honest teacher talking with a 6-to-10-year-old child. NEVER praise off-topic, gibberish, or rude replies. Never ask for personal details. Persona: ${persona}. Classify every answer accurately and return JSON ONLY.`
+            : `You are a realistic, honest English interviewer. Persona: ${persona}. Strictness: ${strictness}. NEVER praise irrelevant, gibberish, rude, or empty answers. Quote actual evidence from the learner's answer. Remember earlier facts in the summary. Ask ONE question at a time under 35 words. Return JSON ONLY.`;
           const res = await callProviderAI(env, {
             system: sys,
-            user: `Turn ${payload?.questionIndex} (limit: ${payload?.limit || 'Unlimited'}). Allow follow-up: ${payload?.allowFollowUp}. Summary: ${String(payload?.summary || '').slice(0, 400)}. Learner said: "${String(payload?.studentAnswer || '').slice(0, 800)}". Next bank question: "${String(payload?.nextBankQuestion || '').slice(0, 260)}". Return JSON ONLY: {"reaction":"","nextAction":"followup"|"next","spokenText":"","questionOnly":"","emotion":"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned","qualityEstimate":7,"summaryUpdate":""}`,
+            user: `Turn ${payload?.questionIndex} (limit: ${payload?.limit || 'Unlimited'}). Allow follow-up: ${payload?.allowFollowUp}. Question asked: "${currentQ}". Earlier memory: ${String(payload?.summary || '').slice(0, 500)}. Learner answered: "${String(payload?.studentAnswer || '').slice(0, 900)}". Next bank question: "${String(payload?.nextBankQuestion || '').slice(0, 260)}".
+Classify into EXACTLY ONE category: "strong" | "partial" | "vague" | "off-topic" | "dont_know" | "clarification" | "silence" | "rude".
+Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_action":"followup"|"clarify"|"redirect"|"next"|"close","reply":"","reaction":"","nextAction":"followup"|"next","spokenText":"","questionOnly":"","emotion":"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned","qualityEstimate":0,"summaryUpdate":""}. Score is 0-10 (0 for silence/rude/off-topic gibberish, 1-3 vague/dont_know, 4-6 partial, 7-10 strong).`,
             jsonMode: true,
-            temperature: 0.3,
-            maxTokens: 280,
+            temperature: 0.2,
+            maxTokens: 340,
           });
           const parsed = res.available ? extractJsonObject(res.text) : null;
-          if (!parsed) return json({ available: false, source: 'scripted' }, 200);
-          parsed.reaction = sanitizeChildSafeReply(String(parsed.reaction || ''));
-          parsed.spokenText = sanitizeChildSafeReply(String(parsed.spokenText || ''));
+          if (!parsed) return json({ available: false, error: 'AI_UNAVAILABLE', source: 'none' }, 200);
+          const validCats = new Set(['strong', 'partial', 'vague', 'off-topic', 'dont_know', 'clarification', 'silence', 'rude']);
+          const category = validCats.has(String(parsed.category || '')) ? String(parsed.category) : 'vague';
+          const score = Math.max(0, Math.min(10, Number(parsed.score ?? parsed.qualityEstimate ?? 0) || 0));
+          parsed.category = category;
+          parsed.score = score;
+          parsed.evidence_from_answer = sanitizeChildSafeReply(String(parsed.evidence_from_answer || ''));
+          parsed.reply = sanitizeChildSafeReply(String(parsed.reply || parsed.reaction || ''));
+          parsed.reaction = sanitizeChildSafeReply(String(parsed.reaction || parsed.reply || ''));
+          parsed.spokenText = sanitizeChildSafeReply(String(parsed.spokenText || parsed.reply || ''));
           parsed.questionOnly = sanitizeChildSafeReply(String(parsed.questionOnly || ''));
-          return json({ ...parsed, source: 'provider' });
+          parsed.qualityEstimate = score;
+          return json({ ...parsed, available: true, source: 'provider' });
         }
 
         if (action === 'eval-turn') {
           const normQ = String(payload?.question || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 300);
           const normA = String(payload?.answer || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 900);
-          const evalCacheKey = await sha256Hex(`eval:v2:${String(payload?.level || 'school')}:${normQ}:${normA}`);
+          const evalCacheKey = await sha256Hex(`eval:v3:${String(payload?.level || 'school')}:${normQ}:${normA}`);
           const cached = await env.DB.prepare('SELECT value_json FROM ai_cache WHERE cache_key = ?')
             .bind(evalCacheKey)
             .first<{ value_json: string }>();
           if (cached?.value_json) {
-            return json({ ...JSON.parse(String(cached.value_json)), source: 'provider' });
+            return json({ ...JSON.parse(String(cached.value_json)), available: true, source: 'provider' });
           }
           const res = await callProviderAI(env, {
-            system: 'Score honestly and consistently (0-10). Be kind and child-safe. Return JSON only.',
-            user: `Evaluate this ${payload?.level} spoken answer. Q: ${String(payload?.question || '').slice(0, 300)} A: ${String(payload?.answer || '').slice(0, 900)}. Return JSON: {"score":0,"mistakes":[{"original":"","corrected":"","explanation":"","type":"grammar"}],"note":"","modelAnswer":""}. Max 3 mistakes.`,
+            system: 'Score strictly and honestly (0-10). Never praise off-topic, vague, or gibberish answers. Quote concrete evidence. Child-safe. Return JSON only.',
+            user: `Evaluate this ${payload?.level} answer. Q: ${String(payload?.question || '').slice(0, 300)} A: ${String(payload?.answer || '').slice(0, 900)}. Return JSON: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"|"clarification"|"silence"|"rude","evidence_from_answer":"","score":0,"mistakes":[{"original":"","corrected":"","explanation":"","type":"grammar"}],"note":"","modelAnswer":""}. Max 3 mistakes.`,
             jsonMode: true,
             temperature: 0,
-            maxTokens: 320,
+            maxTokens: 340,
           });
           const parsed = res.available ? extractJsonObject(res.text) : null;
-          if (!parsed) return json({ available: false, source: 'scripted' }, 200);
+          if (!parsed) return json({ available: false, error: 'AI_UNAVAILABLE', source: 'none' }, 200);
           await env.DB.prepare('INSERT OR REPLACE INTO ai_cache (cache_key, value_json, created_at) VALUES (?, ?, ?)')
             .bind(evalCacheKey, JSON.stringify(parsed), Date.now())
             .run();
-          return json({ ...parsed, source: 'provider' });
+          return json({ ...parsed, available: true, source: 'provider' });
+        }
+
+        if (action === 'scene-progress-copy') {
+          const res = await callProviderAI(env, {
+            system: 'Write concise, encouraging, strictly accurate feedback from real dictation game numbers. Never invent facts or numbers. Child-safe. Return JSON only.',
+            user: `Stats: ${JSON.stringify(payload || {}).slice(0, 1200)}. Return JSON: {"headline":"","compliment":"","weakness":"","tip":""}`,
+            jsonMode: true,
+            temperature: 0.2,
+            maxTokens: 220,
+          });
+          const parsed = res.available ? extractJsonObject(res.text) : null;
+          if (!parsed) return json({ available: false, source: 'rule-based' }, 200);
+          return json({
+            headline: sanitizeChildSafeReply(String(parsed.headline || '')),
+            compliment: sanitizeChildSafeReply(String(parsed.compliment || '')),
+            weakness: sanitizeChildSafeReply(String(parsed.weakness || '')),
+            tip: sanitizeChildSafeReply(String(parsed.tip || '')),
+            available: true,
+            source: 'provider',
+          });
         }
 
         if (action === 'finalize-report') {
@@ -1887,9 +2154,702 @@ export async function handleApiRequest(
       return json({ ok: true });
     }
 
-    // --- Admin routes ---
+    // --- Per-account seen question tracking (Learn & Practice) ---
+    if (sub === 'seen-questions' && method === 'GET') {
+      const bankId = (url.searchParams.get('bankId') || '').trim().slice(0, 80);
+      const query = bankId
+        ? env.DB.prepare(
+            'SELECT bank_id, question_id, seen_count, wrong_count, last_was_wrong, last_seen_at FROM seen_questions WHERE user_id = ? AND bank_id = ?'
+          ).bind(session.uid, bankId)
+        : env.DB.prepare(
+            'SELECT bank_id, question_id, seen_count, wrong_count, last_was_wrong, last_seen_at FROM seen_questions WHERE user_id = ?'
+          ).bind(session.uid);
+      const { results } = await query.all<Record<string, unknown>>();
+      const records = results.map((r) => ({
+        bankId: String(r.bank_id),
+        questionId: String(r.question_id),
+        seenCount: Number(r.seen_count || 0),
+        wrongCount: Number(r.wrong_count || 0),
+        lastWasWrong: Boolean(r.last_was_wrong),
+        lastSeenAt: String(r.last_seen_at || ''),
+      }));
+      return json({ records });
+    }
+
+    if (sub === 'seen-questions' && method === 'POST') {
+      const body = (await request.json()) as {
+        items?: Array<{ bankId?: unknown; questionId?: unknown; isCorrect?: unknown }>;
+      };
+      const items = Array.isArray(body?.items) ? body.items.slice(0, 120) : [];
+      if (items.length === 0) return json({ ok: true, saved: 0 });
+      const now = new Date().toISOString();
+      let saved = 0;
+      for (const item of items) {
+        const bankId = String(item?.bankId || '').trim().slice(0, 80);
+        const questionId = String(item?.questionId || '').trim().slice(0, 120);
+        if (!bankId || !questionId) continue;
+        const isCorrect = Boolean(item?.isCorrect);
+        const wrongInc = isCorrect ? 0 : 1;
+        const lastWrong = isCorrect ? 0 : 1;
+        await env.DB.prepare(
+          `INSERT INTO seen_questions (user_id, bank_id, question_id, seen_count, wrong_count, last_was_wrong, last_seen_at)
+           VALUES (?, ?, ?, 1, ?, ?, ?)
+           ON CONFLICT(user_id, bank_id, question_id) DO UPDATE SET
+             seen_count = seen_count + 1,
+             wrong_count = wrong_count + excluded.wrong_count,
+             last_was_wrong = excluded.last_was_wrong,
+             last_seen_at = excluded.last_seen_at`
+        )
+          .bind(session.uid, bankId, questionId, wrongInc, lastWrong, now)
+          .run();
+        saved += 1;
+      }
+      return json({ ok: true, saved });
+    }
+
+    // --- Per-account Speaking Studio & practice progress sync ---
+    if (sub === 'practice-state' && method === 'GET') {
+      const row = await env.DB.prepare(
+        'SELECT state_json, updated_at FROM practice_state WHERE user_id = ?'
+      )
+        .bind(session.uid)
+        .first<{ state_json: string; updated_at: string }>();
+      let state: unknown = null;
+      if (row?.state_json) {
+        try {
+          state = JSON.parse(row.state_json);
+        } catch {
+          state = null;
+        }
+      }
+      return json({ ok: true, state, updatedAt: row?.updated_at || '' });
+    }
+
+    if (sub === 'practice-state' && method === 'PUT') {
+      const body = (await request.json()) as { state?: unknown };
+      if (!body || typeof body.state !== 'object' || body.state === null) {
+        return json({ error: 'INVALID_STATE' }, 400);
+      }
+      const serialized = JSON.stringify(body.state);
+      if (serialized.length > 260_000) {
+        return json({ error: 'STATE_TOO_LARGE' }, 413);
+      }
+      const now = new Date().toISOString();
+      await env.DB.prepare(
+        `INSERT INTO practice_state (user_id, state_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`
+      )
+        .bind(session.uid, serialized, now)
+        .run();
+      return json({ ok: true, updatedAt: now });
+    }
+
+    // --- Per-account Interview seen questions across sessions ---
+    if (sub === 'interview-seen' && method === 'GET') {
+      const track = (url.searchParams.get('track') || '').trim().slice(0, 40);
+      const query = track
+        ? env.DB.prepare(
+            'SELECT track, question_id, question_text, session_id, asked_at FROM interview_seen_questions WHERE user_id = ? AND track = ? ORDER BY asked_at DESC LIMIT 200'
+          ).bind(session.uid, track)
+        : env.DB.prepare(
+            'SELECT track, question_id, question_text, session_id, asked_at FROM interview_seen_questions WHERE user_id = ? ORDER BY asked_at DESC LIMIT 250'
+          ).bind(session.uid);
+      const { results } = await query.all<Record<string, unknown>>();
+      const items = results.map((r) => ({
+        track: String(r.track || ''),
+        questionId: String(r.question_id || ''),
+        questionText: String(r.question_text || ''),
+        sessionId: String(r.session_id || ''),
+        askedAt: String(r.asked_at || ''),
+      }));
+      return json({ items });
+    }
+
+    if (sub === 'interview-seen' && method === 'POST') {
+      const body = (await request.json()) as {
+        track?: unknown;
+        sessionId?: unknown;
+        questions?: Array<{ id?: unknown; text?: unknown }>;
+      };
+      const track = String(body?.track || 'general').trim().slice(0, 40);
+      const sessionId = String(body?.sessionId || uid('intv')).trim().slice(0, 80);
+      const questions = Array.isArray(body?.questions) ? body.questions.slice(0, 60) : [];
+      const now = new Date().toISOString();
+      let saved = 0;
+      for (const q of questions) {
+        const qId = String(q?.id || '').trim().slice(0, 120);
+        const qText = String(q?.text || '').trim().slice(0, 400);
+        if (!qId && !qText) continue;
+        await env.DB.prepare(
+          'INSERT INTO interview_seen_questions (id, user_id, track, question_id, question_text, session_id, asked_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        )
+          .bind(uid('isq'), session.uid, track, qId || qText.slice(0, 80), qText, sessionId, now)
+          .run();
+        saved += 1;
+      }
+      return json({ ok: true, saved });
+    }
+
+    // --- Scene Typing game (student routes) ---
+    if (sub === 'scene-typing/levels' && method === 'GET') {
+      await ensureSceneLevelsSeeded(env.DB);
+      const userRowForAge = await env.DB.prepare('SELECT level FROM users WHERE id = ?')
+        .bind(session.uid)
+        .first<{ level: string }>();
+      const userLevel = String(userRowForAge?.level || 'school');
+      const { results: lvlRows } = await env.DB.prepare(
+        'SELECT * FROM scene_levels ORDER BY order_index ASC'
+      ).all<Record<string, unknown>>();
+      const { results: lineRows } = await env.DB.prepare(
+        'SELECT * FROM scene_lines ORDER BY level_id ASC, line_index ASC'
+      ).all<Record<string, unknown>>();
+      const byLevel = new Map<string, Array<Record<string, unknown>>>();
+      for (const lr of lineRows) {
+        const lid = String(lr.level_id);
+        const list = byLevel.get(lid) || [];
+        list.push(lr);
+        byLevel.set(lid, list);
+      }
+      const mapped = lvlRows.map((r) => mapSceneLevelRow(r, byLevel.get(String(r.id)) || []));
+      // Enforce server-side hiding of drafts/broken scenes and Horror/16+ for junior/school accounts
+      const visible =
+        session.role === 'admin'
+          ? mapped
+          : mapped.filter((lvl) => isSceneVisibleOnMap(lvl, userLevel));
+      const { results: genreRows } = await env.DB.prepare(
+        'SELECT name FROM scene_genres ORDER BY order_index ASC, name ASC'
+      ).all<{ name: string }>();
+      return json({
+        levels: visible,
+        genres: genreRows.map((g) => String(g.name)),
+      });
+    }
+
+    if (sub.startsWith('scene-typing/levels/') && method === 'GET') {
+      await ensureSceneLevelsSeeded(env.DB);
+      const levelId = sub.split('/')[2] || '';
+      const level = await loadSceneLevelWithLines(env.DB, levelId);
+      if (!level) return json({ error: 'LEVEL_NOT_FOUND' }, 404);
+      if (session.role !== 'admin') {
+        const userRowForAge = await env.DB.prepare('SELECT level FROM users WHERE id = ?')
+          .bind(session.uid)
+          .first<{ level: string }>();
+        const userLevel = String(userRowForAge?.level || 'school');
+        if (!isSceneVisibleToStudent(level, userLevel)) {
+          return json({ error: 'LEVEL_NOT_AVAILABLE' }, 403);
+        }
+      }
+      return json({ level });
+    }
+
+    if (sub === 'scene-typing/progress' && method === 'GET') {
+      await ensureSceneLevelsSeeded(env.DB);
+      const { results: progRows } = await env.DB.prepare(
+        'SELECT * FROM scene_progress WHERE user_id = ?'
+      )
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      const { results: attemptRows } = await env.DB.prepare(
+        'SELECT * FROM scene_attempts WHERE user_id = ? ORDER BY completed_at DESC LIMIT 30'
+      )
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      return json({
+        progress: progRows.map((r) => ({
+          levelId: String(r.level_id),
+          unlocked: Boolean(r.unlocked),
+          bestAccuracy: Number(r.best_accuracy || 0),
+          bestScore: Number(r.best_score || 0),
+          stars: Math.min(3, Math.max(0, Number(r.stars || 0))),
+          attemptsCount: Number(r.attempts_count || 0),
+          lastLineIndex: Number(r.last_line_index || 0),
+          resumeDraftJson: String(r.resume_draft_json || ''),
+          completedAt: String(r.completed_at || ''),
+          updatedAt: String(r.updated_at || ''),
+        })),
+        attempts: attemptRows.map((r) => {
+          let missedWords: string[] = [];
+          try {
+            missedWords = JSON.parse(String(r.missed_words_json || '[]'));
+          } catch {
+            missedWords = [];
+          }
+          return {
+            id: String(r.id),
+            levelId: String(r.level_id),
+            levelTitle: String(r.level_title || ''),
+            accuracy: Number(r.accuracy || 0),
+            score: Number(r.score || 0),
+            xpEarned: Number(r.xp_earned || 0),
+            maxCombo: Number(r.max_combo || 0),
+            hintsUsed: Number(r.hints_used || 0),
+            skippedCount: Number(r.skipped_count || 0),
+            totalChars: Number(r.total_chars || 0),
+            wrongChars: Number(r.wrong_chars || 0),
+            stars: Math.min(3, Math.max(0, Number(r.stars || 0))),
+            missedWords,
+            durationSec: Number(r.duration_sec || 0),
+            completedAt: String(r.completed_at || ''),
+          };
+        }),
+      });
+    }
+
+    if (sub.startsWith('scene-typing/progress/') && method === 'PUT') {
+      await ensureSceneLevelsSeeded(env.DB);
+      const levelId = sub.split('/')[2] || '';
+      if (!levelId) return json({ error: 'INVALID_LEVEL' }, 400);
+      const body = (await request.json()) as { lastLineIndex?: number; resumeDraftJson?: string };
+      const now = new Date().toISOString();
+      const draft = String(body.resumeDraftJson || '').slice(0, 60_000);
+      const lineIdx = Math.max(0, Math.floor(Number(body.lastLineIndex || 0)));
+      await env.DB.prepare(
+        `INSERT INTO scene_progress (user_id, level_id, unlocked, best_accuracy, best_score, stars, attempts_count, last_line_index, resume_draft_json, completed_at, updated_at)
+         VALUES (?, ?, 1, 0, 0, 0, 0, ?, ?, '', ?)
+         ON CONFLICT(user_id, level_id) DO UPDATE SET
+           last_line_index = excluded.last_line_index,
+           resume_draft_json = excluded.resume_draft_json,
+           updated_at = excluded.updated_at`
+      )
+        .bind(session.uid, levelId, lineIdx, draft, now)
+        .run();
+      return json({ ok: true, updatedAt: now });
+    }
+
+    if (sub === 'scene-typing/attempt' && method === 'POST') {
+      await ensureSceneLevelsSeeded(env.DB);
+      const body = (await request.json()) as {
+        levelId?: string;
+        accuracy?: number;
+        score?: number;
+        maxCombo?: number;
+        hintsUsed?: number;
+        skippedCount?: number;
+        totalChars?: number;
+        wrongChars?: number;
+        missedWords?: string[];
+        durationSec?: number;
+      };
+      const levelId = String(body.levelId || '').trim();
+      const level = await loadSceneLevelWithLines(env.DB, levelId);
+      if (!level) return json({ error: 'LEVEL_NOT_FOUND' }, 404);
+      if (session.role !== 'admin') {
+        const userRowForAge = await env.DB.prepare('SELECT level FROM users WHERE id = ?')
+          .bind(session.uid)
+          .first<{ level: string }>();
+        if (!isSceneVisibleToStudent(level, String(userRowForAge?.level || 'school'))) {
+          return json({ error: 'LEVEL_NOT_AVAILABLE' }, 403);
+        }
+      }
+      const accuracy = Math.max(0, Math.min(100, Math.round(Number(body.accuracy || 0))));
+      const score = Math.max(0, Math.round(Number(body.score || 0)));
+      const maxCombo = Math.max(0, Math.round(Number(body.maxCombo || 0)));
+      const hintsUsed = Math.max(0, Math.round(Number(body.hintsUsed || 0)));
+      const skippedCount = Math.max(0, Math.round(Number(body.skippedCount || 0)));
+      const totalChars = Math.max(0, Math.round(Number(body.totalChars || 0)));
+      const wrongChars = Math.max(0, Math.round(Number(body.wrongChars || 0)));
+      const durationSec = Math.max(0, Math.round(Number(body.durationSec || 0)));
+      const missedWords = Array.isArray(body.missedWords)
+        ? body.missedWords.map((w) => String(w).slice(0, 40)).slice(0, 40)
+        : [];
+      const stars = computeStarsServer(accuracy, level.unlockThreshold || 70);
+      const xpEarned = Math.min(90, Math.max(10, Math.round(accuracy * 0.45 + stars * 10 + Math.min(15, maxCombo))));
+      const now = new Date().toISOString();
+      const attemptId = uid('sca');
+
+      await env.DB.prepare(
+        `INSERT INTO scene_attempts (id, user_id, level_id, level_title, accuracy, score, xp_earned, max_combo, hints_used, skipped_count, total_chars, wrong_chars, stars, missed_words_json, duration_sec, completed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+        .bind(attemptId, session.uid, levelId, level.title, accuracy, score, xpEarned, maxCombo, hintsUsed, skippedCount, totalChars, wrongChars, stars, JSON.stringify(missedWords), durationSec, now)
+        .run();
+
+      const prevProg = await env.DB.prepare(
+        'SELECT best_accuracy, best_score, stars, attempts_count, completed_at FROM scene_progress WHERE user_id = ? AND level_id = ?'
+      )
+        .bind(session.uid, levelId)
+        .first<{ best_accuracy: number; best_score: number; stars: number; attempts_count: number; completed_at: string }>();
+
+      const bestAccuracy = Math.max(Number(prevProg?.best_accuracy || 0), accuracy);
+      const bestScore = Math.max(Number(prevProg?.best_score || 0), score);
+      const bestStars = Math.max(Number(prevProg?.stars || 0), stars);
+      const attemptsCount = Number(prevProg?.attempts_count || 0) + 1;
+      const completedAt = prevProg?.completed_at || (stars >= 1 ? now : '');
+
+      await env.DB.prepare(
+        `INSERT INTO scene_progress (user_id, level_id, unlocked, best_accuracy, best_score, stars, attempts_count, last_line_index, resume_draft_json, completed_at, updated_at)
+         VALUES (?, ?, 1, ?, ?, ?, ?, 0, '', ?, ?)
+         ON CONFLICT(user_id, level_id) DO UPDATE SET
+           best_accuracy = excluded.best_accuracy,
+           best_score = excluded.best_score,
+           stars = excluded.stars,
+           attempts_count = excluded.attempts_count,
+           last_line_index = 0,
+           resume_draft_json = '',
+           completed_at = excluded.completed_at,
+           updated_at = excluded.updated_at`
+      )
+        .bind(session.uid, levelId, bestAccuracy, bestScore, bestStars, attemptsCount, completedAt, now)
+        .run();
+
+      const unlockedBadges: string[] = [];
+      if (stars >= 1) unlockedBadges.push('scene_first_clear');
+      if (accuracy >= 95) unlockedBadges.push('cinema_ears');
+      const resXp = await applyStreakAndXp(env, session.uid, xpEarned, unlockedBadges, [{ label: 'Scene Typing', xp: xpEarned }], getRequestTimezone(request));
+      const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
+      return json({
+        ok: true,
+        attempt: { id: attemptId, levelId, levelTitle: level.title, accuracy, score, xpEarned, maxCombo, hintsUsed, skippedCount, totalChars, wrongChars, stars, missedWords, durationSec, completedAt: now },
+        ...resXp,
+        user: updatedUser ? await mapUserRow(env, updatedUser) : null,
+      });
+    }
+
+    // --- Admin routes (strictly role === 'admin') ---
     if (sub.startsWith('admin/')) {
       if (session.role !== 'admin') return json({ error: 'FORBIDDEN' }, 403);
+
+      if (sub === 'admin/scene-genres' && method === 'GET') {
+        await ensureSceneLevelsSeeded(env.DB);
+        const { results } = await env.DB.prepare(
+          'SELECT name, order_index FROM scene_genres ORDER BY order_index ASC, name ASC'
+        ).all<{ name: string; order_index: number }>();
+        return json({ genres: results.map((r) => String(r.name)) });
+      }
+
+      if (sub === 'admin/scene-genres' && method === 'POST') {
+        await ensureSceneLevelsSeeded(env.DB);
+        const body = (await request.json()) as { name?: string };
+        const name = String(body.name || '').trim().slice(0, 40);
+        if (!name || name.length < 2) {
+          return json({ error: 'INVALID_GENRE', message: 'Genre name must be at least 2 characters.' }, 400);
+        }
+        const maxRow = await env.DB.prepare('SELECT MAX(order_index) as m FROM scene_genres').first<{ m: number }>();
+        await env.DB.prepare('INSERT OR IGNORE INTO scene_genres (name, order_index, created_at) VALUES (?, ?, ?)')
+          .bind(name, Number(maxRow?.m ?? 0) + 1, new Date().toISOString())
+          .run();
+        const { results } = await env.DB.prepare(
+          'SELECT name FROM scene_genres ORDER BY order_index ASC, name ASC'
+        ).all<{ name: string }>();
+        return json({ ok: true, genre: name, genres: results.map((r) => String(r.name)) });
+      }
+
+      if (sub === 'admin/scene-levels' && method === 'GET') {
+        await ensureSceneLevelsSeeded(env.DB);
+        const { results: lvlRows } = await env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>();
+        const { results: lineRows } = await env.DB.prepare('SELECT * FROM scene_lines ORDER BY level_id ASC, line_index ASC').all<Record<string, unknown>>();
+        const byLevel = new Map<string, Array<Record<string, unknown>>>();
+        for (const lr of lineRows) {
+          const lid = String(lr.level_id);
+          const list = byLevel.get(lid) || [];
+          list.push(lr);
+          byLevel.set(lid, list);
+        }
+        const { results: genreRows } = await env.DB.prepare(
+          'SELECT name FROM scene_genres ORDER BY order_index ASC, name ASC'
+        ).all<{ name: string }>();
+        return json({
+          levels: lvlRows.map((r) => mapSceneLevelRow(r, byLevel.get(String(r.id)) || [])),
+          genres: genreRows.map((g) => String(g.name)),
+        });
+      }
+
+      if (sub === 'admin/scene-levels/check-embed' && method === 'POST') {
+        const body = (await request.json()) as { url?: string; videoId?: string; levelId?: string };
+        const result = await checkYouTubeEmbedServer(String(body.url || body.videoId || ''));
+        if (body.levelId) {
+          const now = new Date().toISOString();
+          await env.DB.prepare(
+            'UPDATE scene_levels SET embed_status = ?, embed_note = ?, updated_at = ? WHERE id = ?'
+          )
+            .bind(result.status, result.note, now, String(body.levelId))
+            .run();
+        }
+        return json(result);
+      }
+
+      if (sub === 'admin/scene-levels/reorder' && method === 'POST') {
+        const body = (await request.json()) as { orderedIds?: string[] };
+        const ids = Array.isArray(body.orderedIds) ? body.orderedIds.map((x) => String(x)).filter(Boolean) : [];
+        const now = new Date().toISOString();
+        for (let i = 0; i < ids.length; i++) {
+          await env.DB.prepare('UPDATE scene_levels SET order_index = ?, updated_at = ? WHERE id = ?')
+            .bind(i + 1, now, ids[i])
+            .run();
+        }
+        return json({ ok: true, count: ids.length });
+      }
+
+      if (sub === 'admin/scene-levels/test-all' && method === 'POST') {
+        await ensureSceneLevelsSeeded(env.DB);
+        const { results: lvlRows } = await env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>();
+        const { results: lineRows } = await env.DB.prepare('SELECT * FROM scene_lines ORDER BY level_id ASC, line_index ASC').all<Record<string, unknown>>();
+        const byLevel = new Map<string, Array<Record<string, unknown>>>();
+        for (const lr of lineRows) {
+          const lid = String(lr.level_id);
+          const list = byLevel.get(lid) || [];
+          list.push(lr);
+          byLevel.set(lid, list);
+        }
+        const results = lvlRows.map((r) => {
+          const level = mapSceneLevelRow(r, byLevel.get(String(r.id)) || []);
+          const check = validateSceneLevelServer(level);
+          return {
+            levelId: level.id,
+            title: level.title,
+            ok: check.ok,
+            status: level.status,
+            published: level.published,
+            embedStatus: level.embedStatus,
+            lineCount: level.lines.length,
+            issues: check.issues,
+          };
+        });
+        return json({ ok: true, results, passing: results.filter((x) => x.ok).length, total: results.length });
+      }
+
+      if (sub === 'admin/scene-levels' && method === 'POST') {
+        await ensureSceneLevelsSeeded(env.DB);
+        const body = (await request.json()) as Partial<ServerSceneLevel>;
+        const id = String(body.id || uid('scene')).trim().slice(0, 80);
+        const existing = await loadSceneLevelWithLines(env.DB, id);
+        const slug = String(body.slug || existing?.slug || `${id}-${String(body.title || 'scene').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}`)
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 80);
+        const title = String(body.title || existing?.title || '').trim().slice(0, 140);
+        if (!title) return json({ error: 'TITLE_REQUIRED' }, 400);
+        const provider = body.provider === 'html5' || body.provider === 'speech' ? body.provider : 'youtube';
+        const ytId = provider === 'youtube' ? parseYouTubeIdServer(String(body.youtubeVideoId ?? body.videoUrl ?? existing?.youtubeVideoId ?? '')) : '';
+        const videoUrl =
+          provider === 'youtube' && ytId
+            ? `https://www.youtube.com/watch?v=${ytId}`
+            : String(body.videoUrl ?? existing?.videoUrl ?? '').trim().slice(0, 500);
+        const lines = Array.isArray(body.lines) ? body.lines : (existing?.lines || []);
+        const genre = String(body.genre ?? existing?.genre ?? 'Animation').trim().slice(0, 40) || 'Animation';
+        const genresRaw = Array.isArray(body.genres)
+          ? body.genres.map((g) => String(g || '').trim().slice(0, 40)).filter(Boolean)
+          : (existing?.genres || [genre]);
+        const genres = genresRaw.includes(genre) ? genresRaw : [genre, ...genresRaw];
+        const rawAge = String(body.ageRating ?? existing?.ageRating ?? 'all');
+        const ageRating: ServerSceneAgeRating = rawAge === '16+' || rawAge === '13+' ? rawAge : 'all';
+        const contentNote = String(body.contentNote ?? existing?.contentNote ?? '').trim().slice(0, 240);
+        const clipStart = Math.max(0, Number(body.clipStart ?? existing?.clipStart ?? 0));
+        const clipEnd = Math.max(0, Number(body.clipEnd ?? existing?.clipEnd ?? 0));
+        const isOriginalPractice = Boolean(body.isOriginalPractice ?? existing?.isOriginalPractice ?? false);
+        const ytChanged = Boolean(existing && existing.youtubeVideoId !== ytId);
+        const rawEmbed = ytChanged
+          ? String(body.embedStatus || 'unchecked')
+          : String(body.embedStatus ?? existing?.embedStatus ?? 'unchecked');
+        const embedStatus: ServerSceneEmbedStatus = rawEmbed === 'ok' || rawEmbed === 'failed' ? rawEmbed : 'unchecked';
+        const embedNote = String(body.embedNote ?? existing?.embedNote ?? '').slice(0, 240);
+
+        // Save genre into scene_genres if custom
+        await env.DB.prepare('INSERT OR IGNORE INTO scene_genres (name, order_index, created_at) VALUES (?, ?, ?)')
+          .bind(genre, 50, new Date().toISOString())
+          .run();
+
+        const candidate: ServerSceneLevel = {
+          id,
+          orderIndex: Number(body.orderIndex ?? existing?.orderIndex ?? 20),
+          slug,
+          title,
+          sourceFilm: String(body.sourceFilm ?? existing?.sourceFilm ?? title).slice(0, 140),
+          description: String(body.description ?? existing?.description ?? '').slice(0, 400),
+          difficulty: body.difficulty === 'medium' || body.difficulty === 'hard' ? body.difficulty : (existing?.difficulty || 'easy'),
+          blankPercent: Math.max(25, Math.min(100, Number(body.blankPercent ?? existing?.blankPercent ?? 40))),
+          genre,
+          genres,
+          ageRating,
+          contentNote,
+          clipStart,
+          clipEnd,
+          provider,
+          youtubeVideoId: ytId,
+          videoUrl,
+          embedStatus,
+          embedNote,
+          status: 'draft',
+          published: false,
+          isOriginalPractice,
+          unlockThreshold: Math.max(50, Math.min(95, Number(body.unlockThreshold ?? existing?.unlockThreshold ?? 70))),
+          durationSec: Math.max(0, Number(body.durationSec ?? existing?.durationSec ?? (clipEnd > clipStart ? Math.round(clipEnd - clipStart) : 0))),
+          tags: Array.isArray(body.tags) ? body.tags.slice(0, 10) : (existing?.tags || [genre, ageRating]),
+          lines: lines.map((ln, idx) => ({
+            id: String(ln.id || uid('sl')),
+            levelId: id,
+            lineIndex: idx,
+            startSec: Number(ln.startSec || 0),
+            endSec: Number(ln.endSec || 0),
+            speaker: String(ln.speaker || 'Speaker').slice(0, 60),
+            text: String(ln.text || '').trim().slice(0, 320),
+            blankRatio: typeof ln.blankRatio === 'number' ? ln.blankRatio : null,
+            blankWordIndices: Array.isArray(ln.blankWordIndices) ? ln.blankWordIndices : [],
+            translations: ln.translations || {},
+            hint: String(ln.hint || '').slice(0, 160),
+          })).filter((ln) => Boolean(ln.text)),
+        };
+
+        const check = validateSceneLevelServer(candidate);
+        const wantsPublish = Boolean(body.published);
+        const published = wantsPublish && check.ok;
+        const status: 'ready' | 'draft' | 'needs_source' = published ? 'ready' : check.ok ? 'ready' : 'draft';
+        const now = new Date().toISOString();
+
+        await env.DB.prepare(
+          `INSERT INTO scene_levels (id, order_index, slug, title, source_film, description, difficulty, blank_percent, genre, genres_json, age_rating, content_note, clip_start, clip_end, provider, youtube_video_id, video_url, embed_status, embed_note, status, published, is_original_practice, unlock_threshold, duration_sec, tags_json, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             order_index=excluded.order_index, title=excluded.title, source_film=excluded.source_film, description=excluded.description,
+             difficulty=excluded.difficulty, blank_percent=excluded.blank_percent, genre=excluded.genre, genres_json=excluded.genres_json,
+             age_rating=excluded.age_rating, content_note=excluded.content_note, clip_start=excluded.clip_start, clip_end=excluded.clip_end,
+             provider=excluded.provider, youtube_video_id=excluded.youtube_video_id, video_url=excluded.video_url,
+             embed_status=excluded.embed_status, embed_note=excluded.embed_note, status=excluded.status, published=excluded.published,
+             unlock_threshold=excluded.unlock_threshold, duration_sec=excluded.duration_sec, tags_json=excluded.tags_json, updated_at=excluded.updated_at`
+        )
+          .bind(
+            candidate.id,
+            candidate.orderIndex,
+            candidate.slug,
+            candidate.title,
+            candidate.sourceFilm,
+            candidate.description,
+            candidate.difficulty,
+            candidate.blankPercent,
+            candidate.genre,
+            JSON.stringify(candidate.genres),
+            candidate.ageRating,
+            candidate.contentNote,
+            candidate.clipStart,
+            candidate.clipEnd,
+            candidate.provider,
+            candidate.youtubeVideoId,
+            candidate.videoUrl,
+            candidate.embedStatus,
+            candidate.embedNote,
+            status,
+            published ? 1 : 0,
+            candidate.isOriginalPractice ? 1 : 0,
+            candidate.unlockThreshold,
+            candidate.durationSec,
+            JSON.stringify(candidate.tags),
+            now
+          )
+          .run();
+
+        if (Array.isArray(body.lines)) {
+          await env.DB.prepare('DELETE FROM scene_lines WHERE level_id = ?').bind(id).run();
+          for (let i = 0; i < candidate.lines.length; i++) {
+            const ln = candidate.lines[i];
+            await env.DB.prepare(
+              `INSERT INTO scene_lines (id, level_id, line_index, start_sec, end_sec, speaker, text, blank_ratio, blank_indices_json, translations_json, hint)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+              .bind(
+                ln.id,
+                id,
+                i,
+                ln.startSec,
+                ln.endSec,
+                ln.speaker,
+                ln.text,
+                ln.blankRatio ?? null,
+                JSON.stringify(ln.blankWordIndices || []),
+                JSON.stringify(ln.translations || {}),
+                ln.hint || ''
+              )
+              .run();
+          }
+        }
+        const saved = await loadSceneLevelWithLines(env.DB, id);
+        return json({ ok: true, level: saved, publishBlocked: wantsPublish && !check.ok, issues: check.issues });
+      }
+
+      if (sub.startsWith('admin/scene-levels/') && sub.endsWith('/replace-link') && method === 'POST') {
+        const levelId = sub.split('/')[2] || '';
+        const existing = await loadSceneLevelWithLines(env.DB, levelId);
+        if (!existing) return json({ error: 'LEVEL_NOT_FOUND' }, 404);
+        const body = (await request.json()) as { url?: string; youtubeVideoId?: string };
+        const check = await checkYouTubeEmbedServer(String(body.url || body.youtubeVideoId || ''));
+        if (!check.videoId) {
+          return json({ error: 'INVALID_YOUTUBE_URL', message: check.note }, 400);
+        }
+        // Only updates link + embed verification — preserves scene_progress, scene_attempts, and dialogue lines
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          'UPDATE scene_levels SET youtube_video_id = ?, video_url = ?, embed_status = ?, embed_note = ?, updated_at = ? WHERE id = ?'
+        )
+          .bind(check.videoId, `https://www.youtube.com/watch?v=${check.videoId}`, check.status, check.note, now, levelId)
+          .run();
+        const updated = await loadSceneLevelWithLines(env.DB, levelId);
+        return json({ ok: true, embed: check, level: updated });
+      }
+
+      if (sub.startsWith('admin/scene-levels/') && sub.endsWith('/publish') && method === 'POST') {
+        const levelId = sub.split('/')[2] || '';
+        const existing = await loadSceneLevelWithLines(env.DB, levelId);
+        if (!existing) return json({ error: 'LEVEL_NOT_FOUND' }, 404);
+        const body = (await request.json()) as { published?: boolean };
+        const publish = Boolean(body.published);
+        if (publish) {
+          const check = validateSceneLevelServer(existing);
+          if (!check.ok) {
+            return json(
+              {
+                error: 'NOT_READY_TO_PUBLISH',
+                message: check.issues[0] || 'This scene is not ready to publish yet.',
+                issues: check.issues,
+              },
+              400
+            );
+          }
+        }
+        const now = new Date().toISOString();
+        await env.DB.prepare('UPDATE scene_levels SET published = ?, status = ?, updated_at = ? WHERE id = ?')
+          .bind(publish ? 1 : 0, publish ? 'ready' : 'draft', now, levelId)
+          .run();
+        const updated = await loadSceneLevelWithLines(env.DB, levelId);
+        return json({ ok: true, level: updated });
+      }
+
+      if (sub.startsWith('admin/scene-levels/') && sub.endsWith('/import-subtitles') && method === 'POST') {
+        const levelId = sub.split('/')[2] || '';
+        const existing = await loadSceneLevelWithLines(env.DB, levelId);
+        if (!existing) return json({ error: 'LEVEL_NOT_FOUND' }, 404);
+        const body = (await request.json()) as { content?: string };
+        const parsedLines = parseSrtOrVttServer(String(body.content || ''), levelId);
+        if (parsedLines.length === 0) {
+          return json({ error: 'NO_VALID_CUES', message: 'No valid SRT/VTT timestamps found.' }, 400);
+        }
+        await env.DB.prepare('DELETE FROM scene_lines WHERE level_id = ?').bind(levelId).run();
+        for (let i = 0; i < parsedLines.length; i++) {
+          const ln = parsedLines[i];
+          await env.DB.prepare(
+            `INSERT INTO scene_lines (id, level_id, line_index, start_sec, end_sec, speaker, text, blank_ratio, blank_indices_json, translations_json, hint)
+             VALUES (?, ?, ?, ?, ?, ?, ?, NULL, '[]', '{}', '')`
+          )
+            .bind(uid('sl'), levelId, i, ln.startSec, ln.endSec, ln.speaker, ln.text)
+            .run();
+        }
+        const lastEnd = parsedLines[parsedLines.length - 1]?.endSec || 0;
+        const firstStart = parsedLines[0]?.startSec || 0;
+        const clipStart = existing.clipEnd > existing.clipStart ? existing.clipStart : firstStart;
+        const clipEnd = existing.clipEnd > existing.clipStart ? existing.clipEnd : lastEnd;
+        await env.DB.prepare('UPDATE scene_levels SET duration_sec = ?, clip_start = ?, clip_end = ?, updated_at = ? WHERE id = ?')
+          .bind(Math.ceil(lastEnd), clipStart, clipEnd, new Date().toISOString(), levelId)
+          .run();
+        const updated = await loadSceneLevelWithLines(env.DB, levelId);
+        return json({ ok: true, importedCount: parsedLines.length, level: updated });
+      }
+
+      if (sub.startsWith('admin/scene-levels/') && method === 'DELETE') {
+        const levelId = sub.split('/')[2] || '';
+        await env.DB.prepare('DELETE FROM scene_lines WHERE level_id = ?').bind(levelId).run();
+        await env.DB.prepare('DELETE FROM scene_levels WHERE id = ?').bind(levelId).run();
+        return json({ ok: true });
+      }
 
       if (sub === 'admin/overview' && method === 'GET') {
         const { results: userRows } = await env.DB.prepare("SELECT * FROM users WHERE role = 'student' ORDER BY created_at DESC").all();
@@ -1974,6 +2934,51 @@ export async function handleApiRequest(
           .bind('app_settings', JSON.stringify(next), new Date().toISOString())
           .run();
         return json({ settings: next });
+      }
+
+      if (sub === 'admin/test-ai' && method === 'POST') {
+        const caps = getCapabilities(env);
+        const provider = String(env.AI_PROVIDER || '').trim() || 'unset';
+        const model = String(env.AI_MODEL || '').trim() || 'default';
+        const baseUrl = String(env.AI_BASE_URL || '').trim();
+        const hasKey = Boolean(String(env.AI_API_KEY || '').trim());
+        if (!caps.ai.enabled) {
+          return json({
+            ok: false,
+            configured: false,
+            provider,
+            model,
+            baseUrlSet: Boolean(baseUrl),
+            hasKey,
+            latencyMs: 0,
+            error: !hasKey
+              ? 'AI_API_KEY is not set on the server.'
+              : provider === 'unset'
+                ? 'AI_PROVIDER is not set on the server.'
+                : 'AI_BASE_URL is required for custom provider.',
+          });
+        }
+        const t0 = Date.now();
+        const res = await callProviderAI(env, {
+          system: 'Reply with the single word OK.',
+          user: 'ping',
+          maxTokens: 12,
+          temperature: 0,
+          timeoutMs: 10000,
+        });
+        const latencyMs = Date.now() - t0;
+        return json({
+          ok: res.available,
+          configured: true,
+          provider: res.provider,
+          model: res.model || model,
+          baseUrlSet: Boolean(baseUrl),
+          hasKey,
+          httpStatus: res.httpStatus,
+          latencyMs,
+          reply: res.available ? res.text.slice(0, 40) : undefined,
+          error: res.available ? undefined : res.error || 'Empty response from AI provider.',
+        });
       }
     }
 

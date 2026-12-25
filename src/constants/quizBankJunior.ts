@@ -31,26 +31,26 @@ const JUNIOR_TUPLES: QTuple[] = [
   ['How ___ pages are left in your Hindi notebook?', ['much', 'many', 'little', 'less'], 1, 'Pages can be counted, so ask "how many".', 'word choice', 'fill_blank'],
 
   // Spelling (20)
-  ['Choose the correctly spelled word.', ['becoz', 'because', 'becouse', 'beacuse'], 1, 'Remember: big elephants can always understand small elephants.', 'spelling', 'spelling'],
-  ['Pick the right spelling of the fruit.', ['bananaa', 'bannana', 'banana', 'bananna'], 2, 'Simple pattern: ba-na-na.', 'spelling', 'spelling'],
-  ['Which word is spelled correctly?', ['freind', 'friend', 'frend', 'friand'], 1, '"i" comes before "e" in "friend".', 'spelling', 'spelling'],
-  ['Find the right spelling.', ['tomorow', 'tommorrow', 'tomorrow', 'tommorow'], 2, 'One "m" and two "r"s: to-mor-row.', 'spelling', 'spelling'],
-  ['Choose the correctly spelled word.', ['libary', 'library', 'librery', 'libery'], 1, 'Do not skip the first "r" in li-bra-ry.', 'spelling', 'spelling'],
-  ['Pick the correct spelling.', ['beautifull', 'beutiful', 'beautiful', 'beautifel'], 2, 'Suffix "-ful" has only one "l".', 'spelling', 'spelling'],
-  ['Which word is spelled properly?', ['beleive', 'believe', 'belive', 'beleeve'], 1, '"i" before "e" in "believe".', 'spelling', 'spelling'],
-  ['Find the correct spelling of the day.', ['Wensday', 'Wednesdy', 'Wednesday', 'Wednsday'], 2, 'Silent "d" stays inside Wed-nes-day.', 'spelling', 'spelling'],
-  ['Choose the right spelling.', ['Febuary', 'February', 'Februry', 'Febrary'], 1, 'Keep both "r"s: Feb-ru-ary.', 'spelling', 'spelling'],
-  ['Which spelling is right?', ['diffrent', 'diferent', 'different', 'differant'], 2, 'Two "f"s and "-ent": dif-fer-ent.', 'spelling', 'spelling'],
-  ['Pick the correctly spelled word.', ['bicycle', 'bycycle', 'bicycel', 'bisycle'], 0, 'Starts with "bi-" (two wheels) + "cycle".', 'spelling', 'spelling'],
-  ['Which spelling matches the school room?', ['clasroom', 'classroom', 'classrom', 'clasrom'], 1, 'Join "class" + "room" keeping double "s".', 'spelling', 'spelling'],
-  ['Choose the right spelling.', ['seperate', 'separate', 'seperete', 'saparate'], 1, 'There is "a rat" hiding in sep-a-rate.', 'spelling', 'spelling'],
-  ['Find the correct spelling.', ['suprise', 'surprise', 'surprize', 'serprise'], 1, 'Keep the first "r": sur-prise.', 'spelling', 'spelling'],
-  ['Which word is spelled correctly?', ['umbrela', 'umbrella', 'umberella', 'umbrala'], 1, 'Double "l" in um-brel-la.', 'spelling', 'spelling'],
-  ['Pick the right spelling.', ['vegatable', 'vegetable', 'vegtable', 'vegitable'], 1, 'Remember "vege-table".', 'spelling', 'spelling'],
-  ['Choose the correct spelling.', ['colur', 'colour', 'culour', 'coler'], 1, 'Indian/British English spells it "colour".', 'spelling', 'spelling'],
-  ['Which spelling is right?', ['quiet', 'qeuit', 'quiat', 'queit'], 0, 'Silent room = "quiet" (ends in -et).', 'spelling', 'spelling'],
+  ['Pick the right spelling for a word meaning "for the reason that".', ['becoz', 'because', 'becouse', 'beacuse'], 1, 'Remember: big elephants can always understand small elephants.', 'spelling', 'spelling'],
+  ['Pick the right spelling of the curved yellow fruit.', ['bananaa', 'bannana', 'banana', 'bananna'], 2, 'Simple pattern: ba-na-na.', 'spelling', 'spelling'],
+  ['Pick the right spelling for a close companion.', ['freind', 'friend', 'frend', 'friand'], 1, '"i" comes before "e" in "friend".', 'spelling', 'spelling'],
+  ['Pick the right spelling for the day after today.', ['tomorow', 'tommorrow', 'tomorrow', 'tommorow'], 2, 'One "m" and two "r"s: to-mor-row.', 'spelling', 'spelling'],
+  ['Pick the right spelling for a room full of books.', ['libary', 'library', 'librery', 'libery'], 1, 'Do not skip the first "r" in li-bra-ry.', 'spelling', 'spelling'],
+  ['Pick the right spelling meaning very pretty or lovely.', ['beautifull', 'beutiful', 'beautiful', 'beautifel'], 2, 'Suffix "-ful" has only one "l".', 'spelling', 'spelling'],
+  ['Pick the right spelling meaning to trust something is true.', ['beleive', 'believe', 'belive', 'beleeve'], 1, '"i" before "e" in "believe".', 'spelling', 'spelling'],
+  ['Pick the right spelling for the middle weekday.', ['Wensday', 'Wednesdy', 'Wednesday', 'Wednsday'], 2, 'Silent "d" stays inside Wed-nes-day.', 'spelling', 'spelling'],
+  ['Pick the right spelling for the shortest month of the year.', ['Febuary', 'February', 'Februry', 'Febrary'], 1, 'Keep both "r"s: Feb-ru-ary.', 'spelling', 'spelling'],
+  ['Pick the right spelling meaning not the same.', ['diffrent', 'diferent', 'different', 'differant'], 2, 'Two "f"s and "-ent": dif-fer-ent.', 'spelling', 'spelling'],
+  ['Pick the right spelling for a two-wheeled pedal ride.', ['bicycle', 'bycycle', 'bicycel', 'bisycle'], 0, 'Starts with "bi-" (two wheels) + "cycle".', 'spelling', 'spelling'],
+  ['Pick the right spelling for the room where students study.', ['clasroom', 'classroom', 'classrom', 'clasrom'], 1, 'Join "class" + "room" keeping double "s".', 'spelling', 'spelling'],
+  ['Pick the right spelling meaning to keep apart.', ['seperate', 'separate', 'seperete', 'saparate'], 1, 'There is "a rat" hiding in sep-a-rate.', 'spelling', 'spelling'],
+  ['Pick the right spelling for a happy unexpected event.', ['suprise', 'surprise', 'surprize', 'serprise'], 1, 'Keep the first "r": sur-prise.', 'spelling', 'spelling'],
+  ['Pick the right spelling for what shields you from rain.', ['umbrela', 'umbrella', 'umberella', 'umbrala'], 1, 'Double "l" in um-brel-la.', 'spelling', 'spelling'],
+  ['Pick the right spelling for healthy garden food like carrots.', ['vegatable', 'vegetable', 'vegtable', 'vegitable'], 1, 'Remember "vege-table".', 'spelling', 'spelling'],
+  ['Pick the right spelling in Indian English for red, blue, or green.', ['colur', 'colour', 'culour', 'coler'], 1, 'Indian/British English spells it "colour".', 'spelling', 'spelling'],
+  ['Pick the right spelling meaning calm with little noise.', ['quiet', 'qeuit', 'quiat', 'queit'], 0, 'Silent room = "quiet" (ends in -et).', 'spelling', 'spelling'],
   ['Pick the right spelling for a baby cat.', ['kiten', 'kitten', 'kittan', 'keten'], 1, 'Double "t" keeps the "i" short.', 'spelling', 'spelling'],
-  ['Choose the correctly spelled word.', ['gratefull', 'grateful', 'greatful', 'gratefal'], 1, 'Comes from "gratitude" + one "l".', 'spelling', 'spelling'],
+  ['Pick the right spelling meaning thankful and appreciative.', ['gratefull', 'grateful', 'greatful', 'gratefal'], 1, 'Comes from "gratitude" + one "l".', 'spelling', 'spelling'],
 
   // Synonyms & Antonyms (20)
   ['Which word means the same as "happy"?', ['sleepy', 'joyful', 'noisy', 'tired'], 1, '"Joyful" means full of happiness.', 'word choice', 'synonym'],
@@ -85,16 +85,16 @@ const JUNIOR_TUPLES: QTuple[] = [
   ['Someone who writes stories and books is an ___.', ['author', 'plumber', 'cobbler', 'farmer'], 0, 'Authors write books and stories.', 'word choice', 'one_word'],
   ['A person who repairs shoes is a ___.', ['carpenter', 'cobbler', 'mason', 'florist'], 1, 'A cobbler mends footwear.', 'word choice', 'one_word'],
   ['A baby frog that swims with a tail is a ___.', ['tadpole', 'joey', 'lamb', 'foal'], 0, 'Tadpoles grow legs and become frogs.', 'word choice', 'one_word'],
-  ['What does "a piece of cake" mean?', ['a birthday treat', 'very easy to do', 'too sweet', 'very hard'], 1, 'It means a task feels effortless.', 'word choice', 'idiom'],
-  ['If a teacher says "hit the books", what should you do?', ['drop your bag', 'start studying', 'close the shelf', 'draw pictures'], 1, 'It means begin studying seriously.', 'word choice', 'idiom'],
-  ['"Once in a blue moon" means something happens ___.', ['every night', 'very rarely', 'every Monday', 'very loudly'], 1, 'It describes a rare event.', 'word choice', 'idiom'],
-  ['"Hold your horses" is a polite way to say ___.', ['run faster', 'wait a moment', 'feed the horse', 'sit on the floor'], 1, 'It asks someone to slow down and pause.', 'word choice', 'idiom'],
-  ['"Under the weather" means someone feels ___.', ['wet from rain', 'slightly unwell', 'very proud', 'super sleepy'], 1, 'People say it when they have a mild cold or ache.', 'word choice', 'idiom'],
-  ['"Break a leg" is said before a stage play to wish someone ___.', ['good luck', 'a fast run', 'loud music', 'a short speech'], 0, 'A playful theatre wish for success.', 'word choice', 'idiom'],
-  ['"Spill the beans" means to ___.', ['drop lunch', 'tell a secret', 'cook dal', 'run outside'], 1, 'Revealing something kept hidden.', 'word choice', 'idiom'],
-  ['"Early bird" describes someone who ___.', ['flies kites', 'wakes up early', 'eats seeds', 'sings loudly'], 1, 'Early risers get a head start.', 'word choice', 'idiom'],
-  ['"Keep an eye on" your little brother means ___.', ['watch him carefully', 'blink at him', 'race with him', 'draw his face'], 0, 'It means look after and stay alert.', 'word choice', 'idiom'],
-  ['"Raining cats and dogs" means it is raining ___.', ['very lightly', 'very heavily', 'with rainbows', 'only indoors'], 1, 'It describes a heavy downpour.', 'word choice', 'idiom'],
+  ['What does "a piece of cake" mean?', ['a birthday treat', 'very easy to do', 'much too sweet', 'really very hard'], 1, 'It means a task feels effortless.', 'word choice', 'idiom'],
+  ['If a teacher says "hit the books", what should you do?', ['drop your heavy bag', 'start studying', 'close the wooden shelf', 'draw bright pictures'], 1, 'It means begin studying seriously.', 'word choice', 'idiom'],
+  ['"Once in a blue moon" means something happens ___.', ['every single night', 'very rarely', 'every sunny Monday', 'very loudly outside'], 1, 'It describes a rare event.', 'word choice', 'idiom'],
+  ['"Hold your horses" is a polite way to say ___.', ['run even faster', 'wait a moment', 'feed the white horse', 'sit on the tiled floor'], 1, 'It asks someone to slow down and pause.', 'word choice', 'idiom'],
+  ['"Under the weather" means someone feels ___.', ['wet from monsoon rain', 'slightly unwell', 'very proud inside', 'super sleepy today'], 1, 'People say it when they have a mild cold or ache.', 'word choice', 'idiom'],
+  ['"Break a leg" is said before a stage play to wish someone ___.', ['good luck', 'a super fast run', 'loud stage music', 'a short calm speech'], 0, 'A playful theatre wish for success.', 'word choice', 'idiom'],
+  ['"Spill the beans" means to ___.', ['drop your lunch box', 'tell a secret', 'cook warm spicy dal', 'run straight outside'], 1, 'Revealing something kept hidden.', 'word choice', 'idiom'],
+  ['"Early bird" describes someone who ___.', ['flies paper kites', 'wakes early', 'eats dry seeds', 'sings very loudly'], 1, 'Early risers get a head start.', 'word choice', 'idiom'],
+  ['"Keep an eye on" your little brother means ___.', ['watch closely', 'blink quickly at him', 'race swiftly with him', 'sketch his smiling face'], 0, 'It means look after and stay alert.', 'word choice', 'idiom'],
+  ['"Raining cats and dogs" means it is raining ___.', ['very softly outside', 'very heavily', 'with bright rainbows', 'only inside rooms'], 1, 'It describes a heavy downpour.', 'word choice', 'idiom'],
 
   // Error Spotting & Sentence Improvement (20)
   ['Spot the mistake: "He go to school by cycle every day."', ['He', 'go', 'to school', 'every day'], 1, 'Singular "He" needs "goes".', 'subject-verb', 'error_spotting'],
@@ -108,12 +108,12 @@ const JUNIOR_TUPLES: QTuple[] = [
   ['Spot the mistake: "He eats a apple after lunch."', ['He', 'eats', 'a', 'apple'], 2, 'Use "an" before the vowel sound in "apple".', 'articles', 'error_spotting'],
   ['Spot the mistake: "Neha do her homework neatly."', ['Neha', 'do', 'her homework', 'neatly'], 1, 'Singular "Neha" needs "does".', 'subject-verb', 'error_spotting'],
   ['Pick the best rewrite: "I am liking mango ice cream."', ['I like mango ice cream.', 'I likes mango ice cream.', 'I liked ice cream now.', 'I am like mango ice cream.'], 0, 'Use simple present "like" for preferences.', 'tenses', 'sentence_improvement'],
-  ['Pick the best rewrite: "Give me two breads please."', ['Give me two slices of bread.', 'Give me two bread.', 'Give two breads.', 'Give me a breads.'], 0, '"Bread" is uncountable — count slices or loaves.', 'word choice', 'sentence_improvement'],
+  ['Pick the best rewrite: "Give me two breads please."', ['Give two slices of bread.', 'Give me two bread today.', 'Give two breads right now.', 'Give me a breads please.'], 0, '"Bread" is uncountable — count slices or loaves.', 'word choice', 'sentence_improvement'],
   ['Pick the best rewrite: "Where you are going?"', ['Where are you going?', 'Where going are you?', 'Where you going?', 'Are where you going?'], 0, 'Questions put the helping verb before "you".', 'grammar', 'sentence_improvement'],
   ['Pick the best rewrite: "My hairs are long."', ['My hair is long.', 'My hair are long.', 'My hairs is long.', 'My long hairs.'], 0, 'In general, "hair" is singular and uncountable.', 'grammar', 'sentence_improvement'],
   ['Pick the best rewrite: "She returned back the book."', ['She returned the book.', 'She return back book.', 'She returning the book.', 'She back returned.'], 0, '"Returned" already means gave back.', 'word choice', 'sentence_improvement'],
   ['Which sentence is punctuated correctly?', ['"Let us play," said Ravi.', 'Let us play said Ravi.', '"Let us play said Ravi."', 'let us play, said ravi.'], 0, 'Use quotes, comma inside, and capital names.', 'grammar', 'sentence_improvement'],
-  ['Pick the polite sentence.', ['Give water.', 'Please pass me the water.', 'Water now!', 'Hey pass water.'], 1, '"Please" makes a request courteous.', 'word choice', 'sentence_improvement'],
+  ['Pick the polite sentence.', ['Give water.', 'Please pass water.', 'Water right now!', 'Hey pass my water.'], 1, '"Please" makes a request courteous.', 'word choice', 'sentence_improvement'],
   ['Fix the word order: "always / brushes / Anu / teeth / her"', ['Anu always brushes her teeth.', 'Always Anu teeth brushes her.', 'Brushes Anu always her teeth.', 'Anu brushes always teeth her.'], 0, 'Subject + always + verb + object.', 'grammar', 'para_jumble'],
   ['Put in order: "rain / brought / clouds / The / dark"', ['The dark clouds brought rain.', 'Dark the clouds rain brought.', 'Rain clouds the dark brought.', 'Brought rain dark the clouds.'], 0, 'Article + adjective + subject + verb + object.', 'grammar', 'para_jumble'],
   ['Complete the polite reply: "Thank you for the pencil!" — "___"', ['Go away.', 'You are welcome!', 'Mine only.', 'No need.'], 1, '"You are welcome!" is the kind reply to thanks.', 'word choice', 'mcq'],
@@ -129,21 +129,32 @@ const JUNIOR_TUPLES: QTuple[] = [
   ['Who is remembered as the "Father of the Nation" in India?', ['Mahatma Gandhi', 'Subhas Bose', 'Dr. Kalam', 'Nehru'], 0, 'Mahatma Gandhi led India’s peaceful freedom movement.', 'gk', 'gk'],
   ['Which sense organ helps us hear music?', ['Eyes', 'Ears', 'Nose', 'Skin'], 1, 'Ears pick up sound waves.', 'gk', 'gk'],
   ['What is the young one of a cow called?', ['Foal', 'Calf', 'Lamb', 'Kid'], 1, 'A baby cow is a calf.', 'gk', 'gk'],
-  ['According to the passage, why did Arjun wait at the gate?', ['To play cricket', 'To help his friend carry heavy books', 'To buy ice cream', 'To catch a bus'], 1, 'He noticed Vikram struggling with his art bag.', 'comprehension', 'passage', 'When the final bell rang, Arjun spotted his classmate Vikram dropping his chart paper near the stairs. Arjun quickly ran back and helped carry the heavy bundle safely to the school gate.'],
+  ['According to the passage, why did Arjun wait at the gate?', ['To play evening cricket', 'To help carry books', 'To buy cold ice cream', 'To catch a school bus'], 1, 'He noticed Vikram struggling with his art bag.', 'comprehension', 'passage', 'When the final bell rang, Arjun spotted his classmate Vikram dropping his chart paper near the stairs. Arjun quickly ran back and helped carry the heavy bundle safely to the school gate.'],
   ['What word best describes Arjun?', ['Rushing', 'Helpful', 'Noisy', 'Careless'], 1, 'He paused to lend a hand.', 'comprehension', 'passage', 'When the final bell rang, Arjun spotted his classmate Vikram dropping his chart paper near the stairs. Arjun quickly ran back and helped carry the heavy bundle safely to the school gate.'],
-  ['What did Maya plant in the balcony pot?', ['A mango tree', 'A basil (tulsi) sapling', 'A rose bush', 'Wheat seeds'], 1, 'The passage mentions a small tulsi sapling.', 'comprehension', 'passage', 'Every morning before school, Maya checked her balcony pot where she had planted a small tulsi sapling. She poured just enough water so the soil stayed damp, not muddy.'],
-  ['Why did Maya pour only a little water?', ['The jug was empty', 'So the soil stayed damp, not muddy', 'She was in a hurry', 'Her cat drank it'], 1, 'Careful watering keeps young roots healthy.', 'comprehension', 'passage', 'Every morning before school, Maya checked her balcony pot where she had planted a small tulsi sapling. She poured just enough water so the soil stayed damp, not muddy.'],
+  ['What did Maya plant in the balcony pot?', ['A tall mango tree', 'A tulsi sapling', 'A bright rose bush', 'Fresh wheat seeds'], 1, 'The passage mentions a small tulsi sapling.', 'comprehension', 'passage', 'Every morning before school, Maya checked her balcony pot where she had planted a small tulsi sapling. She poured just enough water so the soil stayed damp, not muddy.'],
+  ['Why did Maya pour only a little water?', ['The blue jug was empty', 'To keep soil damp', 'She was in a big hurry', 'Her little cat drank it'], 1, 'Careful watering keeps young roots healthy.', 'comprehension', 'passage', 'Every morning before school, Maya checked her balcony pot where she had planted a small tulsi sapling. She poured just enough water so the soil stayed damp, not muddy.'],
   ['Read the cloze line: "The sun ___ brightly over the green paddy fields."', ['shone', 'slept', 'drank', 'ran'], 0, '"Shone" fits sunlight over fields.', 'word choice', 'cloze'],
 ];
 
-export const QUIZ_BANK_JUNIOR: QuizQuestion[] = JUNIOR_TUPLES.map(([prompt, options, correctIndex, explanation, topic, format, passage], i) => ({
-  id: `q_jr_${i + 1}`,
-  prompt,
-  options,
-  correctIndex,
-  explanation,
-  topic,
-  format,
-  level: 'junior',
-  passage,
-}));
+function rotateOpts(opts: [string, string, string, string], orig: number, target: number): [string, string, string, string] {
+  const shift = (target - orig + 4) % 4;
+  if (shift === 0) return [...opts] as [string, string, string, string];
+  const out = new Array<string>(4);
+  for (let i = 0; i < 4; i++) out[(i + shift) % 4] = opts[i];
+  return out as [string, string, string, string];
+}
+
+export const QUIZ_BANK_JUNIOR: QuizQuestion[] = JUNIOR_TUPLES.map(([prompt, options, correctIndex, explanation, topic, format, passage], i) => {
+  const balancedIdx = i % 4;
+  return {
+    id: `q_jr_${i + 1}`,
+    prompt,
+    options: rotateOpts(options, correctIndex, balancedIdx),
+    correctIndex: balancedIdx,
+    explanation,
+    topic,
+    format,
+    level: 'junior',
+    passage,
+  };
+});

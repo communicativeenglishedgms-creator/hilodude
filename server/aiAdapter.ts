@@ -110,18 +110,57 @@ export interface ProviderChatResult {
   available: boolean;
   text: string;
   provider: AiProviderKind;
+  model?: string;
+  httpStatus?: number;
   error?: string;
+}
+
+function sanitizeProviderError(raw: string, apiKey: string): string {
+  let clean = String(raw || '').trim();
+  if (apiKey && apiKey.length >= 6) {
+    clean = clean.split(apiKey).join('[REDACTED]');
+  }
+  clean = clean.replace(/sk-[a-zA-Z0-9_-]{8,}/g, '[REDACTED]');
+  clean = clean.replace(/gsk_[a-zA-Z0-9_-]{8,}/g, '[REDACTED]');
+  clean = clean.replace(/\s+/g, ' ').slice(0, 220);
+  return clean;
+}
+
+async function readErrorSummary(res: Response, apiKey: string): Promise<string> {
+  try {
+    const rawText = await res.text();
+    if (!rawText) return `HTTP ${res.status}`;
+    try {
+      const parsed = JSON.parse(rawText) as { error?: { message?: string } | string; message?: string };
+      const msg =
+        typeof parsed?.error === 'string'
+          ? parsed.error
+          : parsed?.error?.message || parsed?.message || rawText;
+      return `HTTP ${res.status}: ${sanitizeProviderError(String(msg), apiKey)}`;
+    } catch {
+      return `HTTP ${res.status}: ${sanitizeProviderError(rawText, apiKey)}`;
+    }
+  } catch {
+    return `HTTP ${res.status}`;
+  }
 }
 
 export async function callProviderAI(env: ApiEnv, input: ProviderChatInput): Promise<ProviderChatResult> {
   const caps = getCapabilities(env);
   if (!caps.ai.enabled) {
-    return { available: false, text: '', provider: 'none' };
+    return { available: false, text: '', provider: 'none', error: 'AI_PROVIDER_NOT_CONFIGURED' };
   }
 
   const apiKey = String(env.AI_API_KEY || '').trim();
   const baseUrl = String(env.AI_BASE_URL || '').trim().replace(/\/+$/, '');
   const model = String(env.AI_MODEL || '').trim();
+  const effectiveModel =
+    model ||
+    (caps.ai.provider === 'anthropic'
+      ? 'claude-3-5-haiku-latest'
+      : caps.ai.provider === 'groq'
+        ? 'llama-3.1-8b-instant'
+        : 'gpt-4o-mini');
   const timeoutMs = input.timeoutMs ?? 8000;
   const temperature = typeof input.temperature === 'number' ? input.temperature : 0.4;
   const maxTokens = input.maxTokens ?? 450;
@@ -141,17 +180,32 @@ export async function callProviderAI(env: ApiEnv, input: ProviderChatInput): Pro
           'anthropic-version': '2023-06-01',
         },
         body: JSON.stringify({
-          model: model || 'claude-3-5-haiku-latest',
+          model: effectiveModel,
           max_tokens: maxTokens,
           temperature,
           system: input.system,
           messages: [{ role: 'user', content: input.user }],
         }),
       });
-      if (!res.ok) return { available: false, text: '', provider: caps.ai.provider, error: `HTTP ${res.status}` };
+      if (!res.ok) {
+        return {
+          available: false,
+          text: '',
+          provider: caps.ai.provider,
+          model: effectiveModel,
+          httpStatus: res.status,
+          error: await readErrorSummary(res, apiKey),
+        };
+      }
       const data = (await res.json()) as { content?: Array<{ type?: string; text?: string }> };
       const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text || '').join('\n').trim();
-      return { available: Boolean(text), text: sanitizeChildSafeReply(text), provider: caps.ai.provider };
+      return {
+        available: Boolean(text),
+        text: sanitizeChildSafeReply(text),
+        provider: caps.ai.provider,
+        model: effectiveModel,
+        httpStatus: res.status,
+      };
     }
 
     // OpenAI-compatible path: openai, groq, azure, custom
@@ -163,7 +217,7 @@ export async function callProviderAI(env: ApiEnv, input: ProviderChatInput): Pro
     } else if (caps.ai.provider === 'azure') {
       endpoint = baseUrl.includes('/chat/completions')
         ? baseUrl
-        : `${baseUrl}/openai/deployments/${encodeURIComponent(model || 'gpt-4o-mini')}/chat/completions?api-version=2024-06-01`;
+        : `${baseUrl}/openai/deployments/${encodeURIComponent(effectiveModel)}/chat/completions?api-version=2024-06-01`;
       headers['api-key'] = apiKey;
     } else if (caps.ai.provider === 'custom') {
       endpoint = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
@@ -174,7 +228,7 @@ export async function callProviderAI(env: ApiEnv, input: ProviderChatInput): Pro
     }
 
     const body: Record<string, unknown> = {
-      model: model || (caps.ai.provider === 'groq' ? 'llama-3.1-8b-instant' : 'gpt-4o-mini'),
+      model: effectiveModel,
       temperature,
       max_tokens: maxTokens,
       messages: [
@@ -192,18 +246,39 @@ export async function callProviderAI(env: ApiEnv, input: ProviderChatInput): Pro
       headers,
       body: JSON.stringify(body),
     });
-    if (!res.ok) return { available: false, text: '', provider: caps.ai.provider, error: `HTTP ${res.status}` };
+    if (!res.ok) {
+      return {
+        available: false,
+        text: '',
+        provider: caps.ai.provider,
+        model: effectiveModel,
+        httpStatus: res.status,
+        error: await readErrorSummary(res, apiKey),
+      };
+    }
     const data = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
     };
     const text = String(data.choices?.[0]?.message?.content || '').trim();
-    return { available: Boolean(text), text: input.jsonMode ? text : sanitizeChildSafeReply(text), provider: caps.ai.provider };
+    return {
+      available: Boolean(text),
+      text: input.jsonMode ? text : sanitizeChildSafeReply(text),
+      provider: caps.ai.provider,
+      model: effectiveModel,
+      httpStatus: res.status,
+    };
   } catch (err) {
+    const errObj = err as Error;
+    const msg =
+      errObj?.name === 'AbortError'
+        ? `Request timed out after ${timeoutMs}ms`
+        : sanitizeProviderError(errObj?.message || 'provider_error', apiKey);
     return {
       available: false,
       text: '',
       provider: caps.ai.provider,
-      error: (err as Error)?.name === 'AbortError' ? 'timeout' : 'provider_error',
+      model: effectiveModel,
+      error: msg,
     };
   } finally {
     clearTimeout(timer);
@@ -283,6 +358,8 @@ export function resolveFishVoiceId(env: ApiEnv, characterId?: string, explicitVo
     judge_harpreet: env.FISH_VOICE_ROHAN,
     judge_prof: env.FISH_VOICE_NANDHINI,
     nandhini: env.FISH_VOICE_NANDHINI,
+    judge_karthik: env.FISH_VOICE_KARTHIK,
+    karthik: env.FISH_VOICE_KARTHIK,
     judge_meera: env.FISH_VOICE_NANDHINI,
     judge_lakshmi: env.FISH_VOICE_NANDHINI,
     npc_warm: env.FISH_VOICE_NPC_WARM || env.FISH_VOICE_ANANYA,

@@ -9,6 +9,7 @@ import { InterviewSetupPage } from '@/src/pages/InterviewSetupPage';
 import { InterviewLivePage } from '@/src/pages/InterviewLivePage';
 import { ReportPage } from '@/src/pages/ReportPage';
 import { PracticePage } from '@/src/pages/PracticePage';
+import { SceneTypingPage } from '@/src/pages/SceneTypingPage';
 import { GrammarFixPage } from '@/src/pages/GrammarFixPage';
 import { ProgressPage } from '@/src/pages/ProgressPage';
 import { ProfilePage } from '@/src/pages/ProfilePage';
@@ -39,6 +40,7 @@ export default function App() {
     dismissToast,
     dismissXpToast,
     setRoute,
+    scenePlayerOpen,
   } = useAppStore();
 
   const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
@@ -136,6 +138,8 @@ export default function App() {
     view = <OnboardingPage />;
   } else if (route === 'interview-live') {
     view = <InterviewLivePage />;
+  } else if (route === 'scene-typing' && scenePlayerOpen) {
+    view = <SceneTypingPage />;
   } else {
     view = (
       <AppShell>
@@ -147,6 +151,8 @@ export default function App() {
           <ReportPage />
         ) : route === 'practice' ? (
           <PracticePage />
+        ) : route === 'scene-typing' ? (
+          <SceneTypingPage />
         ) : route === 'grammar-fix' ? (
           <GrammarFixPage />
         ) : route === 'progress' ? (

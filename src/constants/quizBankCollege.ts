@@ -90,26 +90,26 @@ const COLLEGE_TUPLES: QTuple[] = [
   ['Antonym of "volatile":', ['erratic', 'stable', 'sudden', 'tense'], 1, 'Stable remains predictable.', 'word choice', 'antonym'],
 
   // Idioms & Spelling (20)
-  ['"Devil’s advocate" refers to someone who ___.', ['breaks rules', 'argues the opposite side to test an idea', 'praises blindly', 'starts rumours'], 1, 'Useful in IIM group discussions and debates.', 'word choice', 'idiom'],
-  ['"Elephants in the room" are ___.', ['zoo animals', 'obvious tough issues everyone avoids', 'minor typos', 'rare guests'], 1, 'Clear problems silently ignored.', 'word choice', 'idiom'],
-  ['"Move the goalposts" means ___.', ['upgrade stadiums', 'change the rules unfairly mid-way', 'celebrate early', 'delegate tasks'], 1, 'Shifting targets after work began.', 'word choice', 'idiom'],
-  ['"Play it by ear" means ___.', ['learn music', 'decide steps as events unfold', 'follow a strict script', 'ignore advice'], 1, 'Flexible improvisation.', 'word choice', 'idiom'],
-  ['"Throw in the towel" means to ___.', ['dry hands', 'give up after struggle', 'win decisively', 'restart cleanly'], 1, 'Admitting defeat.', 'word choice', 'idiom'],
-  ['"A Pyrrhic victory" is a win that ___.', ['wins applause', 'comes at such high cost it feels like a loss', 'is effortless', 'breaks records'], 1, 'Named after King Pyrrhus.', 'word choice', 'idiom'],
-  ['"Red herring" means ___.', ['fresh seafood', 'a misleading clue distracting from the real issue', 'a bold warning', 'an audit error'], 1, 'Diverts attention away from the core point.', 'word choice', 'idiom'],
-  ['"Throw caution to the wind" means ___.', ['act carefully', 'ignore risk boldly', 'pause to think', 'postpone plans'], 1, 'Taking a daring leap.', 'word choice', 'idiom'],
-  ['"Burn one’s bridges" means ___.', ['build highways', 'end a relationship permanently leaving no way back', 'travel light', 'work overnight'], 1, 'Irreversible fallout.', 'word choice', 'idiom'],
-  ['"Zero-sum game" describes a situation where ___.', ['everyone wins', 'one party’s gain equals another’s loss', 'prices fall', 'rules vanish'], 1, 'Fixed pie competition.', 'word choice', 'idiom'],
-  ['Choose the correct spelling:', ['bureaucracy', 'burocracy', 'bureacracy', 'beurocracy'], 0, 'Keep "eau" from French "bureau".', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['entrepreneur', 'entreprenuer', 'enterpreneur', 'entreprener'], 0, 'Ends in "-neur".', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['conscientious', 'consciencious', 'conscientous', 'concientious'], 0, 'Science + "-tious" = conscientious.', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['questionnaire', 'questionaire', 'questionnare', 'questioneer'], 0, 'Double "n" in questionnaire.', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['miscellaneous', 'miscelaneous', 'miscellanious', 'miscellaneus'], 0, 'Double "l", ends "-eous".', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['supersede', 'supercede', 'supersed', 'superseed'], 0, 'The only English -sede word.', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['liaison', 'liason', 'liaisson', 'leaison'], 0, 'Two "i"s: li-ai-son.', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['pharaoh', 'pharoah', 'faraoh', 'pharah'], 0, '"a" before "o": phar-aoh.', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['manoeuvre', 'manuevre', 'manouver', 'manovre'], 0, 'British/Indian English keeps "oeu".', 'spelling', 'spelling'],
-  ['Choose the correct spelling:', ['exaggerate', 'exagerate', 'exagerrate', 'exageratte'], 0, 'Double "g", single "r".', 'spelling', 'spelling'],
+  ['"Devil’s advocate" refers to someone who ___.', ['breaks strict rules', 'tests an argument', 'praises others blindly', 'starts wild rumours'], 1, 'Useful in group discussions and debates.', 'word choice', 'idiom'],
+  ['"Elephants in the room" are ___.', ['large zoo animals', 'ignored tough issues', 'tiny typing mistakes', 'rare welcome guests'], 1, 'Clear problems silently ignored.', 'word choice', 'idiom'],
+  ['"Move the goalposts" means ___.', ['upgrade sports stadiums', 'change rules unfairly', 'celebrate way too early', 'delegate shared tasks'], 1, 'Shifting targets after work began.', 'word choice', 'idiom'],
+  ['"Play it by ear" means ___.', ['learn classical music', 'improvise plans', 'follow a rigid script', 'ignore helpful advice'], 1, 'Flexible improvisation.', 'word choice', 'idiom'],
+  ['"Throw in the towel" means to ___.', ['dry both wet hands', 'give up trying', 'win very decisively', 'restart cleanly now'], 1, 'Admitting defeat.', 'word choice', 'idiom'],
+  ['"A Pyrrhic victory" is a win that ___.', ['earns huge applause', 'costs too much', 'feels quite effortless', 'breaks old records'], 1, 'Named after King Pyrrhus.', 'word choice', 'idiom'],
+  ['"Red herring" means ___.', ['salted fresh seafood', 'a false clue', 'a bold safety warning', 'a minor audit error'], 1, 'Diverts attention away from the core point.', 'word choice', 'idiom'],
+  ['"Throw caution to the wind" means ___.', ['act very carefully', 'take bold risk', 'pause to think deeply', 'postpone major plans'], 1, 'Taking a daring leap.', 'word choice', 'idiom'],
+  ['"Burn one’s bridges" means ___.', ['build wide highways', 'cut off return', 'travel very lightly', 'work late overnight'], 1, 'Irreversible fallout.', 'word choice', 'idiom'],
+  ['"Zero-sum game" describes a situation where ___.', ['every player wins', 'one gain = one loss', 'retail prices drop', 'all rules vanish'], 1, 'Fixed pie competition.', 'word choice', 'idiom'],
+  ['Correct spelling for government administrative officials:', ['bureaucracy', 'burocracy', 'bureacracy', 'beurocracy'], 0, 'Keep "eau" from French "bureau".', 'spelling', 'spelling'],
+  ['Correct spelling for someone starting a new business:', ['entrepreneur', 'entreprenuer', 'enterpreneur', 'entreprener'], 0, 'Ends in "-neur".', 'spelling', 'spelling'],
+  ['Correct spelling meaning careful and duty-minded:', ['conscientious', 'consciencious', 'conscientous', 'concientious'], 0, 'Science + "-tious" = conscientious.', 'spelling', 'spelling'],
+  ['Correct spelling for a printed list of survey questions:', ['questionnaire', 'questionaire', 'questionnare', 'questioneer'], 0, 'Double "n" in questionnaire.', 'spelling', 'spelling'],
+  ['Correct spelling meaning mixed and varied:', ['miscellaneous', 'miscelaneous', 'miscellanious', 'miscellaneus'], 0, 'Double "l", ends "-eous".', 'spelling', 'spelling'],
+  ['Correct spelling meaning to replace an older rule:', ['supersede', 'supercede', 'supersed', 'superseed'], 0, 'The only English -sede word.', 'spelling', 'spelling'],
+  ['Correct spelling meaning a close link between teams:', ['liaison', 'liason', 'liaisson', 'leaison'], 0, 'Two "i"s: li-ai-son.', 'spelling', 'spelling'],
+  ['Correct spelling for an ancient Egyptian ruler:', ['pharaoh', 'pharoah', 'faraoh', 'pharah'], 0, '"a" before "o": phar-aoh.', 'spelling', 'spelling'],
+  ['Correct spelling for a careful planned movement:', ['manoeuvre', 'manuevre', 'manouver', 'manovre'], 0, 'British/Indian English keeps "oeu".', 'spelling', 'spelling'],
+  ['Correct spelling meaning to overstate something:', ['exaggerate', 'exagerate', 'exagerrate', 'exageratte'], 0, 'Double "g", single "r".', 'spelling', 'spelling'],
 
   // Para-jumbles, Cloze, RC & India/World GK (45)
   ['Para-jumble: (1) Yet speed without direction wastes effort. (2) Clear goals anchor daily habits. (3) Modern apps promise instant productivity. (4) Only then does technology actually help.', ['3-1-2-4', '2-3-1-4', '3-2-1-4', '1-3-2-4'], 0, 'Claim (3) → contrast (1) → anchor (2) → payoff (4).', 'grammar', 'para_jumble'],
@@ -127,13 +127,13 @@ const COLLEGE_TUPLES: QTuple[] = [
   ['Cloze: "The panel appreciated his honesty when he ___ to not knowing the exact statistic."', ['admitted', 'boasted', 'demanded', 'escaped'], 0, 'Candid admission earns credibility.', 'word choice', 'cloze'],
   ['Cloze: "Scaling solar power requires affordable battery storage to solve ___."', ['intermittency', 'gravity', 'friction', 'literacy'], 0, 'Sunlight varies across night and clouds.', 'word choice', 'cloze'],
   ['Cloze: "Clear writing is ultimately clear thinking made ___ on paper."', ['visible', 'heavy', 'loud', 'expensive'], 0, 'Apt metaphor for lucidity.', 'word choice', 'cloze'],
-  ['What is the author’s main claim?', ['AI replaces every teacher', 'AI handles drills while human coaches build judgement and empathy', 'Screens harm every student', 'Exams should be banned'], 1, 'Balanced division between automation and mentorship.', 'comprehension', 'passage', 'Digital tutors can grade hundreds of grammar drills in seconds and spot recurring tense errors. Yet they cannot read a student’s quiet hesitation before a big presentation or model the courage of speaking from experience. The strongest classrooms pair sharp software with attentive mentors.'],
-  ['The tone of the passage is best described as:', ['alarmist', 'balanced and pragmatic', 'sarcastic', 'indifferent'], 1, 'Recognises both tool strength and human value.', 'comprehension', 'passage', 'Digital tutors can grade hundreds of grammar drills in seconds and spot recurring tense errors. Yet they cannot read a student’s quiet hesitation before a big presentation or model the courage of speaking from experience. The strongest classrooms pair sharp software with attentive mentors.'],
-  ['Which scenario aligns with the passage?', ['Closing all schools', 'Using instant feedback tools alongside live mock reviews', 'Stopping teachers from giving notes', 'Ignoring grammar errors'], 1, 'Combines automated speed with human warmth.', 'comprehension', 'passage', 'Digital tutors can grade hundreds of grammar drills in seconds and spot recurring tense errors. Yet they cannot read a student’s quiet hesitation before a big presentation or model the courage of speaking from experience. The strongest classrooms pair sharp software with attentive mentors.'],
-  ['Why did early cities rely on stepwells in western India?', ['For decorations only', 'To harvest monsoon rainwater and stay cool through dry summers', 'For boat races', 'To mine iron'], 1, 'Smart vernacular architecture adapting to arid seasons.', 'comprehension', 'passage', 'Long before concrete reservoirs, Gujarat and Rajasthan engineered deep stone stepwells called baoris. They captured erratic monsoon runoff, cooled travellers in shaded tiers, and doubled as lively village gathering spots through harsh May droughts.'],
-  ['What modern lesson does the baori passage imply?', ['Concrete always wins', 'Traditional local designs often solve climate stress elegantly', 'Rainwater cannot be stored', 'Villages lacked engineers'], 1, 'Low-energy water wisdom still applies today.', 'comprehension', 'passage', 'Long before concrete reservoirs, Gujarat and Rajasthan engineered deep stone stepwells called baoris. They captured erratic monsoon runoff, cooled travellers in shaded tiers, and doubled as lively village gathering spots through harsh May droughts.'],
-  ['Which constitutional body oversees free and fair elections across India?', ['NITI Aayog', 'Election Commission of India', 'CAG', 'Finance Commission'], 1, 'Article 324 empowers the Election Commission.', 'gk', 'gk'],
-  ['What does "Repo Rate" refer to in RBI monetary policy?', ['Tax on imports', 'Rate at which RBI lends short-term funds to banks', 'Bank profit cap', 'Export subsidy'], 1, 'Core lever managing liquidity and inflation.', 'gk', 'gk'],
+  ['What is the author’s main claim?', ['Software replaces every teacher', 'Pair tools with mentors', 'Screens harm every student', 'Exams should be abolished'], 1, 'Balanced division between automation and mentorship.', 'comprehension', 'passage', 'Digital tutors can grade hundreds of grammar drills in seconds and spot recurring tense errors. Yet they cannot read a student’s quiet hesitation before a big presentation or model the courage of speaking from experience. The strongest classrooms pair sharp software with attentive mentors.'],
+  ['The tone of the passage is best described as:', ['alarmist', 'balanced', 'sarcastic', 'indifferent'], 1, 'Recognises both tool strength and human value.', 'comprehension', 'passage', 'Digital tutors can grade hundreds of grammar drills in seconds and spot recurring tense errors. Yet they cannot read a student’s quiet hesitation before a big presentation or model the courage of speaking from experience. The strongest classrooms pair sharp software with attentive mentors.'],
+  ['Which scenario aligns with the passage?', ['Closing every local school', 'Tools plus live coaching', 'Stopping teachers from guiding', 'Ignoring grammar errors daily'], 1, 'Combines automated speed with human warmth.', 'comprehension', 'passage', 'Digital tutors can grade hundreds of grammar drills in seconds and spot recurring tense errors. Yet they cannot read a student’s quiet hesitation before a big presentation or model the courage of speaking from experience. The strongest classrooms pair sharp software with attentive mentors.'],
+  ['Why did early cities rely on stepwells in western India?', ['For pure decoration only', 'To harvest monsoon water', 'For festive boat races', 'To mine deep iron ore'], 1, 'Smart vernacular architecture adapting to arid seasons.', 'comprehension', 'passage', 'Long before concrete reservoirs, Gujarat and Rajasthan engineered deep stone stepwells called baoris. They captured erratic monsoon runoff, cooled travellers in shaded tiers, and doubled as lively village gathering spots through harsh May droughts.'],
+  ['What modern lesson does the baori passage imply?', ['Concrete always works best', 'Local designs save water', 'Rainwater cannot be stored', 'Villages lacked engineers'], 1, 'Low-energy water wisdom still applies today.', 'comprehension', 'passage', 'Long before concrete reservoirs, Gujarat and Rajasthan engineered deep stone stepwells called baoris. They captured erratic monsoon runoff, cooled travellers in shaded tiers, and doubled as lively village gathering spots through harsh May droughts.'],
+  ['Which constitutional body oversees free and fair elections across India?', ['NITI Aayog', 'Election Commission', 'Comptroller Office', 'Finance Commission'], 1, 'Article 324 empowers the Election Commission.', 'gk', 'gk'],
+  ['What does "Repo Rate" refer to in RBI monetary policy?', ['Heavy tax on imports', 'RBI bank lending rate', 'Fixed bank profit cap', 'Export subsidy credit'], 1, 'Core lever managing liquidity and inflation.', 'gk', 'gk'],
   ['Which Indian mission studies the Sun from Lagrange Point L1?', ['Aditya-L1', 'Gaganyaan', 'Astrosat', 'PSLV-C5'], 0, 'Aditya-L1 monitors solar corona and storms.', 'gk', 'gk'],
   ['Which schedule of the Indian Constitution lists recognised official languages?', ['Seventh', 'Eighth', 'Tenth', 'Twelfth'], 1, 'The Eighth Schedule covers 22 languages.', 'gk', 'gk'],
   ['What does GDP stand for?', ['Gross Domestic Product', 'General Development Plan', 'Global Debt Pool', 'Gross Direct Profit'], 0, 'Total value of goods/services produced domestically.', 'gk', 'gk'],
@@ -143,10 +143,10 @@ const COLLEGE_TUPLES: QTuple[] = [
   ['Which river creates the Jog Falls in Karnataka?', ['Sharavathi', 'Godavari', 'Mahanadi', 'Krishna'], 0, 'Sharavathi powers India’s famous plunge waterfall.', 'gk', 'gk'],
   ['What does UPI stand for?', ['Universal Payment Index', 'Unified Payments Interface', 'United Portal India', 'Urban Pay Integration'], 1, 'Built by NPCI for instant inter-bank transfers.', 'gk', 'gk'],
   ['Which index tracks average price changes paid by urban/rural Indian households?', ['CPI', 'SENSEX', 'NIFTY', 'SLR'], 0, 'Consumer Price Index measures retail inflation.', 'gk', 'gk'],
-  ['Who chaired the Drafting Committee of India’s Constitution?', ['Rajendra Prasad', 'Dr. B.R. Ambedkar', 'Sardar Patel', 'B.N. Rau'], 1, 'Dr. Ambedkar guided the drafting process.', 'gk', 'gk'],
+  ['Who chaired the Drafting Committee of India’s Constitution?', ['Rajendra Prasad', 'B.R. Ambedkar', 'Sardar Patel', 'B.N. Rau'], 1, 'B.R. Ambedkar guided the drafting process.', 'gk', 'gk'],
   ['Which global accord targets limiting warming well below 2°C?', ['Kyoto Protocol', 'Paris Agreement', 'Geneva Convention', 'Basel Accord'], 1, 'Adopted in 2015 by nearly 200 nations.', 'gk', 'gk'],
   ['Which Indian state has the longest coastline?', ['Kerala', 'Tamil Nadu', 'Gujarat', 'Maharashtra'], 2, 'Gujarat spans roughly 1,600 km of coastline.', 'gk', 'gk'],
-  ['What does "habeas corpus" protect?', ['Property tax', 'Protection against unlawful detention', 'Voting age', 'Patent rights'], 1, 'Literally "produce the body" before a court.', 'gk', 'gk'],
+  ['What does "habeas corpus" protect?', ['Annual property tax', 'Freedom from detention', 'Minimum voting age', 'Commercial patents'], 1, 'Literally "produce the body" before a court.', 'gk', 'gk'],
   ['Which gas is primarily responsible for depleting the ozone layer?', ['CFCs', 'Oxygen', 'Helium', 'Nitrogen'], 0, 'Chlorofluorocarbons break down stratospheric ozone.', 'gk', 'gk'],
   ['Which Indian institute tops global citation impact in frugal space engineering?', ['ISRO', 'TRAI', 'SEBI', 'FSSAI'], 0, 'ISRO delivers high precision at remarkably low budgets.', 'gk', 'gk'],
   ['What is the minimum voting age in Indian general elections?', ['16', '18', '21', '25'], 1, 'Lowered to 18 by the 61st Amendment.', 'gk', 'gk'],
@@ -156,17 +156,28 @@ const COLLEGE_TUPLES: QTuple[] = [
   ['Which international body manages global monetary stability and loans?', ['WHO', 'IMF', 'UNESCO', 'WTO'], 1, 'International Monetary Fund.', 'gk', 'gk'],
   ['Which renewable source requires pumped-hydro or batteries to overcome night drops?', ['Solar', 'Geothermal', 'Biogas', 'Hydro'], 0, 'Solar output drops sharply after sunset.', 'gk', 'gk'],
   ['What is the term of a Rajya Sabha member in India?', ['Four years', 'Five years', 'Six years', 'Seven years'], 2, 'One-third retire every two years.', 'gk', 'gk'],
-  ['Which document establishes fundamental rights for Indian citizens?', ['Penal Code', 'Constitution of India', 'Companies Act', 'Census Report'], 1, 'Part III of the Constitution guarantees them.', 'gk', 'gk'],
+  ['Which document establishes fundamental rights for Indian citizens?', ['Penal Code', 'Constitution', 'Companies Act', 'Census Report'], 1, 'Part III of the Constitution guarantees them.', 'gk', 'gk'],
 ];
 
-export const QUIZ_BANK_COLLEGE: QuizQuestion[] = COLLEGE_TUPLES.map(([prompt, options, correctIndex, explanation, topic, format, passage], i) => ({
-  id: `q_co_${i + 1}`,
-  prompt,
-  options,
-  correctIndex,
-  explanation,
-  topic,
-  format,
-  level: 'college',
-  passage,
-}));
+function rotateOpts(opts: [string, string, string, string], orig: number, target: number): [string, string, string, string] {
+  const shift = (target - orig + 4) % 4;
+  if (shift === 0) return [...opts] as [string, string, string, string];
+  const out = new Array<string>(4);
+  for (let i = 0; i < 4; i++) out[(i + shift) % 4] = opts[i];
+  return out as [string, string, string, string];
+}
+
+export const QUIZ_BANK_COLLEGE: QuizQuestion[] = COLLEGE_TUPLES.map(([prompt, options, correctIndex, explanation, topic, format, passage], i) => {
+  const balancedIdx = i % 4;
+  return {
+    id: `q_co_${i + 1}`,
+    prompt,
+    options: rotateOpts(options, correctIndex, balancedIdx),
+    correctIndex: balancedIdx,
+    explanation,
+    topic,
+    format,
+    level: 'college',
+    passage,
+  };
+});

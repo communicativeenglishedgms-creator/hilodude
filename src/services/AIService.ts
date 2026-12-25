@@ -1,7 +1,9 @@
 import type {
   AvatarEmotion,
+  ClassifiedTurnResult,
   GroundedSource,
   InstituteGoal,
+  InterviewAnswerCategory,
   QuizQuestion,
   ReportTip,
   StudentLevel,
@@ -9,7 +11,6 @@ import type {
   TurnEval,
 } from '@/src/types';
 import { buildAuthHeaders } from '@/src/services/DataService';
-import { computeDeterministicTurnScore } from '@/src/services/ScoringService';
 
 export type AiSourceMode = 'provider' | 'scripted';
 
@@ -33,7 +34,7 @@ function setAiSource(mode: AiSourceMode) {
   }
 }
 
-async function callProxy<T extends { available?: boolean; source?: AiSourceMode }>(
+async function callProxy<T extends { available?: boolean; source?: string }>(
   action: string,
   payload: Record<string, unknown>,
   timeoutMs = 12000
@@ -68,6 +69,11 @@ async function callProxy<T extends { available?: boolean; source?: AiSourceMode 
 }
 
 export interface TurnAIResult {
+  category: InterviewAnswerCategory;
+  evidence_from_answer: string;
+  score: number;
+  next_action: 'followup' | 'clarify' | 'redirect' | 'next' | 'close';
+  reply: string;
   reaction: string;
   nextAction: 'followup' | 'next';
   spokenText: string;
@@ -76,6 +82,8 @@ export interface TurnAIResult {
   qualityEstimate: number;
   summaryUpdate: string;
   source?: AiSourceMode;
+  needsRetry?: boolean;
+  errorMessage?: string;
 }
 
 export interface FinalizeReportAIResult {
@@ -93,139 +101,136 @@ export interface CameraObsResult {
   notes: string;
 }
 
-const STOP_WORDS = new Set([
-  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'like', 'just',
-  'very', 'really', 'about', 'would', 'could', 'should', 'because', 'when',
-  'what', 'your', 'mine', 'they', 'them', 'their', 'there', 'here', 'been',
-  'were', 'will', 'also', 'into', 'some', 'more', 'much', 'many', 'good',
-  'nice', 'well', 'yes', 'yeah', 'okay', 'um', 'uh', 'think', 'know', 'said',
+const RUDE_PATTERN =
+  /\b(shut up|stupid|idiot|dumb|hate you|fuck|shit|bitch|asshole|bastard|loser|go away|useless)\b/i;
+
+const DONT_KNOW_PATTERN =
+  /\b(i don'?t know|idk|no idea|not sure|i have no clue|can'?t answer|cannot answer|skip this|pass on this)\b|^(uh+|um+|hmm+|nothing|pass|skip|none)\.?$/i;
+
+const CLARIFICATION_PATTERN =
+  /\b(repeat that|say that again|pardon|what do you mean|can you explain|could you clarify|didn'?t understand|don'?t understand|speak slower|rephrase)\b/i;
+
+const KEYBOARD_MASH_WORDS = new Set([
+  'asdf', 'asdfg', 'asdfgh', 'qwerty', 'zxcv', 'zxcvb', 'hjkl', 'jkl', 'blah', 'lalala', 'test', 'testing', 'abc', 'abcd', 'xyz',
 ]);
 
-function extractTopicKeyword(answer: string): string | null {
-  const words = String(answer || '')
+function looksLikeGibberish(raw: string): boolean {
+  const words = raw
     .toLowerCase()
     .replace(/[^a-z\s]/g, ' ')
     .split(/\s+/)
-    .filter((w) => w.length >= 4 && !STOP_WORDS.has(w));
-  if (words.length === 0) return null;
-  return words.sort((a, b) => b.length - a.length)[0];
+    .filter(Boolean);
+  if (words.length === 0) return true;
+  let suspect = 0;
+  for (const w of words) {
+    if (KEYBOARD_MASH_WORDS.has(w)) {
+      suspect += 1;
+      continue;
+    }
+    if (/(.)\1{3,}/.test(w)) {
+      suspect += 1;
+      continue;
+    }
+    if (w.length >= 4 && !/[aeiouy]/.test(w)) {
+      suspect += 1;
+    }
+  }
+  return suspect > 0 && suspect / words.length >= 0.5;
 }
 
-function buildScriptedTurn(params: {
-  level: StudentLevel;
+/**
+ * Honest deterministic pre-classifier for clear non-answer categories.
+ * NEVER praises silence, gibberish, rude messages, "I don't know", or clarification requests.
+ * Returns null for substantive answers so they can be strictly graded by the server AI provider.
+ */
+export function preClassifyInterviewAnswer(params: {
+  question: string;
   studentAnswer: string;
-  allowFollowUp: boolean;
+  level: StudentLevel;
   nextBankQuestion: string;
   summary: string;
-}): TurnAIResult {
+}): ClassifiedTurnResult | null {
   const raw = String(params.studentAnswer || '').trim();
   const words = raw.split(/\s+/).filter(Boolean);
   const isJunior = params.level === 'junior';
 
-  // Silence or skipped
   if (!raw || words.length === 0) {
-    const reaction = isJunior
-      ? 'No worries at all! Let us try another fun question.'
-      : 'That is okay — take a calm breath and let us move to the next question.';
     return {
-      reaction,
-      nextAction: 'next',
-      spokenText: `${reaction} ${params.nextBankQuestion}`,
-      questionOnly: params.nextBankQuestion,
-      emotion: 'encouraging',
-      qualityEstimate: 2,
+      category: 'silence',
+      evidence_from_answer: '(No spoken or typed answer received)',
+      score: 0,
+      next_action: 'next',
+      reply: isJunior
+        ? 'No problem — I did not hear an answer that time. Let us try the next question.'
+        : 'I did not hear a response on that question, so I scored it 0. Let us move forward.',
+      emotion: 'neutral',
       summaryUpdate: params.summary,
-      source: 'scripted',
+      source: 'rule-based',
     };
   }
 
-  // Unclear / gibberish / filler only
-  if (/^(uh+|um+|hmm+|idk|i don'?t know|nothing|pass|skip|no idea|not sure)\.?$/i.test(raw)) {
-    const reaction = isJunior
-      ? 'That is totally fine! We can skip this one and talk about something fun.'
-      : 'No problem at all. Let us try a different question so you can shine.';
+  if (RUDE_PATTERN.test(raw)) {
     return {
-      reaction,
-      nextAction: 'next',
-      spokenText: `${reaction} ${params.nextBankQuestion}`,
-      questionOnly: params.nextBankQuestion,
+      category: 'rude',
+      evidence_from_answer: `Flagged disrespectful phrasing in: "${raw.slice(0, 80)}"`,
+      score: 0,
+      next_action: 'redirect',
+      reply: isJunior
+        ? 'Let us use kind, respectful words in our practice room. Please try answering again politely.'
+        : 'Please keep our conversation respectful. In a real interview, rude language ends the round immediately. Please rephrase politely.',
+      emotion: 'concerned',
+      summaryUpdate: `${params.summary} [Redirected disrespectful tone.]`.slice(-400),
+      source: 'rule-based',
+    };
+  }
+
+  if (CLARIFICATION_PATTERN.test(raw)) {
+    return {
+      category: 'clarification',
+      evidence_from_answer: `Asked to clarify or repeat: "${raw.slice(0, 80)}"`,
+      score: 4,
+      next_action: 'clarify',
+      reply: isJunior
+        ? `Of course! In simple words: ${params.question}`
+        : `Happy to repeat clearly: ${params.question}`,
       emotion: 'encouraging',
-      qualityEstimate: 3,
       summaryUpdate: params.summary,
-      source: 'scripted',
+      source: 'rule-based',
     };
   }
 
-  const keyword = extractTopicKeyword(raw);
-
-  // One-word or very short answer: gently ask them to say one more sentence (if follow-up allowed)
-  if (words.length <= 2) {
-    if (params.allowFollowUp && keyword) {
-      const followUp = isJunior
-        ? `Ooh, ${keyword}! Can you tell me one tiny reason why you like ${keyword}?`
-        : `You mentioned ${keyword}. Could you tell me one short sentence about why that matters to you?`;
-      return {
-        reaction: isJunior ? `I heard ${keyword}!` : 'Thank you for starting.',
-        nextAction: 'followup',
-        spokenText: followUp,
-        questionOnly: followUp,
-        emotion: 'pleased',
-        qualityEstimate: 4,
-        summaryUpdate: `${params.summary} Mentioned ${keyword}.`.slice(-380),
-        source: 'scripted',
-      };
-    }
-    const reaction = isJunior
-      ? `Nice answer! ${keyword ? `I like that you said ${keyword}.` : ''}`
-      : 'Thank you for answering briefly.';
+  if (DONT_KNOW_PATTERN.test(raw)) {
     return {
-      reaction,
-      nextAction: 'next',
-      spokenText: `${reaction} ${params.nextBankQuestion}`,
-      questionOnly: params.nextBankQuestion,
-      emotion: 'encouraging',
-      qualityEstimate: 4,
+      category: 'dont_know',
+      evidence_from_answer: `Explicitly stated unsure / skipped: "${raw.slice(0, 80)}"`,
+      score: 1,
+      next_action: 'next',
+      reply: isJunior
+        ? 'Thank you for being honest! We will skip this one and try a different question.'
+        : 'Thanks for saying honestly that you are unsure. I cannot give points for a skipped answer, so let us move on.',
+      emotion: 'neutral',
+      summaryUpdate: `${params.summary} [Unsure/skipped previous question.]`.slice(-400),
+      source: 'rule-based',
+    };
+  }
+
+  if (looksLikeGibberish(raw)) {
+    return {
+      category: 'off-topic',
+      evidence_from_answer: `Unintelligible / random text detected: "${raw.slice(0, 80)}"`,
+      score: 0,
+      next_action: 'redirect',
+      reply: isJunior
+        ? 'That sounded scrambled! Could you say a real short sentence answering my question?'
+        : 'That reply looks like random or unclear text rather than an answer to the question. Please give a clear answer.',
+      emotion: 'thoughtful',
       summaryUpdate: params.summary,
-      source: 'scripted',
+      source: 'rule-based',
     };
   }
 
-  // Real answer: echo a real keyword from what the learner actually said
-  if (params.allowFollowUp && keyword && words.length >= 6) {
-    const q = isJunior
-      ? `Wow, you told me about ${keyword}! Who do you share that with?`
-      : `You mentioned ${keyword}. What is one example or lesson you took from that?`;
-    const reaction = isJunior ? 'That sounds so fun!' : 'Thank you — that is a clear point.';
-    return {
-      reaction,
-      nextAction: 'followup',
-      spokenText: `${reaction} ${q}`,
-      questionOnly: q,
-      emotion: 'pleased',
-      qualityEstimate: 7,
-      summaryUpdate: `${params.summary} Spoke about ${keyword}.`.slice(-380),
-      source: 'scripted',
-    };
-  }
-
-  const reaction = keyword
-    ? isJunior
-      ? `Thanks for telling me about ${keyword}!`
-      : `Thank you for sharing your thoughts about ${keyword}.`
-    : isJunior
-      ? 'Great job speaking!'
-      : 'Thank you for that clear answer.';
-
-  return {
-    reaction,
-    nextAction: 'next',
-    spokenText: `${reaction} ${params.nextBankQuestion}`,
-    questionOnly: params.nextBankQuestion,
-    emotion: words.length >= 10 ? 'pleased' : 'encouraging',
-    qualityEstimate: Math.min(9, Math.max(4, Math.round(words.length / 4) + 3)),
-    summaryUpdate: `${params.summary} ${keyword ? `Talked about ${keyword}.` : ''}`.slice(-380),
-    source: 'scripted',
-  };
+  // Real words present -> pass through to strict server AI classification (NO fake praise fallback!)
+  return null;
 }
 
 export const AIService = {
@@ -240,53 +245,118 @@ export const AIService = {
     summary: string;
     studentAnswer: string;
     nextBankQuestion: string;
+    currentQuestion?: string;
     askedQuestions?: string[];
     interviewerStyle?: string;
+    strictness?: string;
   }): Promise<TurnAIResult> {
-    const remote = await callProxy<TurnAIResult & { available?: boolean }>('turn', params, 10000);
-    if (remote && remote.questionOnly) {
-      return { ...remote, source: 'provider' };
+    // 1. Check honest deterministic categories first (silence, rude, clarification, dont_know, gibberish)
+    const pre = preClassifyInterviewAnswer({
+      question: params.currentQuestion || params.nextBankQuestion,
+      studentAnswer: params.studentAnswer,
+      level: params.level,
+      nextBankQuestion: params.nextBankQuestion,
+      summary: params.summary,
+    });
+    if (pre) {
+      const stayOnQuestion = pre.next_action === 'clarify' || pre.next_action === 'redirect';
+      const targetQ = stayOnQuestion
+        ? params.currentQuestion || params.nextBankQuestion
+        : params.nextBankQuestion;
+      return {
+        ...pre,
+        reaction: pre.reply,
+        nextAction: stayOnQuestion ? 'followup' : 'next',
+        spokenText: stayOnQuestion ? pre.reply : `${pre.reply} ${targetQ}`,
+        questionOnly: targetQ,
+        qualityEstimate: pre.score,
+        summaryUpdate: pre.summaryUpdate || params.summary,
+        source: 'scripted',
+      };
     }
-    return buildScriptedTurn(params);
+
+    // 2. Real substantive answer -> MUST use server AI classifier. Never fake praise if unavailable!
+    const remote = await callProxy<TurnAIResult & { available?: boolean }>('turn', params, 12000);
+    if (remote && remote.available !== false && remote.category) {
+      const reply = remote.reply || remote.reaction || '';
+      const qOnly = remote.questionOnly || params.nextBankQuestion;
+      return {
+        ...remote,
+        reply,
+        reaction: remote.reaction || reply,
+        spokenText: remote.spokenText || `${reply} ${qOnly}`.trim(),
+        questionOnly: qOnly,
+        qualityEstimate: remote.score ?? remote.qualityEstimate ?? 0,
+        nextAction: remote.next_action === 'followup' || remote.next_action === 'clarify' || remote.next_action === 'redirect' ? 'followup' : 'next',
+        source: 'provider',
+        needsRetry: false,
+      };
+    }
+
+    // 3. Honest failure state (NO fake praise, NO invented score!)
+    return {
+      category: 'vague',
+      evidence_from_answer: 'AI grading service is unavailable right now.',
+      score: 0,
+      next_action: 'redirect',
+      reply: 'Live answer grading could not connect right now. Tap Retry to grade this answer honestly — no fake praise was saved.',
+      reaction: 'Grading unavailable — tap Retry.',
+      nextAction: 'next',
+      spokenText: '',
+      questionOnly: params.nextBankQuestion,
+      emotion: 'thoughtful',
+      qualityEstimate: 0,
+      summaryUpdate: params.summary,
+      source: 'scripted',
+      needsRetry: true,
+      errorMessage: 'Server AI provider is not configured or timed out. Add AI_PROVIDER + AI_API_KEY on the server, or tap Retry.',
+    };
   },
 
   async getHint(question: string, level?: StudentLevel): Promise<string> {
     const r = await callProxy<{ text?: string; available?: boolean }>('hint', { question }, 7000);
     if (r?.text) return r.text;
     if (level === 'junior') {
-      return 'Try starting with: "I really like..." and say one fun thing!';
+      return 'Try starting with: "I really like..." and give one clear reason.';
     }
-    return 'Start with one clear sentence ("In my experience..." or "I prefer..."), then give one short example.';
+    return 'Start with a direct answer to the question, then support it with one specific example.';
   },
 
   async evalTurn(level: StudentLevel, question: string, answer: string): Promise<TurnEval | null> {
     const clean = answer.trim();
-    if (!clean) return null;
-    const remote = await callProxy<TurnEval & { available?: boolean }>(
+    const pre = preClassifyInterviewAnswer({
+      question,
+      studentAnswer: clean,
+      level,
+      nextBankQuestion: '',
+      summary: '',
+    });
+    if (pre) {
+      return {
+        score: pre.score,
+        mistakes: [],
+        note: `${pre.category}: ${pre.evidence_from_answer}`,
+        modelAnswer: '',
+      };
+    }
+
+    const remote = await callProxy<TurnEval & { available?: boolean; evidence_from_answer?: string; category?: string }>(
       'eval-turn',
       { level, question, answer: clean },
-      10000
+      12000
     );
     if (remote && typeof remote.score === 'number') {
-      return remote;
+      return {
+        score: remote.score,
+        mistakes: Array.isArray(remote.mistakes) ? remote.mistakes : [],
+        note: remote.evidence_from_answer
+          ? `[${remote.category || 'graded'}] ${remote.evidence_from_answer} — ${remote.note || ''}`
+          : remote.note || '',
+        modelAnswer: remote.modelAnswer || '',
+      };
     }
-    // Honest deterministic scripted evaluation (no fake AI claim)
-    const det = computeDeterministicTurnScore(question, clean, level);
-    const words = clean.split(/\s+/).filter(Boolean);
-    const note =
-      words.length < 4
-        ? 'Try adding one more short sentence to share a clear reason or example.'
-        : 'Clear effort! Keep speaking in steady, complete sentences.';
-    const improved =
-      words.length < 4
-        ? `For example: "${clean.replace(/\.$/, '')}, because it helps me learn and enjoy my day."`
-        : clean;
-    return {
-      score: det,
-      mistakes: [],
-      note,
-      modelAnswer: improved,
-    };
+    // Honest null when AI grading is unavailable (NEVER return fake encouraging text!)
+    return null;
   },
 
   async finalizeReport(payload: {
@@ -329,10 +399,7 @@ export const AIService = {
       return { advice: remote.advice, sources: remote.sources || [], source: 'provider' };
     }
     return {
-      advice:
-        level === 'junior'
-          ? 'Speak slowly, smile, and answer in one or two happy full sentences. Great listening makes great speaking!'
-          : 'Pause briefly before answering, structure your point with one concrete example, and finish cleanly instead of trailing off.',
+      advice: 'Connect a server AI provider (AI_PROVIDER + AI_API_KEY) for live personalized interview coaching.',
       sources: [],
       source: 'scripted',
     };

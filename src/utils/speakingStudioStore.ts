@@ -53,7 +53,16 @@ export interface SpeakingStudioState {
   soundPairsMastered: string[];
 }
 
+import { DataService } from '@/src/services/DataService';
+
 const STORAGE_KEY = 'hilodude_speaking_studio_v1';
+let activeStudioUserId: string | null = null;
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function userStorageKey(userId?: string | null): string {
+  const uid = (userId ?? activeStudioUserId ?? '').trim();
+  return uid ? `${STORAGE_KEY}:${uid.replace(/[^a-zA-Z0-9_-]/g, '_')}` : STORAGE_KEY;
+}
 
 const DEFAULT_WORDS: WordBankEntry[] = [
   {
@@ -103,31 +112,105 @@ function emptyState(): SpeakingStudioState {
   };
 }
 
+function normalizeStudioState(parsed: Partial<SpeakingStudioState> | null | undefined): SpeakingStudioState {
+  if (!parsed || typeof parsed !== 'object') return emptyState();
+  return {
+    completedCounts: parsed.completedCounts || {},
+    totalSessions: Number(parsed.totalSessions || 0),
+    totalMinutes: Number(parsed.totalMinutes || 0),
+    lastPracticedISO: String(parsed.lastPracticedISO || ''),
+    wordBank: Array.isArray(parsed.wordBank) && parsed.wordBank.length > 0 ? parsed.wordBank : DEFAULT_WORDS,
+    weeklyChecks: Array.isArray(parsed.weeklyChecks) ? parsed.weeklyChecks : [],
+    soundPairsMastered: Array.isArray(parsed.soundPairsMastered) ? parsed.soundPairsMastered : [],
+  };
+}
+
+function mergeStudioStates(local: SpeakingStudioState, remote: SpeakingStudioState): SpeakingStudioState {
+  const counts: Partial<Record<StudioFeatureId, number>> = { ...remote.completedCounts };
+  for (const [k, v] of Object.entries(local.completedCounts)) {
+    const key = k as StudioFeatureId;
+    counts[key] = Math.max(Number(counts[key] || 0), Number(v || 0));
+  }
+  const wordMap = new Map<string, WordBankEntry>();
+  for (const w of [...remote.wordBank, ...local.wordBank]) {
+    const k = w.word.toLowerCase();
+    const prev = wordMap.get(k);
+    if (!prev || (w.reviewsDone || 0) >= (prev.reviewsDone || 0)) {
+      wordMap.set(k, w);
+    }
+  }
+  const checkMap = new Map<string, WeeklyCheckEntry>();
+  for (const c of [...remote.weeklyChecks, ...local.weeklyChecks]) {
+    checkMap.set(c.id, c);
+  }
+  const mastered = Array.from(new Set([...remote.soundPairsMastered, ...local.soundPairsMastered]));
+  return {
+    completedCounts: counts,
+    totalSessions: Math.max(local.totalSessions, remote.totalSessions),
+    totalMinutes: Math.max(local.totalMinutes, remote.totalMinutes),
+    lastPracticedISO: local.lastPracticedISO >= remote.lastPracticedISO ? local.lastPracticedISO : remote.lastPracticedISO,
+    wordBank: Array.from(wordMap.values()).slice(0, 120),
+    weeklyChecks: Array.from(checkMap.values())
+      .sort((a, b) => (b.dateISO || '').localeCompare(a.dateISO || ''))
+      .slice(0, 24),
+    soundPairsMastered: mastered,
+  };
+}
+
+export function setActiveStudioUser(userId: string | null): void {
+  activeStudioUserId = userId ? userId.trim() : null;
+}
+
+export async function hydrateStudioFromAccount(userId: string | null): Promise<SpeakingStudioState> {
+  setActiveStudioUser(userId);
+  const local = loadStudioState();
+  if (!userId || typeof window === 'undefined') return local;
+  try {
+    const res = await DataService.getPracticeState();
+    if (res?.state && typeof res.state === 'object') {
+      const remote = normalizeStudioState(res.state as Partial<SpeakingStudioState>);
+      const merged = mergeStudioStates(local, remote);
+      saveStudioState(merged, false);
+      return merged;
+    }
+    if (local.totalSessions > 0 || local.weeklyChecks.length > 0 || local.wordBank.length > DEFAULT_WORDS.length) {
+      void DataService.savePracticeState(local).catch(() => {});
+    }
+  } catch {
+    // offline or unauthenticated — keep local cache cleanly
+  }
+  return local;
+}
+
+function scheduleRemoteSync(state: SpeakingStudioState): void {
+  if (!activeStudioUserId || typeof window === 'undefined') return;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    void DataService.savePracticeState(state).catch(() => {
+      // queued automatically by DataService when offline
+    });
+  }, 600);
+}
+
 export function loadStudioState(): SpeakingStudioState {
   if (typeof window === 'undefined') return emptyState();
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(userStorageKey()) || window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyState();
-    const parsed = JSON.parse(raw) as Partial<SpeakingStudioState>;
-    return {
-      completedCounts: parsed.completedCounts || {},
-      totalSessions: Number(parsed.totalSessions || 0),
-      totalMinutes: Number(parsed.totalMinutes || 0),
-      lastPracticedISO: String(parsed.lastPracticedISO || ''),
-      wordBank: Array.isArray(parsed.wordBank) && parsed.wordBank.length > 0 ? parsed.wordBank : DEFAULT_WORDS,
-      weeklyChecks: Array.isArray(parsed.weeklyChecks) ? parsed.weeklyChecks : [],
-      soundPairsMastered: Array.isArray(parsed.soundPairsMastered) ? parsed.soundPairsMastered : [],
-    };
+    return normalizeStudioState(JSON.parse(raw) as Partial<SpeakingStudioState>);
   } catch {
     return emptyState();
   }
 }
 
-export function saveStudioState(state: SpeakingStudioState): void {
+export function saveStudioState(state: SpeakingStudioState, syncToServer = true): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(userStorageKey(), JSON.stringify(state));
     window.dispatchEvent(new CustomEvent('hilodude:studio-updated'));
+    if (syncToServer) {
+      scheduleRemoteSync(state);
+    }
   } catch {
     // ignore storage quota errors
   }

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Captions,
+  CaptionsOff,
   Flag,
+  GitCompareArrows,
   Lightbulb,
   Keyboard,
   Mic,
@@ -10,6 +13,7 @@ import {
   Send,
   SkipForward,
   Sliders,
+  Timer,
   Turtle,
   X,
 } from 'lucide-react';
@@ -22,12 +26,16 @@ import type {
 } from '@/src/types';
 import { JUDGES } from '@/src/constants/config';
 import { WaitingHallScene } from '@/src/components/InterviewRoom/WaitingHallScene';
+import { InterviewPictureCard } from '@/src/components/InterviewRoom/InterviewPictureCard';
 import {
+  buildInterviewerReply,
   createInterviewEngineState,
   interviewEngineReducer,
   loadRecentQuestionHistory,
   recordSessionQuestionHistory,
   type InterviewEngineState,
+  type InterviewRoundKind,
+  type PictureSceneId,
 } from '@/src/services/InterviewEngine';
 import type { SoundCueType } from '@/src/components/Avatar/GestureScheduler';
 import { useAppStore } from '@/src/store/useAppStore';
@@ -46,6 +54,17 @@ import { recordWinOutcome } from '@/src/services/HatTrickService';
 import { VoiceClarityCheck } from '@/src/components/InterviewRoom/VoiceClarityCheck';
 import { IllustratedOffice } from '@/src/components/InterviewRoom/IllustratedOffice';
 import { useKeyboardShortcuts } from '@/src/hooks/useKeyboardShortcuts';
+
+const TRANSITION_LINES = [
+  'Thank you. Let us move on.',
+  'Appreciate you sharing that. Next,',
+  'Got it. Here is my next question.',
+  'All right, let us try one more.',
+];
+
+function pickTransition(idx: number): string {
+  return TRANSITION_LINES[idx % TRANSITION_LINES.length];
+}
 
 function greetingForHour(): string {
   const h = new Date().getHours();
@@ -79,8 +98,19 @@ export function InterviewLivePage() {
   const [qIndex, setQIndex] = useState<number>(setup?.resumeInterview?.currentIndex || 0);
   const [currentQuestion, setCurrentQuestion] = useState<string>('');
   const [spokenSubtitle, setSpokenSubtitle] = useState<string>('');
+  const [revealedWordCount, setRevealedWordCount] = useState<number>(999);
+  const [captionsOn, setCaptionsOn] = useState<boolean>(true);
+  const [lookingAtFile, setLookingAtFile] = useState<boolean>(!isResuming);
   const [summary, setSummary] = useState<string>(setup?.resumeInterview?.summary || '');
   const [reactionBanner, setReactionBanner] = useState<string>('');
+  const [lastClassification, setLastClassification] = useState<{
+    category: string;
+    evidence: string;
+    score: number;
+    needsRetry?: boolean;
+    errorMessage?: string;
+    retryArgs?: { nextIdx: number; lastAnswer: string; turns: InterviewTurnRecord[]; explicitSkip: boolean; usedHint: boolean; silence: number };
+  } | null>(null);
 
   const [activity, setActivity] = useState<AvatarActivity>('idle');
   const [emotion, setEmotion] = useState<AvatarEmotion>('neutral');
@@ -104,14 +134,27 @@ export function InterviewLivePage() {
   const [showMicCheck, setShowMicCheck] = useState(false);
   const [showReportConfirm, setShowReportConfirm] = useState(false);
   const [reportSubmitting, setReportSubmitting] = useState(false);
-  const [voiceMode, setVoiceMode] = useState<VoiceMode>(() => SpeechService.getVoiceMode());
+
+  // Round metadata & learner practice tools (Thinking timer, Retry one answer, Compare with last attempt)
+  const interviewTrack = setup?.interviewTrack || (user?.level === 'junior' ? 'school' : user?.level === 'school' ? 'school' : 'college');
+  const [currentRound, setCurrentRound] = useState<InterviewRoundKind>('warmup');
+  const [pictureScene, setPictureScene] = useState<PictureSceneId | undefined>(undefined);
+  const [roleplayBrief, setRoleplayBrief] = useState<string>('');
+  const [thinkSecLeft, setThinkSecLeft] = useState<number>(0);
+  const [thinkDuration, setThinkDuration] = useState<15 | 30>(15);
+  const [previousAttempt, setPreviousAttempt] = useState<{ question: string; text: string; wordCount: number; fillers: number } | null>(null);
+  const [latestAttempt, setLatestAttempt] = useState<{ question: string; text: string; wordCount: number; fillers: number } | null>(null);
+  const [showCompare, setShowCompare] = useState(false);
+
+  const [, setVoiceMode] = useState<VoiceMode>(() => SpeechService.getVoiceMode());
   const [voiceNotice, setVoiceNotice] = useState<{ reason: string; message: string } | null>(() =>
     SpeechService.getLastFallbackNotice()
   );
-  const [aiSource, setAiSource] = useState<AiSourceMode>(() => getLastAiSource());
+  const [, setAiSource] = useState<AiSourceMode>(() => getLastAiSource());
   const [finishing, setFinishing] = useState(false);
   const [cameraNotes] = useState<CameraObservation[]>(setup?.resumeInterview?.cameraNotes || []);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const subtitleTimerRef = useRef<number | null>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -226,9 +269,29 @@ export function InterviewLivePage() {
 
   const speakLine = useCallback(
     (text: string, nextEmotion: AvatarEmotion = 'neutral', onDone?: () => void, slow = false) => {
+      if (subtitleTimerRef.current) {
+        window.clearInterval(subtitleTimerRef.current);
+        subtitleTimerRef.current = null;
+      }
       setEmotion(nextEmotion);
       setActivity('speaking');
       setSpokenSubtitle(text);
+      const words = text.trim().split(/\s+/).filter(Boolean);
+      if (reducedMotion || words.length <= 2) {
+        setRevealedWordCount(words.length);
+      } else {
+        setRevealedWordCount(1);
+        const msPerWord = slow ? 470 : 320;
+        let count = 1;
+        subtitleTimerRef.current = window.setInterval(() => {
+          count += 1;
+          setRevealedWordCount(count);
+          if (count >= words.length && subtitleTimerRef.current) {
+            window.clearInterval(subtitleTimerRef.current);
+            subtitleTimerRef.current = null;
+          }
+        }, msPerWord);
+      }
       SpeechService.speak(text, {
         voiceProfileId: judgeId,
         pitch: judge.voicePitch,
@@ -241,14 +304,25 @@ export function InterviewLivePage() {
           judgeId === 'judge_lakshmi',
         onViseme: setViseme,
         onEnd: () => {
+          if (subtitleTimerRef.current) {
+            window.clearInterval(subtitleTimerRef.current);
+            subtitleTimerRef.current = null;
+          }
+          setRevealedWordCount(words.length);
           setViseme('closed');
           setActivity('idle');
           onDone?.();
         },
       });
     },
-    [judge.voicePitch, judge.voiceRate, judgeId]
+    [judge.voicePitch, judge.voiceRate, judgeId, reducedMotion]
   );
+
+  useEffect(() => {
+    return () => {
+      if (subtitleTimerRef.current) window.clearInterval(subtitleTimerRef.current);
+    };
+  }, []);
 
   // Initialize structured InterviewEngine & DB row once WaitingHall completes
   useEffect(() => {
@@ -256,21 +330,40 @@ export function InterviewLivePage() {
     startedRef.current = true;
 
     void (async () => {
-      const recentHistory = loadRecentQuestionHistory(5);
+      const localHistory = loadRecentQuestionHistory(5);
+      let serverHistory: string[] = [];
+      try {
+        const res = await DataService.getInterviewSeen(interviewTrack);
+        if (Array.isArray(res?.items)) {
+          serverHistory = res.items.map((it) => it.questionText).filter(Boolean);
+        }
+      } catch {
+        // offline fallback — localHistory still prevents repeats
+      }
+      const recentHistory = Array.from(new Set([...localHistory, ...serverHistory]));
       const localSessionId = setup.resumeInterview?.id || uid('sess');
 
       const initialEngine = createInterviewEngineState({
         sessionId: localSessionId,
         level: user.level,
+        track: interviewTrack,
         questionLimit: setup.questionLimit,
         sessionNumber: reports.length,
         recentSessionTexts: recentHistory,
         seed: Date.now() % 100000,
       });
       engineRef.current = initialEngine;
+      setCurrentRound(initialEngine.currentRound || 'warmup');
+      setPictureScene(initialEngine.pictureScene);
+      setRoleplayBrief(initialEngine.roleplayBrief || '');
 
       const openingQ = initialEngine.currentQuestion?.question || 'Please introduce yourself.';
       recordSessionQuestionHistory(localSessionId, initialEngine.askedTexts, 5);
+      void DataService.recordInterviewSeen({
+        track: interviewTrack,
+        sessionId: localSessionId,
+        questions: initialEngine.currentQuestion ? [{ id: initialEngine.currentQuestion.id, text: openingQ }] : [],
+      }).catch(() => {});
 
       if (isResuming && setup.resumeInterview) {
         setCurrentQuestion(openingQ);
@@ -281,7 +374,7 @@ export function InterviewLivePage() {
       try {
         const created = await DataService.createInterview({
           topicType: 'english',
-          subject: '',
+          subject: interviewTrack,
           judgeId,
           questionLimit: setup.questionLimit,
         });
@@ -291,8 +384,20 @@ export function InterviewLivePage() {
       }
 
       setCurrentQuestion(openingQ);
-      const opening = `${greetingForHour()}, ${user.displayName}. Please have a seat. We will begin your English interview now. ${openingQ}`;
-      speakLine(opening, 'pleased');
+      // Natural opening: glance down at the folder briefly, look up, greet, invite to sit, small talk, then question
+      setLookingAtFile(true);
+      setActivity('writing');
+      const smallTalk =
+        interviewTrack === 'school'
+          ? 'How has your day been so far?'
+          : interviewTrack === 'daily_life'
+            ? 'Hope you are having a relaxed day.'
+            : 'Did you find everything comfortable getting here?';
+      const opening = `${greetingForHour()}, ${user.displayName}. Please have a seat. ${smallTalk} Take your time and speak naturally. To start us off: ${openingQ}`;
+      window.setTimeout(() => {
+        setLookingAtFile(false);
+        speakLine(opening, 'pleased');
+      }, reducedMotion ? 120 : 850);
     })();
 
     return () => {
@@ -462,6 +567,18 @@ export function InterviewLivePage() {
 
     const nextTurns = [...turns, newTurn];
     setTurns(nextTurns);
+    setThinkSecLeft(0);
+    if (!explicitSkip) {
+      const wc = answerText.trim().split(/\s+/).filter(Boolean).length;
+      const fc = Object.values(newTurn.fillerCounts).reduce((s, n) => s + n, 0);
+      const snapshot = { question: currentQuestion, text: answerText, wordCount: wc, fillers: fc };
+      if (latestAttempt && latestAttempt.question === currentQuestion) {
+        setPreviousAttempt(latestAttempt);
+      } else if (latestAttempt) {
+        setPreviousAttempt(latestAttempt);
+      }
+      setLatestAttempt(snapshot);
+    }
     setUsedHintThisTurn(false);
     setHintText('');
     setTypedDraft('');
@@ -483,6 +600,21 @@ export function InterviewLivePage() {
     }
 
     const nextIdx = qIndex + 1;
+
+    // If this was the "Ask the Interviewer" round, answer warmly before finishing!
+    if (currentRound === 'ask_interviewer' && !explicitSkip) {
+      const reply = buildInterviewerReply(answerText, judge.name, interviewTrack);
+      setReactionBanner(reply);
+      speakLine(reply, 'pleased', async () => {
+        if (setup.questionLimit !== null && nextIdx >= setup.questionLimit) {
+          if (engineRef.current) {
+            recordSessionQuestionHistory(engineRef.current.sessionId, engineRef.current.askedTexts, 5);
+          }
+          await finishInterview(nextTurns);
+        }
+      });
+      if (setup.questionLimit !== null && nextIdx >= setup.questionLimit) return;
+    }
 
     if (setup.questionLimit !== null && nextIdx >= setup.questionLimit) {
       if (engineRef.current) {
@@ -544,11 +676,28 @@ export function InterviewLivePage() {
         summary,
         studentAnswer: lastAnswer,
         nextBankQuestion: bankQ,
+        currentQuestion,
         askedQuestions: engine.askedTexts,
-        interviewerStyle: engine.style,
+        interviewerStyle: judge.personality || engine.style,
+        strictness: judge.strictness || 'balanced',
+      });
+      setLastClassification({
+        category: next.category,
+        evidence: next.evidence_from_answer,
+        score: next.score,
+        needsRetry: next.needsRetry,
+        errorMessage: next.errorMessage,
+        retryArgs: next.needsRetry
+          ? { nextIdx, lastAnswer, turns: _currentTurns, explicitSkip, usedHint, silence }
+          : undefined,
       });
       nextSummary = next.summaryUpdate || summary;
       nextEmotion = next.emotion || 'neutral';
+      if (next.needsRetry) {
+        setReactionBanner('Live grading could not connect — tap Retry below (no fake praise saved).');
+        setActivity('idle');
+        return;
+      }
       if (next.nextAction === 'followup' && next.questionOnly) {
         aiFollowUp = next.questionOnly;
       } else {
@@ -569,9 +718,21 @@ export function InterviewLivePage() {
     });
     engineRef.current = committed;
     recordSessionQuestionHistory(committed.sessionId, committed.askedTexts, 5);
+    if (committed.currentQuestion) {
+      void DataService.recordInterviewSeen({
+        track: interviewTrack,
+        sessionId: committed.sessionId,
+        questions: [{ id: committed.currentQuestion.id, text: committed.currentQuestion.question }],
+      }).catch(() => {});
+    }
+
+    setCurrentRound(committed.currentRound || 'core');
+    setPictureScene(committed.pictureScene);
+    setRoleplayBrief(committed.roleplayBrief || '');
+    setThinkSecLeft(0);
 
     const finalQ = committed.currentQuestion?.question || bankQ;
-    const reaction = committed.lastReaction || spokenLead;
+    const reaction = committed.lastReaction || spokenLead || pickTransition(nextIdx);
     if (committed.lastReaction) {
       setReactionBanner(committed.lastReaction);
       window.setTimeout(() => setReactionBanner(''), 4500);
@@ -585,6 +746,24 @@ export function InterviewLivePage() {
     turnStartRef.current = Date.now();
     const spoken = reaction ? `${reaction} ${finalQ}` : finalQ;
     speakLine(spoken, nextEmotion);
+  }
+
+  // Thinking Timer countdown effect
+  useEffect(() => {
+    if (thinkSecLeft <= 0) return;
+    const id = window.setInterval(() => {
+      setThinkSecLeft((s) => (s <= 1 ? 0 : s - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [thinkSecLeft]);
+
+  function startThinkingTimer() {
+    if (thinkSecLeft > 0) {
+      setThinkSecLeft(0);
+      return;
+    }
+    SpeechService.stopSpeaking();
+    setThinkSecLeft(thinkDuration);
   }
 
   function handleSkipQuestion() {
@@ -659,141 +838,205 @@ export function InterviewLivePage() {
     );
   }
 
+  const subtitleWords = (spokenSubtitle || currentQuestion || '').trim().split(/\s+/).filter(Boolean);
+  const visibleSubtitle = subtitleWords.slice(0, revealedWordCount).join(' ');
+  const isSpeakingNow = activity === 'speaking';
+  const progressPct =
+    setup.questionLimit !== null
+      ? Math.min(100, Math.round(((qIndex + 1) / setup.questionLimit) * 100))
+      : Math.min(100, (qIndex + 1) * 10);
+
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] bg-slate-950 flex flex-col overflow-hidden">
-      {/* Top bar — compact, safe-area aware, honest voice/coach mode badges */}
-      <header className="relative z-30 shrink-0 safe-pt bg-slate-900/95 border-b border-white/10 text-white/95 text-xs sm:text-sm font-medium">
-        <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-1.5 sm:py-2">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold">
-              <span className={`w-2 h-2 rounded-full ${micActive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-300'}`} />
-              {setup.questionLimit === null
-                ? `Q${qIndex + 1}`
-                : `Question ${Math.min(qIndex + 1, setup.questionLimit)} of ${setup.questionLimit}`}
-            </span>
-            <span className="font-mono-num text-white/65">{formatDuration(elapsedSec)}</span>
-            <span
-              className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-teal-200 border border-white/10"
-              title="Voice engine currently in use"
-            >
-              {voiceMode === 'neural' ? 'Neural voice' : 'Browser voice backup'}
-            </span>
-            <span
-              className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-amber-200 border border-white/10"
-              title="Conversation engine currently in use"
-            >
-              {aiSource === 'provider' ? 'AI coach' : 'Scripted coach'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => setShowReportConfirm(true)}
-              aria-label="Report reply"
-              title="Report reply"
-              className="inline-flex items-center gap-1 px-2.5 h-9 rounded-lg bg-white/5 hover:bg-rose-900/50 border border-white/15 text-xs font-semibold text-rose-200 transition-colors"
-            >
-              <Flag className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Report</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowMicCheck(true)}
-              aria-label="Open voice clarity check"
-              title="Voice Clarity Check"
-              className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-lg bg-white/5 hover:bg-white/15 border border-white/15 text-xs font-semibold text-teal-200 transition-colors"
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Mic Check</span>
-            </button>
-          </div>
-        </div>
-        {setup.questionLimit !== null && (
-          <div className="w-full h-1 bg-white/10">
-            <div
-              className="h-full bg-amber-400 transition-all duration-500"
-              style={{ width: `${Math.min(100, Math.round(((qIndex + 1) / setup.questionLimit) * 100))}%` }}
-            />
-          </div>
-        )}
-      </header>
-
-      {/* Main 2D Illustrated Office Stage — zero scroll required on laptop & phone */}
-      <main className="relative flex-1 min-h-0 flex flex-col items-center justify-center gap-2 sm:gap-2.5 px-2.5 sm:px-5 py-2 overflow-hidden bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950">
-        {voiceNotice && voiceMode !== 'neural' && (
-          <div className="w-full max-w-3xl shrink-0 rounded-xl bg-amber-950/80 border border-amber-500/40 px-3 py-1.5 text-[11px] sm:text-xs text-amber-100 text-center flex items-center justify-center gap-2">
-            <span>{voiceNotice.message}</span>
-            <button
-              type="button"
-              onClick={() => setVoiceNotice(null)}
-              className="text-amber-300 font-bold underline shrink-0"
-            >
-              OK
-            </button>
-          </div>
-        )}
-
-        <div className="relative w-full max-w-4xl flex-1 min-h-0 flex items-center justify-center">
-          <IllustratedOffice
-            judgeId={judgeId}
-            activity={activity}
-            emotion={emotion}
-            viseme={viseme}
-            className="w-full max-h-full aspect-[960/460]"
+    <div className="fixed inset-0 z-50 h-[100dvh] bg-[#0B0E14] flex flex-col overflow-hidden">
+      {/* Subtle hairline progress line at top — replaces "Question 1 of 5" */}
+      <div className="relative z-40 shrink-0 safe-pt bg-slate-950/90">
+        <div className="w-full h-[3px] bg-white/10">
+          <div
+            className="h-full bg-gradient-to-r from-amber-400 via-amber-300 to-teal-300 transition-all duration-700"
+            style={{ width: `${progressPct}%` }}
+            aria-hidden="true"
           />
-
-          {/* Candidate camera corner tile — local preview only, never recorded or uploaded */}
-          {setup.cameraEnabled && (
-            <div className="absolute top-2.5 right-2.5 z-20 w-20 sm:w-32 aspect-video rounded-xl overflow-hidden border-2 border-amber-300/60 shadow-xl bg-slate-900">
-              <video
-                ref={(el) => {
-                  videoRef.current = el;
-                  if (el && localStream && el.srcObject !== localStream) {
-                    el.srcObject = localStream;
-                    void el.play().catch(() => {});
-                  }
-                }}
-                autoPlay
-                playsInline
-                muted
-                className="w-full h-full object-cover -scale-x-100"
-              />
-              <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/70 text-[9px] font-semibold text-emerald-200">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Private
-              </span>
-            </div>
-          )}
         </div>
+        <div className="flex items-center justify-end gap-1.5 px-3 sm:px-4 py-1.5">
+          <span className="mr-auto font-mono-num text-[11px] text-white/45 tracking-wide">
+            {formatDuration(elapsedSec)}
+          </span>
+          <button
+            type="button"
+            onClick={() => setCaptionsOn((v) => !v)}
+            aria-label={captionsOn ? 'Hide subtitles' : 'Show subtitles'}
+            title={captionsOn ? 'Turn captions off' : 'Turn captions on'}
+            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-white/5 hover:bg-white/15 border border-white/12 text-[11px] font-semibold text-white/85 transition-colors cursor-pointer"
+          >
+            {captionsOn ? <Captions className="w-3.5 h-3.5 text-amber-300" /> : <CaptionsOff className="w-3.5 h-3.5 text-slate-400" />}
+            <span className="hidden sm:inline">{captionsOn ? 'CC On' : 'CC Off'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowReportConfirm(true)}
+            aria-label="Report reply"
+            title="Report reply"
+            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-white/5 hover:bg-rose-900/50 border border-white/12 text-[11px] font-semibold text-rose-200 transition-colors cursor-pointer"
+          >
+            <Flag className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Report</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowMicCheck(true)}
+            aria-label="Open voice clarity check"
+            title="Voice Clarity Check"
+            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-white/5 hover:bg-white/15 border border-white/12 text-[11px] font-semibold text-teal-200 transition-colors cursor-pointer"
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Mic</span>
+          </button>
+        </div>
+      </div>
 
-        {/* Live captions box — compact & scrollable inside itself so controls NEVER move off screen */}
-        <div className="w-full max-w-3xl shrink-0 max-h-[24vh] overflow-y-auto rounded-2xl bg-slate-900/90 border border-white/12 px-3.5 sm:px-5 py-2 sm:py-2.5 text-center shadow-lg">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300/90 mb-0.5">
-            {judge.name} · {judge.title}
-          </p>
-          <p className="text-sm sm:text-base text-white font-medium leading-snug" aria-live="polite">
-            {spokenSubtitle || currentQuestion || 'Preparing your first question...'}
-          </p>
-          {(reactionBanner || hintText || silenceSec >= 8) && (
-            <p className="mt-1.5 text-xs text-amber-200 font-medium">
-              {reactionBanner
-                ? reactionBanner
-                : hintText
-                  ? `Hint: ${hintText}`
-                  : 'Take your time — answer whenever you are ready.'}
+      {/* Full-height 2D Illustrated Office Stage with film-style subtitles overlaid on lower edge */}
+      <main className="relative flex-1 min-h-0 w-full overflow-hidden bg-[#1D1510]">
+        <IllustratedOffice
+          judgeId={judgeId}
+          activity={activity}
+          emotion={emotion}
+          viseme={viseme}
+          reducedMotion={reducedMotion}
+          lookingAtFile={lookingAtFile}
+          className="w-full h-full"
+        />
+
+        {/* Subtle picture round visual cue (round name stays internal) */}
+        {currentRound === 'picture' && pictureScene && (
+          <div className="absolute top-3 left-3 z-20 rounded-2xl overflow-hidden border border-white/20 shadow-2xl bg-black/50 backdrop-blur-sm p-1">
+            <InterviewPictureCard scene={pictureScene} className="w-40 sm:w-56 h-24 sm:h-32" />
+          </div>
+        )}
+
+        {/* Thinking timer pill only while actively counting down */}
+        {thinkSecLeft > 0 && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-slate-950/75 border border-sky-400/50 text-sky-200 font-mono-num text-xs font-bold shadow-lg">
+            {thinkSecLeft}s
+          </div>
+        )}
+
+        {/* Candidate camera corner tile — local preview only, never recorded or uploaded */}
+        {setup.cameraEnabled && (
+          <div className="absolute top-3 right-3 z-20 w-24 sm:w-36 aspect-video rounded-xl overflow-hidden border-2 border-amber-300/60 shadow-xl bg-slate-900">
+            <video
+              ref={(el) => {
+                videoRef.current = el;
+                if (el && localStream && el.srcObject !== localStream) {
+                  el.srcObject = localStream;
+                  void el.play().catch(() => {});
+                }
+              }}
+              autoPlay
+              playsInline
+              muted
+              className="w-full h-full object-cover -scale-x-100"
+            />
+            <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/70 text-[9px] font-semibold text-emerald-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              Private
+            </span>
+          </div>
+        )}
+
+        {/* Plain short error banner with Retry when AI grading or voice fails (no fake praise, no tech badges) */}
+        {(voiceNotice?.reason === 'error' || lastClassification?.needsRetry) && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-md w-[calc(100%-24px)] rounded-xl bg-slate-950/88 border border-amber-400/50 px-3.5 py-2 text-xs text-amber-100 shadow-xl flex flex-wrap items-center justify-center gap-2 text-center">
+            <span>
+              {lastClassification?.needsRetry
+                ? 'Could not reach the feedback service right now.'
+                : 'Voice playback had trouble. You can replay or read captions.'}
+            </span>
+            {lastClassification?.needsRetry && lastClassification.retryArgs ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const a = lastClassification.retryArgs!;
+                    setLastClassification(null);
+                    void askNextQuestion(a.nextIdx, a.lastAnswer, a.turns, a.explicitSkip, a.usedHint, a.silence);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold cursor-pointer"
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const a = lastClassification.retryArgs!;
+                    setLastClassification(null);
+                    void askNextQuestion(a.nextIdx, a.lastAnswer, a.turns, true, a.usedHint, a.silence);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-white/15 text-white font-semibold cursor-pointer"
+                >
+                  Skip
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setVoiceNotice(null);
+                  speakLine(currentQuestion, 'neutral');
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold cursor-pointer"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Film-style Subtitles over lower edge of the scene (revealed in time with voice) */}
+        <div className="pointer-events-none absolute inset-x-3 sm:inset-x-8 bottom-3 sm:bottom-5 z-20 flex flex-col items-center gap-1.5">
+          {currentRound === 'roleplay' && roleplayBrief && (
+            <p className="text-[11px] font-medium text-amber-100/90 bg-black/55 backdrop-blur-sm rounded-lg px-2.5 py-1 max-w-xl text-center">
+              {roleplayBrief}
+            </p>
+          )}
+          {(hintText || silenceSec >= 8 || reactionBanner) && (
+            <p className="text-xs text-amber-200 bg-black/60 backdrop-blur-sm rounded-lg px-3 py-1 max-w-xl text-center">
+              {hintText ? `Hint: ${hintText}` : reactionBanner || 'Take your time — answer whenever you are ready.'}
+            </p>
+          )}
+          {captionsOn && visibleSubtitle && (
+            <p
+              aria-live="polite"
+              className="max-w-3xl text-center text-base sm:text-xl font-semibold text-white leading-snug tracking-tight px-3.5 py-1.5 rounded-lg bg-black/50 backdrop-blur-[2px] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+            >
+              {visibleSubtitle}
             </p>
           )}
           {micActive && (transcript || interim) && (
-            <p className="mt-1.5 text-xs sm:text-sm text-emerald-200 border-t border-white/10 pt-1.5">
-              You: {transcript} <span className="opacity-70">{interim}</span>
-            </p>
+            <div className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-emerald-200 bg-black/65 rounded-lg px-3 py-1">
+              <span>
+                {transcript} <span className="opacity-70">{interim}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setTypedDraft(`${transcript} ${interim}`.trim());
+                  setTypedOpen(true);
+                }}
+                className="text-[11px] font-bold underline text-amber-300 hover:text-amber-200 cursor-pointer"
+              >
+                Edit
+              </button>
+            </div>
           )}
         </div>
       </main>
 
-      {/* Bottom controls — ALWAYS visible without scrolling on laptop & phone, safe-area aware, ≥48px targets */}
-      <footer className="relative z-30 shrink-0 px-2 sm:px-4 pt-2 safe-pb bg-slate-950 border-t border-white/10">
+      {/* One slim control bar that fades subtly while the interviewer speaks; Speak stays primary */}
+      <footer
+        className={`relative z-30 shrink-0 px-2 sm:px-4 pt-1.5 pb-1.5 safe-pb bg-slate-950/95 border-t border-white/10 transition-opacity duration-500 ${
+          isSpeakingNow ? 'opacity-45 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
+        }`}
+      >
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
           <button
             onClick={() => speakLine(currentQuestion, 'neutral')}
@@ -869,6 +1112,30 @@ export function InterviewLivePage() {
           </button>
 
           <button
+            onClick={startThinkingTimer}
+            aria-label="Thinking timer"
+            title={`Thinking timer (${thinkDuration}s)`}
+            className={`min-h-[48px] flex items-center gap-1 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              thinkSecLeft > 0 ? 'bg-sky-500 text-slate-950' : 'bg-white/8 hover:bg-white/15 text-sky-200'
+            }`}
+          >
+            <Timer className="w-4 h-4" />
+            <span className="hidden md:inline font-mono-num">{thinkSecLeft > 0 ? `${thinkSecLeft}s` : `${thinkDuration}s`}</span>
+          </button>
+
+          {previousAttempt && latestAttempt && (
+            <button
+              onClick={() => setShowCompare(true)}
+              aria-label="Compare with last attempt"
+              title="Compare with last attempt"
+              className="min-h-[48px] flex items-center gap-1 px-2.5 rounded-xl bg-white/8 hover:bg-white/15 text-emerald-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              <GitCompareArrows className="w-4 h-4" />
+              <span className="hidden md:inline">Compare</span>
+            </button>
+          )}
+
+          <button
             onClick={() => setShowEndConfirm(true)}
             aria-label="End interview"
             title="End (Esc)"
@@ -880,6 +1147,61 @@ export function InterviewLivePage() {
         </div>
         <span className="sr-only">{micPeak ? 'peak' : ''}</span>
       </footer>
+
+      {/* Compare With Last Attempt Modal */}
+      {showCompare && previousAttempt && latestAttempt && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Compare attempts">
+          <div className="bg-white dark:bg-slate-900 max-w-lg w-full rounded-3xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display font-bold text-lg">Compare With Last Attempt</h2>
+              <button
+                type="button"
+                onClick={() => setShowCompare(false)}
+                aria-label="Close comparison"
+                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <span className="text-slate-500">Thinking timer preset:</span>
+              {([15, 30] as const).map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => setThinkDuration(sec)}
+                  className={`px-2.5 py-1 rounded-lg ${thinkDuration === sec ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600'}`}
+                >
+                  {sec}s
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3 space-y-1.5">
+                <p className="text-[11px] font-black uppercase text-slate-500">Last Attempt</p>
+                <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">{previousAttempt.text}</p>
+                <p className="text-[11px] font-mono-num font-bold text-slate-500">
+                  {previousAttempt.wordCount} words · {previousAttempt.fillers} fillers
+                </p>
+              </div>
+              <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 space-y-1.5">
+                <p className="text-[11px] font-black uppercase text-emerald-700 dark:text-emerald-300">Latest Attempt</p>
+                <p className="text-xs text-slate-800 dark:text-emerald-100 leading-relaxed">{latestAttempt.text}</p>
+                <p className="text-[11px] font-mono-num font-bold text-emerald-700 dark:text-emerald-300">
+                  {latestAttempt.wordCount} words · {latestAttempt.fillers} fillers
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCompare(false)}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm"
+            >
+              Back to Interview
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Safety Report Confirmation Modal */}
       {showReportConfirm && (

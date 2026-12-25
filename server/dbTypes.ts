@@ -33,6 +33,7 @@ export interface ApiEnv {
   FISH_VOICE_ANANYA?: string;
   FISH_VOICE_ROHAN?: string;
   FISH_VOICE_NANDHINI?: string;
+  FISH_VOICE_KARTHIK?: string;
   FISH_VOICE_NPC_WARM?: string;
   FISH_VOICE_NPC_CRISP?: string;
   FISH_VOICES?: Record<string, string | undefined>;
@@ -75,6 +76,14 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS hr_invites (id TEXT PRIMARY KEY, hr_user_id TEXT NOT NULL, candidate_user_id TEXT, candidate_name TEXT NOT NULL, candidate_email TEXT NOT NULL DEFAULT '', topic TEXT NOT NULL DEFAULT 'english', question_limit INTEGER NOT NULL DEFAULT 8, status TEXT NOT NULL DEFAULT 'pending', share_consent INTEGER NOT NULL DEFAULT 0, responded_at TEXT DEFAULT '', created_at TEXT NOT NULL, FOREIGN KEY (hr_user_id) REFERENCES hr_users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS hr_notes (id TEXT PRIMARY KEY, hr_user_id TEXT NOT NULL, report_id TEXT NOT NULL, note_text TEXT NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY (hr_user_id) REFERENCES hr_users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS safety_reports (id TEXT PRIMARY KEY, user_id TEXT, context TEXT NOT NULL, message_text TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS seen_questions (user_id TEXT NOT NULL, bank_id TEXT NOT NULL, question_id TEXT NOT NULL, seen_count INTEGER NOT NULL DEFAULT 1, wrong_count INTEGER NOT NULL DEFAULT 0, last_was_wrong INTEGER NOT NULL DEFAULT 0, last_seen_at TEXT NOT NULL, PRIMARY KEY (user_id, bank_id, question_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS practice_state (user_id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS interview_seen_questions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, track TEXT NOT NULL, question_id TEXT NOT NULL, question_text TEXT NOT NULL, session_id TEXT NOT NULL, asked_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS scene_levels (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL DEFAULT 0, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, source_film TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', difficulty TEXT NOT NULL DEFAULT 'easy', blank_percent INTEGER NOT NULL DEFAULT 30, genre TEXT NOT NULL DEFAULT 'Animation', genres_json TEXT NOT NULL DEFAULT '[]', age_rating TEXT NOT NULL DEFAULT 'all', content_note TEXT NOT NULL DEFAULT '', clip_start REAL NOT NULL DEFAULT 0, clip_end REAL NOT NULL DEFAULT 0, provider TEXT NOT NULL DEFAULT 'youtube', youtube_video_id TEXT NOT NULL DEFAULT '', video_url TEXT NOT NULL DEFAULT '', embed_status TEXT NOT NULL DEFAULT 'unchecked', embed_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'draft', published INTEGER NOT NULL DEFAULT 0, is_original_practice INTEGER NOT NULL DEFAULT 0, unlock_threshold INTEGER NOT NULL DEFAULT 70, duration_sec INTEGER NOT NULL DEFAULT 0, tags_json TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS scene_genres (name TEXT PRIMARY KEY, order_index INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS scene_lines (id TEXT PRIMARY KEY, level_id TEXT NOT NULL, line_index INTEGER NOT NULL, start_sec REAL NOT NULL DEFAULT 0, end_sec REAL NOT NULL DEFAULT 0, speaker TEXT NOT NULL DEFAULT 'Speaker', text TEXT NOT NULL, blank_ratio REAL, blank_indices_json TEXT DEFAULT '[]', translations_json TEXT NOT NULL DEFAULT '{}', hint TEXT DEFAULT '', FOREIGN KEY (level_id) REFERENCES scene_levels(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS scene_progress (user_id TEXT NOT NULL, level_id TEXT NOT NULL, unlocked INTEGER NOT NULL DEFAULT 0, best_accuracy INTEGER NOT NULL DEFAULT 0, best_score INTEGER NOT NULL DEFAULT 0, stars INTEGER NOT NULL DEFAULT 0, attempts_count INTEGER NOT NULL DEFAULT 0, last_line_index INTEGER NOT NULL DEFAULT 0, resume_draft_json TEXT NOT NULL DEFAULT '', completed_at TEXT DEFAULT '', updated_at TEXT NOT NULL, PRIMARY KEY (user_id, level_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS scene_attempts (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, level_id TEXT NOT NULL, level_title TEXT NOT NULL, accuracy INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL DEFAULT 0, xp_earned INTEGER NOT NULL DEFAULT 0, max_combo INTEGER NOT NULL DEFAULT 0, hints_used INTEGER NOT NULL DEFAULT 0, skipped_count INTEGER NOT NULL DEFAULT 0, total_chars INTEGER NOT NULL DEFAULT 0, wrong_chars INTEGER NOT NULL DEFAULT 0, stars INTEGER NOT NULL DEFAULT 0, missed_words_json TEXT NOT NULL DEFAULT '[]', duration_sec INTEGER NOT NULL DEFAULT 0, completed_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE INDEX IF NOT EXISTS idx_interviews_user ON interviews(user_id, started_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_turns_interview ON turns(interview_id, turn_index ASC)`,
   `CREATE INDEX IF NOT EXISTS idx_reports_user ON reports(user_id, created_at DESC)`,
@@ -89,6 +98,10 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_hr_invites_hr ON hr_invites(hr_user_id, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_hr_invites_candidate ON hr_invites(candidate_user_id, status)`,
   `CREATE INDEX IF NOT EXISTS idx_hr_notes_report ON hr_notes(hr_user_id, report_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_seen_questions_user_bank ON seen_questions(user_id, bank_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_interview_seen_user_track ON interview_seen_questions(user_id, track, asked_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_scene_lines_level ON scene_lines(level_id, line_index ASC)`,
+  `CREATE INDEX IF NOT EXISTS idx_scene_attempts_user ON scene_attempts(user_id, completed_at DESC)`,
 ];
 
 const initializedDbs = new WeakSet<DbClient>();
@@ -107,6 +120,15 @@ export async function ensureSchema(db: DbClient, force = false): Promise<void> {
     'ALTER TABLE users ADD COLUMN has_seen_tutorial INTEGER NOT NULL DEFAULT 1',
     'ALTER TABLE users ADD COLUMN is_child_account INTEGER NOT NULL DEFAULT 0',
     "ALTER TABLE users ADD COLUMN parent_consent_at TEXT DEFAULT ''",
+    "ALTER TABLE scene_levels ADD COLUMN genre TEXT NOT NULL DEFAULT 'Animation'",
+    "ALTER TABLE scene_levels ADD COLUMN genres_json TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE scene_levels ADD COLUMN age_rating TEXT NOT NULL DEFAULT 'all'",
+    "ALTER TABLE scene_levels ADD COLUMN content_note TEXT NOT NULL DEFAULT ''",
+    'ALTER TABLE scene_levels ADD COLUMN clip_start REAL NOT NULL DEFAULT 0',
+    'ALTER TABLE scene_levels ADD COLUMN clip_end REAL NOT NULL DEFAULT 0',
+    "ALTER TABLE scene_levels ADD COLUMN embed_status TEXT NOT NULL DEFAULT 'unchecked'",
+    "ALTER TABLE scene_levels ADD COLUMN embed_note TEXT NOT NULL DEFAULT ''",
+    'ALTER TABLE scene_levels ADD COLUMN published INTEGER NOT NULL DEFAULT 0',
   ];
   for (const sql of migrations) {
     try {

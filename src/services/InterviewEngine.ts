@@ -1,25 +1,43 @@
-import type { QuestionLimit, StudentLevel } from '@/src/types';
+import type { InterviewTrack, QuestionLimit, StudentLevel } from '@/src/types';
 import {
   STRUCTURED_QUESTION_BANKS,
   type InterviewStage,
   type InterviewerStyle,
   type StructuredQuestion,
 } from '@/src/constants/interviewEngineBank';
+import {
+  ASK_INTERVIEWER_BANK,
+  buildInterviewerReply,
+  generateAnswerAwareFollowUp,
+  PICTURE_BANK,
+  ROLEPLAY_BANK,
+  TRACK_CORE_BANKS,
+  WARMUP_BANK,
+  type InterviewRoundKind,
+  type PictureSceneId,
+  type TrackInterviewQuestion,
+} from '@/src/constants/interviewBanks';
 
-export type { InterviewStage, InterviewerStyle, StructuredQuestion };
+export type { InterviewStage, InterviewerStyle, StructuredQuestion, InterviewRoundKind, PictureSceneId };
+export { generateAnswerAwareFollowUp, buildInterviewerReply };
 
 export interface InterviewEngineState {
   sessionId: string;
   level: StudentLevel;
+  track?: InterviewTrack;
   questionLimit: QuestionLimit;
   style: InterviewerStyle;
   stagePlan: InterviewStage[];
+  roundPlan?: InterviewRoundKind[];
+  currentRound?: InterviewRoundKind;
+  pictureScene?: PictureSceneId;
+  roleplayBrief?: string;
   turnIndex: number;
   difficulty: 1 | 2 | 3 | 4 | 5;
   goodStreak: number;
   askedIds: string[];
   askedTexts: string[];
-  recentSessionTexts: string[]; // from last 5 sessions
+  recentSessionTexts: string[]; // from last 5 sessions + account DB
   currentQuestion: StructuredQuestion | null;
   currentTurnId: string;
   isFollowUpTurn: boolean;
@@ -212,6 +230,74 @@ function getStageForIndex(state: InterviewEngineState, idx: number): InterviewSt
   return cycle[(idx - state.stagePlan.length) % cycle.length];
 }
 
+export function buildRoundPlan(limit: QuestionLimit): InterviewRoundKind[] {
+  if (limit === 5) {
+    return ['warmup', 'core', 'picture', 'roleplay', 'ask_interviewer'];
+  }
+  if (limit === 8) {
+    return ['warmup', 'core', 'core', 'picture', 'core', 'roleplay', 'core', 'ask_interviewer'];
+  }
+  if (limit === 12) {
+    return ['warmup', 'core', 'core', 'core', 'picture', 'core', 'core', 'roleplay', 'core', 'core', 'core', 'ask_interviewer'];
+  }
+  return ['warmup', 'core', 'picture', 'roleplay', 'core', 'core', 'ask_interviewer'];
+}
+
+function toStructuredQuestion(q: TrackInterviewQuestion, level: StudentLevel, stage: InterviewStage): StructuredQuestion {
+  return {
+    id: q.id,
+    stage,
+    topicTag: q.topicTag,
+    difficulty: q.difficulty,
+    level,
+    question: q.question,
+    paraphrases: [q.question, q.question, q.question],
+    followUp: '',
+  };
+}
+
+function pickTrackCandidate(params: {
+  track: InterviewTrack;
+  round: InterviewRoundKind;
+  level: StudentLevel;
+  targetStage: InterviewStage;
+  targetDifficulty: 1 | 2 | 3 | 4 | 5;
+  askedIds: Set<string>;
+  allHistoryTexts: string[];
+  seed: number;
+}): TrackInterviewQuestion {
+  let pool: TrackInterviewQuestion[];
+  if (params.round === 'warmup') {
+    pool = WARMUP_BANK;
+  } else if (params.round === 'picture') {
+    pool = PICTURE_BANK;
+  } else if (params.round === 'roleplay') {
+    const exact = ROLEPLAY_BANK.filter((q) => q.track === params.track);
+    pool = exact.length > 0 ? exact : ROLEPLAY_BANK;
+  } else if (params.round === 'ask_interviewer') {
+    pool = ASK_INTERVIEWER_BANK;
+  } else {
+    pool = TRACK_CORE_BANKS[params.track] || TRACK_CORE_BANKS.daily_life;
+  }
+
+  const eligible = pool.filter(
+    (q) => !params.askedIds.has(q.id) && !isTooSimilar(q.question, params.allHistoryTexts, 0.55)
+  );
+  const fallback = eligible.length > 0 ? eligible : pool.filter((q) => !params.askedIds.has(q.id));
+  const safePool = fallback.length > 0 ? fallback : pool;
+
+  const scored = safePool.map((q, idx) => {
+    let score = 0;
+    const diffGap = Math.abs(q.difficulty - params.targetDifficulty);
+    score += Math.max(0, 30 - diffGap * 8);
+    const jitter = ((Math.sin(params.seed * 9301 + idx * 49297) + 1) * 0.5) * 20;
+    score += jitter;
+    return { q, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0].q;
+}
+
 function pickCandidate(params: {
   level: StudentLevel;
   targetStage: InterviewStage;
@@ -282,6 +368,7 @@ export function recordSessionQuestionHistory(sessionId: string, texts: string[],
 export function createInterviewEngineState(params: {
   sessionId: string;
   level: StudentLevel;
+  track?: InterviewTrack;
   questionLimit: QuestionLimit;
   sessionNumber?: number;
   recentSessionTexts?: string[];
@@ -289,26 +376,55 @@ export function createInterviewEngineState(params: {
   customQuestions?: string[];
 }): InterviewEngineState {
   const stagePlan = buildStagePlan(params.questionLimit);
+  const roundPlan = params.track ? buildRoundPlan(params.questionLimit) : undefined;
   const style = getInterviewerStyle(params.level, params.sessionNumber || 0);
   const startDiff: 1 | 2 | 3 | 4 | 5 = params.level === 'junior' ? 1 : params.level === 'school' ? 2 : 3;
   const recent = params.recentSessionTexts || [];
   const firstStage = stagePlan[0];
-  const firstQ = pickCandidate({
-    level: params.level,
-    targetStage: firstStage,
-    targetDifficulty: startDiff,
-    askedIds: new Set(),
-    allHistoryTexts: recent,
-    seed: params.seed ?? 1,
-  });
+
+  let firstQ: StructuredQuestion;
+  let currentRound: InterviewRoundKind | undefined;
+  let pictureScene: PictureSceneId | undefined;
+  let roleplayBrief: string | undefined;
+
+  if (params.track && roundPlan) {
+    currentRound = roundPlan[0];
+    const picked = pickTrackCandidate({
+      track: params.track,
+      round: currentRound,
+      level: params.level,
+      targetStage: firstStage,
+      targetDifficulty: startDiff,
+      askedIds: new Set(),
+      allHistoryTexts: recent,
+      seed: params.seed ?? 1,
+    });
+    firstQ = toStructuredQuestion(picked, params.level, firstStage);
+    pictureScene = picked.pictureScene;
+    roleplayBrief = picked.roleplayBrief;
+  } else {
+    firstQ = pickCandidate({
+      level: params.level,
+      targetStage: firstStage,
+      targetDifficulty: startDiff,
+      askedIds: new Set(),
+      allHistoryTexts: recent,
+      seed: params.seed ?? 1,
+    });
+  }
 
   const turnId = makeTurnId(params.sessionId, 0);
   return {
     sessionId: params.sessionId,
     level: params.level,
+    track: params.track,
     questionLimit: params.questionLimit,
     style,
     stagePlan,
+    roundPlan,
+    currentRound,
+    pictureScene,
+    roleplayBrief,
     turnIndex: 0,
     difficulty: startDiff,
     goodStreak: 0,
@@ -395,49 +511,80 @@ export function interviewEngineReducer(
 
   const nextStage = getStageForIndex(state, action.turnIndex);
   const thread = !gap ? extractThreadCue(action.answer) : null;
+  const nextRound: InterviewRoundKind | undefined = state.roundPlan
+    ? state.roundPlan[action.turnIndex % state.roundPlan.length]
+    : undefined;
 
-  // Allow at most ONE follow-up per base question, only when NOT a gap and similarity <= 0.55
+  // Allow at most ONE follow-up per base question, only on core turns when NOT a gap
   let nextQ: StructuredQuestion | null = null;
   let isFollowUp = false;
-  if (!gap && !state.isFollowUpTurn && action.aiFollowUp && action.aiFollowUp.trim().length > 10) {
-    const cleanAi = action.aiFollowUp.trim();
-    if (!isTooSimilar(cleanAi, allHistory, 0.55)) {
-      nextQ = {
-        id: `${state.sessionId}_fu_${action.turnIndex}`,
-        stage: nextStage,
-        topicTag: thread?.topicTag || currentTopic,
-        difficulty: nextDiff,
-        level: state.level,
-        question: cleanAi,
-        paraphrases: [cleanAi, cleanAi, cleanAi],
-        followUp: '',
-      };
-      isFollowUp = true;
-    }
+  let nextPictureScene: PictureSceneId | undefined;
+  let nextRoleplayBrief: string | undefined;
+
+  const canFollowUp =
+    !gap &&
+    !state.isFollowUpTurn &&
+    (!nextRound || nextRound === 'core');
+
+  const candidateFollowUp =
+    action.aiFollowUp && action.aiFollowUp.trim().length > 10
+      ? action.aiFollowUp.trim()
+      : state.track && canFollowUp && state.currentRound === 'core'
+        ? generateAnswerAwareFollowUp(action.answer, state.currentQuestion?.question, state.track)
+        : null;
+
+  if (canFollowUp && candidateFollowUp && !isTooSimilar(candidateFollowUp, allHistory, 0.55)) {
+    nextQ = {
+      id: `${state.sessionId}_fu_${action.turnIndex}`,
+      stage: nextStage,
+      topicTag: thread?.topicTag || currentTopic,
+      difficulty: nextDiff,
+      level: state.level,
+      question: candidateFollowUp,
+      paraphrases: [candidateFollowUp, candidateFollowUp, candidateFollowUp],
+      followUp: '',
+    };
+    isFollowUp = true;
   }
 
   if (!nextQ) {
-    const picked = pickCandidate({
-      level: state.level,
-      targetStage: nextStage,
-      targetDifficulty: nextDiff,
-      askedIds: askedSet,
-      allHistoryTexts: allHistory,
-      preferredTopic: gap ? null : thread?.topicTag || null,
-      avoidTopic: gap ? currentTopic : null,
-      seed: action.seed ?? action.turnIndex * 17 + 5,
-    });
+    if (state.track && nextRound) {
+      const picked = pickTrackCandidate({
+        track: state.track,
+        round: nextRound,
+        level: state.level,
+        targetStage: nextStage,
+        targetDifficulty: nextDiff,
+        askedIds: askedSet,
+        allHistoryTexts: allHistory,
+        seed: action.seed ?? action.turnIndex * 17 + 5,
+      });
+      nextQ = toStructuredQuestion(picked, state.level, nextStage);
+      nextPictureScene = picked.pictureScene;
+      nextRoleplayBrief = picked.roleplayBrief;
+    } else {
+      const picked = pickCandidate({
+        level: state.level,
+        targetStage: nextStage,
+        targetDifficulty: nextDiff,
+        askedIds: askedSet,
+        allHistoryTexts: allHistory,
+        preferredTopic: gap ? null : thread?.topicTag || null,
+        avoidTopic: gap ? currentTopic : null,
+        seed: action.seed ?? action.turnIndex * 17 + 5,
+      });
 
-    // Apply gentle natural topic bridge when threading from the user's real words
-    let displayText = picked.question;
-    if (thread && !gap && !displayText.toLowerCase().includes(thread.topicTag)) {
-      const bridged = `${thread.phrase}. ${picked.question}`;
-      if (!isTooSimilar(bridged, allHistory, 0.55)) {
-        displayText = bridged;
+      // Apply gentle natural topic bridge when threading from the user's real words
+      let displayText = picked.question;
+      if (thread && !gap && !displayText.toLowerCase().includes(thread.topicTag)) {
+        const bridged = `${thread.phrase}. ${picked.question}`;
+        if (!isTooSimilar(bridged, allHistory, 0.55)) {
+          displayText = bridged;
+        }
       }
-    }
 
-    nextQ = { ...picked, question: displayText };
+      nextQ = { ...picked, question: displayText };
+    }
   }
 
   return {
@@ -445,6 +592,9 @@ export function interviewEngineReducer(
     turnIndex: action.turnIndex,
     difficulty: nextDiff,
     goodStreak: nextGoodStreak,
+    currentRound: isFollowUp ? 'core' : nextRound,
+    pictureScene: nextPictureScene,
+    roleplayBrief: nextRoleplayBrief,
     askedIds: [...state.askedIds, nextQ.id],
     askedTexts: [...state.askedTexts, nextQ.question],
     currentQuestion: nextQ,

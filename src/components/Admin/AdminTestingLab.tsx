@@ -29,7 +29,7 @@ import {
   type EngineTurnResult,
 } from '@/src/services/RealLifeConversationEngine';
 import { JudgeAvatar } from '@/src/components/Avatar/JudgeAvatar';
-import { ThreeInterviewerScene } from '@/src/components/InterviewRoom/ThreeInterviewerScene';
+import { IllustratedOffice } from '@/src/components/InterviewRoom/IllustratedOffice';
 import { HAT_TRICK_PRESETS, triggerAdminHatTrickPreview } from '@/src/services/HatTrickService';
 import { SideCharacterAvatar } from '@/src/components/Avatar/SideCharacters';
 import { AnimatedSceneBackdrop } from '@/src/components/RealLifeTalk/AnimatedSceneBackdrop';
@@ -482,18 +482,15 @@ export function AdminTestingLab() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden h-72 relative">
-              <ThreeInterviewerScene
+              <IllustratedOffice
                 judgeId={judgeId}
                 activity={activity}
                 emotion={emotion}
                 viseme={activity === 'speaking' ? 'aa' : 'rest'}
-                micLevel={activity === 'listening' ? 0.55 : 0}
                 reducedMotion={lowPerf}
-                className="w-full h-full"
+                className="w-full h-full rounded-none border-0"
               />
-              <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/65 text-[10px] font-bold text-amber-200">
-                3D Interview Panel
-              </span>
+              <span className="sr-only">2D Interview Office Preview</span>
             </div>
             <div className="rounded-2xl border-2 border-slate-800 bg-gradient-to-b from-amber-50 to-slate-200 dark:from-slate-800 dark:to-slate-950 p-3 relative">
               <JudgeAvatar
@@ -506,7 +503,7 @@ export function AdminTestingLab() {
                 className="w-full h-64"
               />
               <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/65 text-[10px] font-bold text-white">
-                2D Lite Fallback
+                2D Rig Closeup
               </span>
             </div>
           </div>

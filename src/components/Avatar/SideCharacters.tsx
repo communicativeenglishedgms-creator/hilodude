@@ -28,27 +28,37 @@ interface SideCharacterProps {
   className?: string;
 }
 
-export const SIDE_CHARACTER_META: Record<SideCharacterId, { name: string; role: string; voicePitch: number; preferFemale: boolean }> = {
-  rekha_reception: { name: 'Rekha', role: 'Front Desk Receptionist', voicePitch: 1.05, preferFemale: true },
-  raju_grocer: { name: 'Raju', role: 'Neighbourhood Grocer', voicePitch: 0.94, preferFemale: false },
-  sharma_clerk: { name: 'Suresh', role: 'Railway Ticket Clerk', voicePitch: 0.88, preferFemale: false },
-  meena_waiter: { name: 'Meena', role: 'Restaurant Server', voicePitch: 1.1, preferFemale: true },
-  anita_doctor: { name: 'Anita', role: 'Family Physician', voicePitch: 1.04, preferFemale: true },
-  priya_airport: { name: 'Priya', role: 'Check-in Officer', voicePitch: 1.08, preferFemale: true },
-  iyer_bank: { name: 'Arun', role: 'Bank Counter Officer', voicePitch: 0.86, preferFemale: false },
-  fatima_hotel: { name: 'Fatima', role: 'Hotel Receptionist', voicePitch: 1.06, preferFemale: true },
-  murugan_bus: { name: 'Murugan', role: 'Bus Stand Conductor', voicePitch: 0.9, preferFemale: false },
-  kavya_books: { name: 'Kavya', role: 'Bookshop Owner', voicePitch: 1.07, preferFemale: true },
-  das_post: { name: 'Deepak', role: 'Post Office Clerk', voicePitch: 0.87, preferFemale: false },
-  lakshmi_library: { name: 'Lakshmi', role: 'Head Librarian', voicePitch: 1.03, preferFemale: true },
-  arjun_friend: { name: 'Arjun', role: 'Birthday Host & Friend', voicePitch: 1.0, preferFemale: false },
-  maya_mall: { name: 'Maya', role: 'Mall Help Desk Host', voicePitch: 1.08, preferFemale: true },
-  nair_teacher: { name: 'Venkat', role: 'English Class Teacher', voicePitch: 0.89, preferFemale: false },
-  inspector_ravi: { name: 'Ravi', role: 'Public Help Desk Officer', voicePitch: 0.84, preferFemale: false },
-  dean_kulkarni: { name: 'Kiran', role: 'Admissions Officer', voicePitch: 0.86, preferFemale: false },
-  hr_sonia: { name: 'Sonia', role: 'Hiring Manager', voicePitch: 1.05, preferFemale: true },
-  guide_karthik: { name: 'Karthik', role: 'Tourist Info Guide', voicePitch: 0.96, preferFemale: false },
-  walker_divya: { name: 'Divya', role: 'Friendly Local Guide', voicePitch: 1.09, preferFemale: true },
+export interface SideCharacterMeta {
+  name: string;
+  role: string;
+  voicePitch: number;
+  voiceRate: number;
+  voiceStyle: 'warm' | 'friendly' | 'calm' | 'neutral';
+  voiceEnvKey: string;
+  preferFemale: boolean;
+}
+
+export const SIDE_CHARACTER_META: Record<SideCharacterId, SideCharacterMeta> = {
+  rekha_reception: { name: 'Rekha', role: 'Front Desk Receptionist', voicePitch: 1.06, voiceRate: 0.98, voiceStyle: 'warm', voiceEnvKey: 'FISH_VOICE_REKHA_RECEPTION', preferFemale: true },
+  raju_grocer: { name: 'Raju', role: 'Neighbourhood Grocer', voicePitch: 0.96, voiceRate: 1.04, voiceStyle: 'friendly', voiceEnvKey: 'FISH_VOICE_RAJU_GROCER', preferFemale: false },
+  sharma_clerk: { name: 'Suresh', role: 'Railway Ticket Clerk', voicePitch: 0.84, voiceRate: 1.06, voiceStyle: 'neutral', voiceEnvKey: 'FISH_VOICE_SHARMA_CLERK', preferFemale: false },
+  meena_waiter: { name: 'Meena', role: 'Restaurant Server', voicePitch: 1.14, voiceRate: 1.03, voiceStyle: 'warm', voiceEnvKey: 'FISH_VOICE_MEENA_WAITER', preferFemale: true },
+  anita_doctor: { name: 'Anita', role: 'Family Physician', voicePitch: 1.01, voiceRate: 0.92, voiceStyle: 'calm', voiceEnvKey: 'FISH_VOICE_ANITA_DOCTOR', preferFemale: true },
+  priya_airport: { name: 'Priya', role: 'Check-in Officer', voicePitch: 1.1, voiceRate: 1.02, voiceStyle: 'friendly', voiceEnvKey: 'FISH_VOICE_PRIYA_AIRPORT', preferFemale: true },
+  iyer_bank: { name: 'Arun', role: 'Bank Counter Officer', voicePitch: 0.82, voiceRate: 0.94, voiceStyle: 'calm', voiceEnvKey: 'FISH_VOICE_IYER_BANK', preferFemale: false },
+  fatima_hotel: { name: 'Fatima', role: 'Hotel Receptionist', voicePitch: 1.04, voiceRate: 0.95, voiceStyle: 'warm', voiceEnvKey: 'FISH_VOICE_FATIMA_HOTEL', preferFemale: true },
+  murugan_bus: { name: 'Murugan', role: 'Bus Stand Conductor', voicePitch: 0.91, voiceRate: 1.08, voiceStyle: 'friendly', voiceEnvKey: 'FISH_VOICE_MURUGAN_BUS', preferFemale: false },
+  kavya_books: { name: 'Kavya', role: 'Bookshop Owner', voicePitch: 1.12, voiceRate: 0.94, voiceStyle: 'warm', voiceEnvKey: 'FISH_VOICE_KAVYA_BOOKS', preferFemale: true },
+  das_post: { name: 'Deepak', role: 'Post Office Clerk', voicePitch: 0.88, voiceRate: 0.91, voiceStyle: 'neutral', voiceEnvKey: 'FISH_VOICE_DAS_POST', preferFemale: false },
+  lakshmi_library: { name: 'Lakshmi', role: 'Head Librarian', voicePitch: 0.98, voiceRate: 0.88, voiceStyle: 'calm', voiceEnvKey: 'FISH_VOICE_LAKSHMI_LIBRARY', preferFemale: true },
+  arjun_friend: { name: 'Arjun', role: 'Birthday Host & Friend', voicePitch: 1.03, voiceRate: 1.07, voiceStyle: 'friendly', voiceEnvKey: 'FISH_VOICE_ARJUN_FRIEND', preferFemale: false },
+  maya_mall: { name: 'Maya', role: 'Mall Help Desk Host', voicePitch: 1.16, voiceRate: 1.05, voiceStyle: 'warm', voiceEnvKey: 'FISH_VOICE_MAYA_MALL', preferFemale: true },
+  nair_teacher: { name: 'Venkat', role: 'English Class Teacher', voicePitch: 0.86, voiceRate: 0.93, voiceStyle: 'calm', voiceEnvKey: 'FISH_VOICE_NAIR_TEACHER', preferFemale: false },
+  inspector_ravi: { name: 'Ravi', role: 'Public Help Desk Officer', voicePitch: 0.78, voiceRate: 0.96, voiceStyle: 'neutral', voiceEnvKey: 'FISH_VOICE_INSPECTOR_RAVI', preferFemale: false },
+  dean_kulkarni: { name: 'Kiran', role: 'Admissions Officer', voicePitch: 0.8, voiceRate: 0.9, voiceStyle: 'calm', voiceEnvKey: 'FISH_VOICE_DEAN_KULKARNI', preferFemale: false },
+  hr_sonia: { name: 'Sonia', role: 'Hiring Manager', voicePitch: 1.0, voiceRate: 1.01, voiceStyle: 'neutral', voiceEnvKey: 'FISH_VOICE_HR_SONIA', preferFemale: true },
+  guide_karthik: { name: 'Karthik', role: 'Tourist Info Guide', voicePitch: 0.98, voiceRate: 1.03, voiceStyle: 'friendly', voiceEnvKey: 'FISH_VOICE_GUIDE_KARTHIK', preferFemale: false },
+  walker_divya: { name: 'Divya', role: 'Friendly Local Guide', voicePitch: 1.2, voiceRate: 1.0, voiceStyle: 'warm', voiceEnvKey: 'FISH_VOICE_WALKER_DIVYA', preferFemale: true },
 };
 
 /**

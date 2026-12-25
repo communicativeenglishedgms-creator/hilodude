@@ -11,7 +11,8 @@ import {
   Store,
   Volume2,
 } from 'lucide-react';
-import type { JudgeId, QuestionLimit } from '@/src/types';
+import type { InterviewTrack, JudgeId, QuestionLimit } from '@/src/types';
+import { INTERVIEW_TRACK_META } from '@/src/constants/interviewBanks';
 import type { ScenarioDef } from '@/src/constants/scenarios';
 import { loadScenarioProgress, RealLifeTalkHub } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
 import { ScenarioPreview } from '@/src/components/RealLifeTalk/ScenarioPreview';
@@ -64,6 +65,9 @@ export function InterviewSetupPage() {
   const [scenarioLowPerf, setScenarioLowPerf] = useState<boolean>(false);
   const [limit, setLimit] = useState<QuestionLimit>(5);
   const [selectedJudgeId, setSelectedJudgeId] = useState<JudgeId>('judge_female');
+  const [interviewTrack, setInterviewTrack] = useState<InterviewTrack>(() =>
+    user?.level === 'junior' ? 'school' : user?.level === 'school' ? 'school' : 'college'
+  );
 
   useEffect(() => {
     setInScenario(phase === 'scenario');
@@ -193,6 +197,7 @@ export function InterviewSetupPage() {
 
     setActiveSetup({
       topicType: 'english',
+      interviewTrack,
       subject: undefined,
       questionLimit: limit,
       cameraEnabled: mode === 'video',
@@ -524,13 +529,15 @@ export function InterviewSetupPage() {
             </div>
           </div>
 
-          {/* Choose Your Interviewer */}
+          {/* Choose Your Interviewer (4 distinct personas) */}
           <section className="space-y-2.5">
-            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Choose your interviewer
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {(['judge_female', 'judge_male', 'judge_prof'] as JudgeId[]).map((jid) => {
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Choose your interviewer
+              </h3>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {(['judge_female', 'judge_male', 'judge_prof', 'judge_karthik'] as JudgeId[]).map((jid) => {
                 const j = JUDGES[jid];
                 const active = selectedJudgeId === jid;
                 return (
@@ -538,18 +545,61 @@ export function InterviewSetupPage() {
                     key={jid}
                     type="button"
                     onClick={() => setSelectedJudgeId(jid)}
-                    className={`p-3 rounded-2xl border-2 text-left transition-all ${
+                    className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
                       active
                         ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 shadow-sm'
                         : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
                     }`}
                   >
-                    <p className="font-display font-bold text-sm text-slate-900 dark:text-white leading-tight">{j.name}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-display font-bold text-sm text-slate-900 dark:text-white leading-tight">{j.name}</p>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        {j.pace || 'steady'} · {j.strictness || 'balanced'}
+                      </span>
+                    </div>
                     <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">{j.title}</p>
+                    {j.personality && (
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{j.personality}</p>
+                    )}
                   </button>
                 );
               })}
             </div>
+          </section>
+
+          {/* Choose Interview Track */}
+          <section className="space-y-2">
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Choose your topic track
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {(['school', 'college', 'job', 'daily_life'] as InterviewTrack[]).map((tid) => {
+                const meta = INTERVIEW_TRACK_META[tid];
+                const active = interviewTrack === tid;
+                return (
+                  <button
+                    key={tid}
+                    type="button"
+                    onClick={() => setInterviewTrack(tid)}
+                    className={`p-2.5 rounded-2xl border-2 text-left transition-all ${
+                      active
+                        ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 shadow-sm'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'
+                    }`}
+                  >
+                    <p className="font-display font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-tight">
+                      {meta.label}
+                    </p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight line-clamp-2">
+                      {meta.shortDesc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Includes warm-up, picture description, role-play, follow-ups, and an Ask-Me round.
+            </p>
           </section>
 
           {/* Choose Number of Questions */}

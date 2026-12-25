@@ -106,6 +106,7 @@ interface AppState {
   theme: 'light' | 'dark';
   reducedMotion: boolean;
   inScenario: boolean;
+  scenePlayerOpen: boolean;
   tourActive: boolean;
   toasts: ToastMessage[];
   celebrateBadge: Badge | null;
@@ -129,6 +130,7 @@ interface AppState {
   toggleTheme: () => void;
   setReducedMotion: (v: boolean) => void;
   setInScenario: (v: boolean) => void;
+  setScenePlayerOpen: (v: boolean) => void;
   startTour: () => void;
   closeTour: () => void;
   pushToast: (message: string, tone?: ToastMessage['tone']) => void;
@@ -226,6 +228,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   theme: readTheme(),
   reducedMotion: false,
   inScenario: false,
+  scenePlayerOpen: false,
   tourActive: false,
   toasts: [],
   celebrateBadge: null,
@@ -480,6 +483,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setReducedMotion: (v) => set({ reducedMotion: v }),
   setInScenario: (v) => set({ inScenario: v }),
+  setScenePlayerOpen: (v) => set({ scenePlayerOpen: v }),
   startTour: () => set({ tourActive: true }),
   closeTour: () => set({ tourActive: false }),
 

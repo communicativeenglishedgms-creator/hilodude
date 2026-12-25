@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Clapperboard,
   Flame,
   GraduationCap,
   Home,
@@ -31,6 +32,7 @@ const DESKTOP_NAV_ITEMS: Array<{ route: AppRoute; label: string; icon: typeof Ho
   { route: 'interview', label: 'Interview', icon: Mic },
   { route: 'learn', label: 'Learn', icon: GraduationCap },
   { route: 'practice', label: 'Practice', icon: BookOpen },
+  { route: 'scene-typing', label: 'Scenes', icon: Clapperboard },
   { route: 'progress', label: 'Progress', icon: TrendingUp },
 ];
 

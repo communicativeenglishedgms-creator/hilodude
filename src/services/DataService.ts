@@ -257,19 +257,10 @@ export const DataService = {
     return apiFetch<AppSettings>('/api/public-settings');
   },
 
-  async continueAuth(
-    username: string,
-    pin: string,
-    opts?: { isChild?: boolean; parentConsent?: boolean }
-  ): Promise<AuthContinueResponse> {
+  async continueAuth(username: string, pin: string): Promise<AuthContinueResponse> {
     const res = await apiFetch<AuthContinueResponse>('/api/auth/continue', {
       method: 'POST',
-      body: JSON.stringify({
-        username,
-        pin,
-        ...(opts?.isChild !== undefined ? { isChild: opts.isChild } : {}),
-        ...(opts?.parentConsent !== undefined ? { parentConsent: opts.parentConsent } : {}),
-      }),
+      body: JSON.stringify({ username, pin }),
     });
     if (res.token) setAuthToken(res.token);
     return res;
@@ -567,8 +558,236 @@ export const DataService = {
     });
   },
 
+  // --- Seen Questions, Practice State & Interview History Sync ---
+  async getSeenQuestions(bankId?: string): Promise<{
+    records: Array<{
+      bankId: string;
+      questionId: string;
+      seenCount: number;
+      wrongCount: number;
+      lastWasWrong: boolean;
+      lastSeenAt: string;
+    }>;
+  }> {
+    const qs = bankId ? `?bankId=${encodeURIComponent(bankId)}` : '';
+    return apiFetch(`/api/seen-questions${qs}`);
+  },
+
+  async recordSeenQuestions(
+    items: Array<{ bankId: string; questionId: string; isCorrect: boolean }>
+  ): Promise<{ ok: boolean; saved: number }> {
+    return apiFetch(
+      '/api/seen-questions',
+      {
+        method: 'POST',
+        body: JSON.stringify({ items }),
+      },
+      true
+    );
+  },
+
+  async getPracticeState(): Promise<{ ok: boolean; state: Record<string, unknown> | null; updatedAt: string }> {
+    return apiFetch('/api/practice-state');
+  },
+
+  async savePracticeState(state: unknown): Promise<{ ok: boolean; updatedAt: string }> {
+    return apiFetch(
+      '/api/practice-state',
+      {
+        method: 'PUT',
+        body: JSON.stringify({ state }),
+      },
+      true
+    );
+  },
+
+  async getInterviewSeen(track?: string): Promise<{
+    items: Array<{
+      track: string;
+      questionId: string;
+      questionText: string;
+      sessionId: string;
+      askedAt: string;
+    }>;
+  }> {
+    const qs = track ? `?track=${encodeURIComponent(track)}` : '';
+    return apiFetch(`/api/interview-seen${qs}`);
+  },
+
+  async recordInterviewSeen(payload: {
+    track: string;
+    sessionId: string;
+    questions: Array<{ id: string; text: string }>;
+  }): Promise<{ ok: boolean; saved: number }> {
+    return apiFetch(
+      '/api/interview-seen',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      true
+    );
+  },
+
   // --- Admin Safety Reports ---
   async getAdminSafetyReports(): Promise<{ reports: SafetyReportItem[] }> {
     return apiFetch('/api/admin/safety-reports');
+  },
+
+  // --- Scene Typing Game (student) ---
+  async getSceneLevels(): Promise<{
+    levels: import('@/src/types/sceneTyping').SceneLevel[];
+    genres?: string[];
+  }> {
+    return apiFetch('/api/scene-typing/levels');
+  },
+
+  async getSceneProgress(): Promise<{
+    progress: import('@/src/types/sceneTyping').SceneProgressRecord[];
+    attempts: import('@/src/types/sceneTyping').SceneAttemptRecord[];
+  }> {
+    return apiFetch('/api/scene-typing/progress');
+  },
+
+  async saveSceneResume(levelId: string, lastLineIndex: number, resumeDraftJson: string): Promise<{ ok: boolean }> {
+    return apiFetch(
+      `/api/scene-typing/progress/${encodeURIComponent(levelId)}`,
+      { method: 'PUT', body: JSON.stringify({ lastLineIndex, resumeDraftJson }) },
+      true
+    );
+  },
+
+  async saveSceneAttempt(payload: {
+    levelId: string;
+    accuracy: number;
+    score: number;
+    maxCombo: number;
+    hintsUsed: number;
+    skippedCount: number;
+    totalChars: number;
+    wrongChars: number;
+    missedWords: string[];
+    durationSec: number;
+  }): Promise<{
+    ok: boolean;
+    attempt: import('@/src/types/sceneTyping').SceneAttemptRecord;
+    xpGain?: number;
+    user?: User;
+  }> {
+    return apiFetch(
+      '/api/scene-typing/attempt',
+      { method: 'POST', body: JSON.stringify(payload) },
+      true
+    );
+  },
+
+  // --- Scene Typing Level Editor (admin only) ---
+  async getAdminSceneLevels(): Promise<{
+    levels: import('@/src/types/sceneTyping').SceneLevel[];
+    genres?: string[];
+  }> {
+    return apiFetch('/api/admin/scene-levels');
+  },
+
+  async getAdminSceneGenres(): Promise<{ genres: string[] }> {
+    return apiFetch('/api/admin/scene-genres');
+  },
+
+  async addAdminSceneGenre(name: string): Promise<{ ok: boolean; genre: string; genres: string[] }> {
+    return apiFetch('/api/admin/scene-genres', { method: 'POST', body: JSON.stringify({ name }) }, true);
+  },
+
+  async checkSceneEmbed(payload: {
+    url?: string;
+    videoId?: string;
+    levelId?: string;
+  }): Promise<import('@/src/types/sceneTyping').SceneEmbedCheckResult> {
+    return apiFetch('/api/admin/scene-levels/check-embed', { method: 'POST', body: JSON.stringify(payload) }, true);
+  },
+
+  async reorderAdminSceneLevels(orderedIds: string[]): Promise<{ ok: boolean; count: number }> {
+    return apiFetch('/api/admin/scene-levels/reorder', { method: 'POST', body: JSON.stringify({ orderedIds }) }, true);
+  },
+
+  async replaceSceneLink(
+    levelId: string,
+    url: string
+  ): Promise<{
+    ok: boolean;
+    embed: import('@/src/types/sceneTyping').SceneEmbedCheckResult;
+    level: import('@/src/types/sceneTyping').SceneLevel;
+  }> {
+    return apiFetch(
+      `/api/admin/scene-levels/${encodeURIComponent(levelId)}/replace-link`,
+      { method: 'POST', body: JSON.stringify({ url }) },
+      true
+    );
+  },
+
+  async publishAdminSceneLevel(
+    levelId: string,
+    published: boolean
+  ): Promise<{
+    ok: boolean;
+    level: import('@/src/types/sceneTyping').SceneLevel;
+  }> {
+    return apiFetch(
+      `/api/admin/scene-levels/${encodeURIComponent(levelId)}/publish`,
+      { method: 'POST', body: JSON.stringify({ published }) },
+      true
+    );
+  },
+
+  async saveAdminSceneLevel(level: Partial<import('@/src/types/sceneTyping').SceneLevel>): Promise<{
+    ok: boolean;
+    publishBlocked?: boolean;
+    issues?: string[];
+    level: import('@/src/types/sceneTyping').SceneLevel;
+  }> {
+    return apiFetch(
+      '/api/admin/scene-levels',
+      { method: 'POST', body: JSON.stringify(level) },
+      true
+    );
+  },
+
+  async deleteAdminSceneLevel(levelId: string): Promise<{ ok: boolean }> {
+    return apiFetch(`/api/admin/scene-levels/${encodeURIComponent(levelId)}`, { method: 'DELETE' }, true);
+  },
+
+  async importSceneSubtitles(levelId: string, content: string): Promise<{
+    ok: boolean;
+    importedCount: number;
+    level: import('@/src/types/sceneTyping').SceneLevel;
+  }> {
+    return apiFetch(
+      `/api/admin/scene-levels/${encodeURIComponent(levelId)}/import-subtitles`,
+      { method: 'POST', body: JSON.stringify({ content }) },
+      true
+    );
+  },
+
+  async testAllSceneLevels(): Promise<{
+    ok: boolean;
+    passing: number;
+    total: number;
+    results: import('@/src/types/sceneTyping').SceneHealthIssue[];
+  }> {
+    return apiFetch('/api/admin/scene-levels/test-all', { method: 'POST', body: JSON.stringify({}) }, true);
+  },
+
+  async testAdminAI(): Promise<{
+    ok: boolean;
+    configured: boolean;
+    provider: string;
+    model: string;
+    baseUrlSet: boolean;
+    hasKey: boolean;
+    httpStatus?: number;
+    latencyMs: number;
+    reply?: string;
+    error?: string;
+  }> {
+    return apiFetch('/api/admin/test-ai', { method: 'POST', body: JSON.stringify({}) }, true);
   },
 };

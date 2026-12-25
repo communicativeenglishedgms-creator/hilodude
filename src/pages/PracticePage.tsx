@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
-  CheckCircle2,
   Clock,
   GraduationCap,
+  Headphones,
+  Mic,
   Repeat,
   ShieldCheck,
   Shuffle,
@@ -13,11 +14,32 @@ import {
   Timer,
   Trophy,
   Wrench,
-  XCircle,
 } from 'lucide-react';
 import type { ManagedQuestion, Quiz, QuizQuestion } from '@/src/types';
 import { useAppStore } from '@/src/store/useAppStore';
 import { buildDailyQuiz, buildTopicPracticeQuiz, TOTAL_QUIZ_COUNT } from '@/src/constants/offlineQuizBank';
+import { ALL_LESSON_BANK_QUESTIONS, PRACTICE_TYPE_BANKS } from '@/src/constants/banks';
+import {
+  bankQuestionToQuizQuestion,
+  checkReorderAnswer,
+  checkSpeakAnswer,
+  getBankSeenStats,
+  loadSeenLocal,
+  mergeSeenRecords,
+  recordSeenOutcomesLocal,
+  saveSeenLocal,
+  selectNextQuestions,
+  type SeenMap,
+} from '@/src/utils/questionSelector';
+import { hydrateStudioFromAccount } from '@/src/utils/speakingStudioStore';
+import {
+  FourChoiceGrid,
+  getQuestionFormatLabel,
+  ListenPromptBar,
+  ReorderWordsInput,
+  shuffleWordTiles,
+  SpeakAnswerInput,
+} from '@/src/components/Practice/MixedQuestionInputs';
 import { DataService } from '@/src/services/DataService';
 import { loadQuestionBank, PROVENANCE_META } from '@/src/services/QuestionBankService';
 import { recordQuizOutcome } from '@/src/utils/learningStats';
@@ -55,8 +77,15 @@ export function PracticePage() {
   } = useAppStore();
 
   const [runningQuiz, setRunningQuiz] = useState<Quiz | null>(null);
+  const [activeBankId, setActiveBankId] = useState<string>('practice-mixed');
+  const [seenMap, setSeenMap] = useState<SeenMap>({});
   const [qIdx, setQIdx] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
+  const [nonChoiceLocked, setNonChoiceLocked] = useState(false);
+  const [nonChoiceCorrect, setNonChoiceCorrect] = useState<boolean | null>(null);
+  const [arrangePool, setArrangePool] = useState<string[]>([]);
+  const [arrangePicked, setArrangePicked] = useState<string[]>([]);
+  const [speakText, setSpeakText] = useState('');
   const [answers, setAnswers] = useState<Array<{ questionId: string; topic: string; selectedIndex: number; correctIndex: number; isCorrect: boolean }>>([]);
   const [finished, setFinished] = useState(false);
   const [timedLimitSec, setTimedLimitSec] = useState<number | null>(null);
@@ -64,6 +93,27 @@ export function PracticePage() {
   const [startMs, setStartMs] = useState<number>(0);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const timerRef = useRef<number | null>(null);
+
+  // Sync Speaking Studio & seen-question history with signed-in account
+  useEffect(() => {
+    void hydrateStudioFromAccount(user?.id || null);
+    if (!user?.id) return;
+    let alive = true;
+    void DataService.getSeenQuestions()
+      .then((res) => {
+        if (!alive || !Array.isArray(res?.records)) return;
+        const local = loadSeenLocal(user.id, 'practice-all');
+        const merged = mergeSeenRecords(local, res.records);
+        saveSeenLocal(user.id, 'practice-all', merged);
+        setSeenMap(merged);
+      })
+      .catch(() => {
+        if (alive) setSeenMap(loadSeenLocal(user.id, 'practice-all'));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [user?.id]);
 
   const bank = useMemo(() => loadQuestionBank().filter((q) => q.status === 'approved'), [runningQuiz]);
   const bankMap = useMemo(() => new Map(bank.map((b) => [b.id, b])), [bank]);
@@ -110,17 +160,60 @@ export function PracticePage() {
   const dailyDoneToday = dailyAttemptsToday > 0;
   const excludeIds = useMemo(() => new Set(recentQuizIdHistory.flat()), [recentQuizIdHistory]);
 
-  function startQuiz(q: Quiz, timerSeconds: number | null = null) {
+  function prepareQuestionInputs(question?: QuizQuestion) {
+    setSelected(null);
+    setNonChoiceLocked(false);
+    setNonChoiceCorrect(null);
+    setSpeakText('');
+    if (question?.format === 'reorder_words' && question.words) {
+      setArrangePool(shuffleWordTiles(question.words));
+      setArrangePicked([]);
+    } else {
+      setArrangePool([]);
+      setArrangePicked([]);
+    }
+  }
+
+  function startQuiz(q: Quiz, timerSeconds: number | null = null, bankId = 'practice-all') {
     if (timerRef.current) window.clearInterval(timerRef.current);
+    setActiveBankId(bankId);
     setRunningQuiz(q);
     setQIdx(0);
-    setSelected(null);
     setAnswers([]);
     setFinished(false);
     setTimedLimitSec(timerSeconds);
     setSecondsLeft(timerSeconds || 0);
     setStartMs(Date.now());
     setElapsedSec(0);
+    prepareQuestionInputs(q.questions[0]);
+  }
+
+  function startCheckedBankQuiz(bankKey: string, title: string, size = 10) {
+    const raw = PRACTICE_TYPE_BANKS[bankKey] || ALL_LESSON_BANK_QUESTIONS;
+    const pool = raw.map(bankQuestionToQuizQuestion);
+    const localSeen = { ...loadSeenLocal(user?.id, 'practice-all'), ...seenMap };
+    const picked = selectNextQuestions({
+      bank: pool,
+      count: Math.min(size, pool.length),
+      seenMap: localSeen,
+      age: 'all',
+    });
+    const now = new Date().toISOString();
+    startQuiz(
+      {
+        id: `bank_${bankKey}_${Date.now()}`,
+        title,
+        topic: bankKey.replace(/_/g, ' '),
+        level: user?.level || 'college',
+        audienceType: 'all',
+        status: 'published',
+        questions: picked.questions,
+        createdAt: now,
+        updatedAt: now,
+      },
+      null,
+      `practice-${bankKey}`
+    );
   }
 
   function startFreshDailyQuiz() {
@@ -222,11 +315,36 @@ export function PracticePage() {
     ]);
   }
 
+  function submitNonChoiceAnswer(question: QuizQuestion) {
+    if (nonChoiceLocked) return;
+    let isCorrect = false;
+    if (question.format === 'reorder_words') {
+      if (arrangePicked.length === 0) return;
+      isCorrect = checkReorderAnswer(arrangePicked, question.answer || (question.words || []).join(' '));
+    } else if (question.format === 'speak_answer') {
+      if (!speakText.trim()) return;
+      isCorrect = checkSpeakAnswer(speakText, question.acceptKeywords || []).matched;
+    }
+    setNonChoiceLocked(true);
+    setNonChoiceCorrect(isCorrect);
+    setAnswers((prev) => [
+      ...prev,
+      {
+        questionId: question.id,
+        topic: question.topic,
+        selectedIndex: isCorrect ? 0 : -1,
+        correctIndex: 0,
+        isCorrect,
+      },
+    ]);
+  }
+
   async function nextQuestion() {
     if (!runningQuiz || !user) return;
     if (qIdx + 1 < runningQuiz.questions.length) {
+      const nextQ = runningQuiz.questions[qIdx + 1];
       setQIdx((i) => i + 1);
-      setSelected(null);
+      prepareQuestionInputs(nextQ);
       return;
     }
 
@@ -237,6 +355,15 @@ export function PracticePage() {
     const score = answers.filter((a) => a.isCorrect).length;
     const total = runningQuiz.questions.length;
     recordQuizAttemptIds(runningQuiz.questions.map((q) => q.id));
+
+    // Persist seen & wrong outcomes per account (shared across Practice sessions)
+    const outcomes = answers.map((a) => ({ questionId: a.questionId, isCorrect: a.isCorrect }));
+    const updatedSeen = recordSeenOutcomesLocal(user.id, 'practice-all', outcomes);
+    setSeenMap(updatedSeen);
+    void DataService.recordSeenQuestions(
+      outcomes.map((o) => ({ bankId: activeBankId, questionId: o.questionId, isCorrect: o.isCorrect }))
+    ).catch(() => {});
+
     recordQuizOutcome({
       topic: runningQuiz.topic || 'grammar',
       correct: score,
@@ -331,8 +458,10 @@ export function PracticePage() {
     const q = runningQuiz.questions[qIdx];
     const bankItem = bankMap.get(q.id);
     const pMeta = bankItem ? PROVENANCE_META[bankItem.provenance] : null;
-    const progressPct = Math.round(((qIdx + (selected !== null ? 1 : 0)) / Math.max(1, runningQuiz.questions.length)) * 100);
-    const isRightSelected = selected !== null && selected === q.correctIndex;
+    const isNonChoice = q.format === 'reorder_words' || q.format === 'speak_answer';
+    const isAnswered = isNonChoice ? nonChoiceLocked : selected !== null;
+    const isRightSelected = isNonChoice ? Boolean(nonChoiceCorrect) : selected !== null && selected === q.correctIndex;
+    const progressPct = Math.round(((qIdx + (isAnswered ? 1 : 0)) / Math.max(1, runningQuiz.questions.length)) * 100);
     return (
       <div className="max-w-2xl mx-auto space-y-5">
         <div className="flex items-center justify-between text-sm font-semibold gap-3">
@@ -365,10 +494,10 @@ export function PracticePage() {
                   {pMeta.shortLabel}
                 </span>
               )}
-              {q.format && <span className="text-slate-400">· {q.format.replace(/_/g, ' ')}</span>}
+              {q.format && <span className="text-slate-400">· {getQuestionFormatLabel(q)}</span>}
             </div>
             <Buddy3DGuide
-              expression={selected === null ? 'thinking' : isRightSelected ? 'celebrate' : 'encourage'}
+              expression={!isAnswered ? 'thinking' : isRightSelected ? 'celebrate' : 'encourage'}
               size="xs"
             />
           </div>
@@ -379,40 +508,67 @@ export function PracticePage() {
             </div>
           )}
 
+          {q.format === 'listen_choose' && q.listenText && (
+            <ListenPromptBar text={q.listenText} />
+          )}
+
           <h2 className="font-display font-bold text-xl sm:text-2xl leading-snug">{q.prompt}</h2>
 
-          <div className="grid gap-3">
-            {q.options.map((opt, i) => {
-              const isPicked = selected === i;
-              const isRight = i === q.correctIndex;
-              let cls = 'border-slate-200 dark:border-slate-700 hover:border-blue-400 bg-white dark:bg-slate-900';
-              if (selected !== null) {
-                if (isRight) cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 quiz-pop-yes';
-                else if (isPicked) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 quiz-wiggle-no';
-                else cls = 'border-slate-200 dark:border-slate-800 opacity-60';
-              }
-              return (
-                <button
-                  key={i}
-                  disabled={selected !== null}
-                  onClick={() => void chooseOption(i)}
-                  className={`p-4 rounded-2xl border-2 text-left font-medium flex items-center justify-between gap-3 transition-all ${cls}`}
-                >
-                  <span>
-                    <strong className="mr-2 text-slate-400">{String.fromCharCode(65 + i)}.</strong>
-                    {opt}
-                  </span>
-                  {selected !== null && isRight && <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />}
-                  {selected !== null && isPicked && !isRight && <XCircle className="w-5 h-5 text-rose-600 shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
+          {q.format === 'reorder_words' ? (
+            <ReorderWordsInput
+              pool={arrangePool}
+              picked={arrangePicked}
+              disabled={nonChoiceLocked}
+              onMove={(word, from, idx) => {
+                if (nonChoiceLocked) return;
+                if (from === 'pool') {
+                  setArrangePool((p) => p.filter((_, i) => i !== idx));
+                  setArrangePicked((p) => [...p, word]);
+                } else {
+                  setArrangePicked((p) => p.filter((_, i) => i !== idx));
+                  setArrangePool((p) => [...p, word]);
+                }
+              }}
+              onReset={() => {
+                setArrangePool(shuffleWordTiles(q.words || []));
+                setArrangePicked([]);
+              }}
+            />
+          ) : q.format === 'speak_answer' ? (
+            <SpeakAnswerInput
+              value={speakText}
+              onChange={setSpeakText}
+              disabled={nonChoiceLocked}
+              keywords={q.acceptKeywords}
+              sampleAnswer={q.answer}
+            />
+          ) : (
+            <FourChoiceGrid
+              options={q.options}
+              correctIndex={q.correctIndex}
+              selectedIndex={selected}
+              locked={selected !== null}
+              onSelect={(i) => void chooseOption(i)}
+            />
+          )}
 
-          {selected !== null && (
+          {isNonChoice && !nonChoiceLocked && (
+            <button
+              type="button"
+              onClick={() => submitNonChoiceAnswer(q)}
+              disabled={q.format === 'reorder_words' ? arrangePicked.length === 0 : speakText.trim().length < 2}
+              className="w-full py-3 rounded-2xl bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white font-bold"
+            >
+              Check Answer
+            </button>
+          )}
+
+          {isAnswered && (
             <div className="pt-2 space-y-4">
-              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-4 text-sm text-slate-700 dark:text-slate-300">
-                <strong>Why:</strong> {q.explanation}
+              <div className={`rounded-2xl p-4 text-sm ${isRightSelected ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200' : 'bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200'}`}>
+                <strong className="mr-1">{isRightSelected ? 'Correct!' : 'Good try!'}</strong>
+                {isNonChoice && !isRightSelected && q.answer ? `Answer: ${q.answer}. ` : ''}
+                {q.explanation}
               </div>
               <button
                 onClick={() => void nextQuestion()}
@@ -602,22 +758,64 @@ export function PracticePage() {
         </div>
       </section>
 
+      {/* Mixed-Type Checked Practice Banks */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display font-bold text-xl flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-blue-600 dark:text-sky-300" />
+            Mixed Skill Banks (No Repeats)
+          </h2>
+          <span className="text-xs font-mono-num font-bold text-slate-500">
+            {getBankSeenStats(ALL_LESSON_BANK_QUESTIONS, seenMap).seenCount}/{ALL_LESSON_BANK_QUESTIONS.length} seen
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            { key: 'mixed_all', title: 'Full Mixed Set', desc: `${PRACTICE_TYPE_BANKS.mixed_all.length} checked Qs across all 5 types`, icon: Shuffle },
+            { key: 'reorder_words', title: 'Reorder Words', desc: `${PRACTICE_TYPE_BANKS.reorder_words.length} tap-tile sentence puzzles`, icon: BookOpen },
+            { key: 'listen_choose', title: 'Listen & Choose', desc: `${PRACTICE_TYPE_BANKS.listen_choose.length} audio listening items`, icon: Headphones },
+            { key: 'speak_answer', title: 'Speak the Answer', desc: `${PRACTICE_TYPE_BANKS.speak_answer.length} mic & sentence drills`, icon: Mic },
+          ].map((m) => (
+            <button
+              key={m.key}
+              type="button"
+              onClick={() => startCheckedBankQuiz(m.key, m.title, 10)}
+              className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 p-4 transition-all hover:-translate-y-0.5 space-y-1.5 shadow-sm"
+            >
+              <m.icon className="w-5 h-5 text-blue-700 dark:text-sky-300" />
+              <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">{m.title}</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{m.desc}</p>
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* Topic Drills */}
       <section className="space-y-3">
         <h2 className="font-display font-bold text-xl flex items-center gap-2">
           <BookOpen className="w-5 h-5 text-teal-600" />
-          Topic Drills
+          Topic Drills (40+ Questions Each)
         </h2>
         <div className="flex flex-wrap gap-2.5">
-          {['tenses', 'articles', 'prepositions', 'subject-verb', 'word choice', 'spelling', 'idiom', 'one_word', 'gk'].map((tp) => (
-            <button
-              key={tp}
-              onClick={() => startQuiz(buildTopicPracticeQuiz(user?.level || 'college', tp, 10, excludeIds))}
-              className="px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 text-sm font-semibold capitalize transition-colors"
-            >
-              {tp.replace(/_/g, ' ')}
-            </button>
-          ))}
+          {['tenses', 'articles', 'prepositions', 'subject-verb', 'word choice', 'speaking', 'grammar', 'spelling', 'idiom', 'one_word', 'gk'].map((tp) => {
+            const countLabel = PRACTICE_TYPE_BANKS[tp]?.length;
+            return (
+              <button
+                key={tp}
+                onClick={() => {
+                  if (PRACTICE_TYPE_BANKS[tp]) {
+                    startCheckedBankQuiz(tp, `${tp.replace(/_/g, ' ')} Practice`, 10);
+                  } else {
+                    startQuiz(buildTopicPracticeQuiz(user?.level || 'college', tp, 10, excludeIds), null, `topic-${tp}`);
+                  }
+                }}
+                className="px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 text-sm font-semibold capitalize transition-colors"
+              >
+                {tp.replace(/_/g, ' ')}
+                {countLabel ? <span className="ml-1.5 text-[11px] font-mono-num text-slate-400">{countLabel}</span> : null}
+              </button>
+            );
+          })}
         </div>
       </section>
     </div>

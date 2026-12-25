@@ -8,9 +8,33 @@ import {
   type HatTrickEventDetail,
   type HatTrickPreset,
 } from '@/src/services/HatTrickService';
-import { disposeObjectTree } from '@/src/components/InterviewRoom/ThreeInterviewerMaterials';
 import { useAppStore } from '@/src/store/useAppStore';
 import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
+
+function disposeObjectTree(root: THREE.Object3D): void {
+  const disposedGeos = new Set<THREE.BufferGeometry>();
+  const disposedMats = new Set<THREE.Material>();
+  const disposedTexs = new Set<THREE.Texture>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry && !disposedGeos.has(mesh.geometry)) {
+      disposedGeos.add(mesh.geometry);
+      mesh.geometry.dispose();
+    }
+    const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+    for (const m of mats) {
+      if (disposedMats.has(m)) continue;
+      disposedMats.add(m);
+      for (const val of Object.values(m)) {
+        if (val instanceof THREE.Texture && !disposedTexs.has(val)) {
+          disposedTexs.add(val);
+          val.dispose();
+        }
+      }
+      m.dispose();
+    }
+  });
+}
 
 function buildDancerGroup(): {
   root: THREE.Group;

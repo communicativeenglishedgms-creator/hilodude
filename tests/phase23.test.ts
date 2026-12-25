@@ -42,27 +42,12 @@ async function main() {
     assert.equal(fs.existsSync('src/utils/pinPolicy.ts'), false, 'src/utils/pinPolicy.ts should be removed');
     console.log('PASS: Weak-PIN blocking rule & message removed from client and server');
 
-    // 3. New child account WITHOUT parent consent -> 400 CONSENT_REQUIRED
-    const noConsentRes = await handleApiRequest(
-      new Request('https://hilo-dude.test/api/auth/continue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'Aarav', pin: '1234', isChild: true, parentConsent: false }),
-      }),
-      env,
-      { ip: '10.0.0.1' }
-    );
-    assert.equal(noConsentRes.status, 400, 'Child signup without consent must return 400');
-    const noConsentBody = (await noConsentRes.json()) as { error?: string };
-    assert.equal(noConsentBody.error, 'CONSENT_REQUIRED');
-    console.log('PASS: New child accounts require parent/teacher consent on server');
-
-    // 4. New child account WITH consent and PIN "1234" -> 200 OK, hashed PIN, hasSeenTutorial=false
+    // 3. New account signup with PIN "1234" works directly without age/consent checkbox -> 200 OK
     const signupRes = await handleApiRequest(
       new Request('https://hilo-dude.test/api/auth/continue', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'Aarav', pin: '1234', isChild: true, parentConsent: true }),
+        body: JSON.stringify({ username: 'Aarav', pin: '1234' }),
       }),
       env,
       { ip: '10.0.0.2' }
@@ -71,12 +56,10 @@ async function main() {
     const signupBody = (await signupRes.json()) as {
       ok: boolean;
       token: string;
-      user: { id: string; hasSeenTutorial: boolean; isChildAccount: boolean; parentConsentAt: string };
+      user: { id: string; hasSeenTutorial: boolean };
     };
     assert.equal(signupBody.ok, true);
     assert.equal(signupBody.user.hasSeenTutorial, false, 'New accounts must start with hasSeenTutorial=false');
-    assert.equal(signupBody.user.isChildAccount, true);
-    assert.ok(signupBody.user.parentConsentAt.length > 0);
 
     const dbUser = await db
       .prepare('SELECT pin_hash, pin_salt FROM users WHERE id = ?')

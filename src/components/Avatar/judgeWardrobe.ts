@@ -91,6 +91,13 @@ export const JUDGE_WARDROBE: Record<JudgeId, JudgeOutfit[]> = {
     { id: 'lak_navy', label: 'Classic Navy Cardigan', style: 'cardigan_chain', suitBase: '#263C5E', suitMid: '#1B2D47', suitDark: '#111D30', suitHighlight: '#3B5884', shirt: '#F8FAFC', accent: '#C48A6A', accentDark: '#966348', metal: '#DEC27D', accessory: 'spectacle_chain', collarOverlap: 14 },
     { id: 'lak_teal', label: 'Peacock Knit', style: 'cardigan_chain', suitBase: '#1F5C66', suitMid: '#16454C', suitDark: '#0D2E33', suitHighlight: '#307A87', shirt: '#FAF6EE', accent: '#D9AD62', accentDark: '#A67F3C', metal: '#E8CA81', accessory: 'spectacle_chain', collarOverlap: 14 },
   ],
+  judge_karthik: [
+    { id: 'karthik_charcoal', label: 'Charcoal & Emerald', style: 'shirt_tie', suitBase: '#1F2937', suitMid: '#161E29', suitDark: '#0F151D', suitHighlight: '#334155', shirt: '#F8FAFC', accent: '#047857', accentDark: '#065F46', metal: '#CBD5E1', accessory: 'pocket_square', collarOverlap: 14 },
+    { id: 'karthik_navy', label: 'Executive Navy', style: 'shirt_tie', suitBase: '#172554', suitMid: '#111B3E', suitDark: '#0B122A', suitHighlight: '#273D7A', shirt: '#F1F5F9', accent: '#0F766E', accentDark: '#115E59', metal: '#E2E8F0', accessory: 'pocket_pen', collarOverlap: 14 },
+    { id: 'karthik_slate', label: 'Steel Slate', style: 'shirt_tie', suitBase: '#334155', suitMid: '#243040', suitDark: '#18202B', suitHighlight: '#475569', shirt: '#FFFFFF', accent: '#1D4ED8', accentDark: '#1E40AF', metal: '#CBD5E1', accessory: 'watch', collarOverlap: 14 },
+    { id: 'karthik_graphite', label: 'Graphite Suit', style: 'shirt_tie', suitBase: '#27272A', suitMid: '#1C1C1F', suitDark: '#121214', suitHighlight: '#3F3F46', shirt: '#F8FAFC', accent: '#B45309', accentDark: '#92400E', metal: '#D4D4D8', accessory: 'pocket_square', collarOverlap: 14 },
+    { id: 'karthik_forest', label: 'Deep Pine Blazer', style: 'shirt_tie', suitBase: '#1C3530', suitMid: '#142623', suitDark: '#0C1816', suitHighlight: '#2A4F47', shirt: '#F8FAF9', accent: '#64748B', accentDark: '#475569', metal: '#CBD5E1', accessory: 'pocket_pen', collarOverlap: 14 },
+  ],
 };
 
 export interface WardrobeHistoryEntry {

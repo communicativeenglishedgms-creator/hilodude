@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  Check,
   Delete,
   Flame,
   Loader2,
@@ -40,8 +39,6 @@ export function LoginPage() {
   const [selectedCard, setSelectedCard] = useState<SavedProfileCard | null>(null);
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
-  const [isChild, setIsChild] = useState(true);
-  const [parentConsent, setParentConsent] = useState(false);
   const [starterBuddyId, setStarterBuddyId] = useState<BuddyId>('balu');
   const [activeField, setActiveField] = useState<'idle' | 'name' | 'pin'>('idle');
   const [error, setError] = useState('');
@@ -79,8 +76,7 @@ export function LoginPage() {
   ]);
 
   const activeName = mode === 'saved' && selectedCard ? selectedCard.name : username.trim();
-  const consentSatisfied = mode === 'saved' || !isChild || parentConsent;
-  const canSubmit = !busy && activeName.length >= 2 && pin.length === 4 && consentSatisfied;
+  const canSubmit = !busy && activeName.length >= 2 && pin.length === 4;
 
   // Buddy live reaction based on what the user is doing
   let buddyExpression: BuddyExpression = 'waving';
@@ -112,9 +108,7 @@ export function LoginPage() {
     error ||
     (mode === 'saved'
       ? "Tap your name, then tap your 4-number PIN to come back."
-      : isChild
-        ? "Type your name, pick any 4-number PIN, and ask a parent or guardian to tick the box."
-        : "Type your name and pick any 4-number PIN to start.");
+      : "Type your name and pick any 4-number PIN to start.");
 
   function pushDigit(d: string) {
     if (busy) return;
@@ -149,11 +143,7 @@ export function LoginPage() {
   async function executeLogin(targetName: string) {
     setBusy(true);
     try {
-      const res = await DataService.continueAuth(
-        targetName,
-        pin,
-        mode === 'new' ? { isChild, parentConsent } : undefined
-      );
+      const res = await DataService.continueAuth(targetName, pin);
       if (isDev) {
         // eslint-disable-next-line no-console
         console.debug('[HILODUDE Auth] login response received', {
@@ -213,8 +203,6 @@ export function LoginPage() {
       if (typedErr?.status === 429 || typedErr?.code === 'TOO_MANY_ATTEMPTS') {
         setError(msg || 'Too many wrong tries. Please wait 15 minutes and try again.');
         setPin('');
-      } else if (typedErr?.code === 'CONSENT_REQUIRED') {
-        setError('Ask a parent or teacher to tick the box first.');
       } else if (isWrongPin) {
         setError('Wrong PIN. Try again.');
         setPin('');
@@ -243,10 +231,6 @@ export function LoginPage() {
     if (pin.length !== 4) {
       setError('Tap 4 numbers for your PIN.');
       setActiveField('pin');
-      return;
-    }
-    if (mode === 'new' && isChild && !parentConsent) {
-      setError('Ask a parent or teacher to tick the box first.');
       return;
     }
 
@@ -494,64 +478,6 @@ export function LoginPage() {
                         </button>
                       ))}
                     </div>
-                  </div>
-
-                  {/* Age choice + Parent/Teacher consent for new child accounts */}
-                  <div className="space-y-2.5">
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setIsChild(true)}
-                        className={`min-h-[48px] px-3 py-2 rounded-2xl border-2 text-sm font-extrabold transition-colors ${
-                          isChild
-                            ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/50 text-teal-900 dark:text-teal-200'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        Under 18
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsChild(false);
-                          setParentConsent(false);
-                        }}
-                        className={`min-h-[48px] px-3 py-2 rounded-2xl border-2 text-sm font-extrabold transition-colors ${
-                          !isChild
-                            ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-200'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        18 or older
-                      </button>
-                    </div>
-
-                    {isChild && (
-                      <label className="min-h-[52px] flex items-center gap-3 p-3 rounded-2xl border-2 border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={parentConsent}
-                          onChange={(e) => {
-                            setParentConsent(e.target.checked);
-                            setError('');
-                          }}
-                          className="sr-only"
-                        />
-                        <span
-                          aria-hidden="true"
-                          className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center shrink-0 transition-colors ${
-                            parentConsent
-                              ? 'bg-emerald-600 border-emerald-700 text-white'
-                              : 'bg-white dark:bg-slate-800 border-amber-500'
-                          }`}
-                        >
-                          {parentConsent && <Check className="w-5 h-5 stroke-[3]" />}
-                        </span>
-                        <span className="text-sm font-bold text-amber-950 dark:text-amber-100 leading-snug">
-                          Parent or guardian agrees to make this account (required under 18).
-                        </span>
-                      </label>
-                    )}
                   </div>
                 </div>
               )}
