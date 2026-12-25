@@ -163,6 +163,18 @@ function resolveRequestUrl(req: VercelRequest): string {
       if (hdrUrl.search && !targetSearch) targetSearch = hdrUrl.search;
       break;
     }
+
+    if (/\/api\/(?:\[\.\.\.path\]|%5B\.\.\.path%5D)\/?$/i.test(targetPathname)) {
+      const qPath = req.query?.path;
+      const parts = Array.isArray(qPath)
+        ? qPath.flatMap((p) => String(p).split('/')).filter(Boolean)
+        : typeof qPath === 'string'
+          ? qPath.split('/').filter(Boolean)
+          : [];
+      if (parts.length > 0) {
+        targetPathname = `/api/${parts.join('/')}`;
+      }
+    }
   }
 
   // Collapse duplicate slashes and trim trailing slashes (preserve query string & root /api)

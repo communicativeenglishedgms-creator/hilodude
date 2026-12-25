@@ -1662,7 +1662,27 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
         (sub === 'admin/settings' && method === 'PUT') ||
         (sub === 'admin/hr-users' && (method === 'GET' || method === 'POST')) ||
         (sub.startsWith('admin/hr-users/') && method === 'PUT') ||
-        (sub === 'admin/safety-reports' && method === 'GET'));
+        (sub === 'admin/safety-reports' && method === 'GET') ||
+        // Student scene routes
+        (sub === 'scene-typing/levels' && method === 'GET') ||
+        (sub.startsWith('scene-typing/levels/') && method === 'GET') ||
+        (sub === 'scene-typing/progress' && method === 'GET') ||
+        (sub.startsWith('scene-typing/progress/') && method === 'PUT') ||
+        (sub === 'scene-typing/flag-line' && method === 'POST') ||
+        (sub === 'scene-typing/attempt' && method === 'POST') ||
+        // Admin scene routes
+        (sub === 'admin/scene-genres' && (method === 'GET' || method === 'POST')) ||
+        (sub === 'admin/scene-levels' && (method === 'GET' || method === 'POST')) ||
+        (sub === 'admin/scene-levels/check-embed' && method === 'POST') ||
+        (sub === 'admin/scene-levels/reorder' && method === 'POST') ||
+        (sub === 'admin/scene-levels/test-all' && method === 'POST') ||
+        (sub === 'admin/scene-levels/upload-transcripts' && method === 'POST') ||
+        (sub === 'admin/scene-levels/flags' && method === 'GET') ||
+        (sub.startsWith('admin/scene-levels/flags/') && sub.endsWith('/resolve') && method === 'POST') ||
+        (sub.startsWith('admin/scene-levels/') && sub.endsWith('/replace-link') && method === 'POST') ||
+        (sub.startsWith('admin/scene-levels/') && sub.endsWith('/publish') && method === 'POST') ||
+        (sub.startsWith('admin/scene-levels/') && sub.endsWith('/import-subtitles') && method === 'POST') ||
+        (sub.startsWith('admin/scene-levels/') && method === 'DELETE'));
 
     if (!isKnownAuthRoute) {
       return json({ ok: false, error: 'Route not found', path: normalizedPath, method }, 404);
