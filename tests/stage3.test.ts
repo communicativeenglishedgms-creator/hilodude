@@ -69,17 +69,17 @@ function runStage3Tests() {
   }
   console.log('PASS: 80-session rotation — no judge twice in a row, no outfit repeat within last 3 sessions');
 
-  // 3. Verify 12 buddies total & varied lines per buddy
-  assert.equal(BUDDY_LIST.length, 12, `Expected 12 buddies, got ${BUDDY_LIST.length}`);
-  for (const b of ['luna_fox', 'pixel_panda', 'rocket_rani', 'turbo_tortoise'] as const) {
-    assert.ok(BUDDIES[b], `Missing new buddy ${b}`);
+  // 3. Verify 7 distinct buddies total & varied lines per buddy
+  assert.equal(BUDDY_LIST.length, 7, `Expected 7 buddies, got ${BUDDY_LIST.length}`);
+  for (const b of ['balu', 'luna_fox', 'pixel_panda', 'robo_buddy', 'baby_dragon', 'hoot_owl', 'star_kid'] as const) {
+    assert.ok(BUDDIES[b], `Missing canonical buddy ${b}`);
     const seen = new Set<string>();
     for (let k = 0; k < 15; k++) {
       seen.add(getBuddyLine(b, 'greeting', 'Asha'));
     }
     assert.equal(seen.size, 15, `Expected 15 distinct greeting lines for ${b}, got ${seen.size}`);
   }
-  console.log('PASS: 12 buddies present, all 4 new buddies have 15 distinct greeting lines without repeat');
+  console.log('PASS: 7 buddies present, all 7 have 15 distinct greeting lines without repeat');
 
   // 4. Verify side characters (receptionist + 4+ more)
   const sideCount = Object.keys(SIDE_CHARACTER_META).length;

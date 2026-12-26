@@ -1,10 +1,12 @@
-// Server-side, provider-neutral AI / TTS / STT adapter.
-// Uses ONLY Web-standard fetch/crypto APIs — works identically on Vercel, Cloudflare, and local Node.
-// ZERO Gemini or Google generative AI calls. API keys NEVER leave the server.
+// Server-side AI / TTS / STT adapter.
+// Supports official Google Gen AI SDK (@google/genai) via ai.interactions.create (default: gemini-helium)
+// and retains legacy provider-neutral fallback (OpenAI/Groq/Anthropic/Azure/Fish Audio).
+// API keys NEVER leave the server or appear in logs.
 
+import { GoogleGenAI } from '@google/genai';
 import type { ApiEnv } from './dbTypes.js';
 
-export type AiProviderKind = 'openai' | 'groq' | 'anthropic' | 'azure' | 'custom' | 'none';
+export type AiProviderKind = 'gemini' | 'openai' | 'groq' | 'anthropic' | 'azure' | 'custom' | 'none';
 export type TtsProviderKind = 'fish_audio' | 'openai' | 'elevenlabs' | 'azure' | 'none';
 export type SttProviderKind = 'openai' | 'deepgram' | 'none';
 
@@ -18,16 +20,37 @@ function normProvider(val: string | undefined): string {
   return String(val || '').trim().toLowerCase();
 }
 
+export function resolveGeminiModel(env: ApiEnv): string {
+  const raw = String(env.GEMINI_MODEL || '').trim();
+  if (!raw) return 'gemini-helium';
+  const lower = raw.toLowerCase();
+  // Guard against deprecated model strings that cause 404/400 errors on the Gemini API
+  if (
+    lower.startsWith('gemini-1.5') ||
+    lower.startsWith('gemini-2.0') ||
+    lower === 'gemini-pro' ||
+    lower === 'gemini-pro-vision'
+  ) {
+    console.warn(`[gemini] Deprecated GEMINI_MODEL "${raw}" ignored; using gemini-helium.`);
+    return 'gemini-helium';
+  }
+  return raw;
+}
+
 export function getCapabilities(env: ApiEnv): AdapterCapabilities {
+  const geminiKey = String(env.GEMINI_API_KEY || '').trim();
   const aiKey = String(env.AI_API_KEY || '').trim();
   const rawAi = normProvider(env.AI_PROVIDER);
-  const aiProvider: AiProviderKind =
-    !aiKey || !rawAi
+  const aiProvider: AiProviderKind = geminiKey
+    ? 'gemini'
+    : !aiKey || !rawAi
       ? 'none'
       : rawAi === 'openai' || rawAi === 'groq' || rawAi === 'anthropic' || rawAi === 'azure' || rawAi === 'custom'
         ? rawAi
         : 'custom';
-  const aiEnabled = aiProvider !== 'none' && (aiProvider !== 'custom' || Boolean(env.AI_BASE_URL?.trim()));
+  const aiEnabled =
+    aiProvider === 'gemini' ||
+    (aiProvider !== 'none' && (aiProvider !== 'custom' || Boolean(env.AI_BASE_URL?.trim())));
 
   // Fish Audio is enabled ONLY when API key AND explicit model ID are provided (never guessed).
   const fishKey = String(env.FISH_AUDIO_API_KEY || '').trim();
@@ -120,6 +143,7 @@ export interface ProviderChatInput {
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;
+  learnerName?: string;
 }
 
 export interface ProviderChatResult {
@@ -129,6 +153,51 @@ export interface ProviderChatResult {
   model?: string;
   httpStatus?: number;
   error?: string;
+  fallbackReason?: 'not_configured' | 'quota' | 'rate_limited' | 'timeout' | 'error';
+  cached?: boolean;
+}
+
+// In-memory LRU cache to preserve free-tier quota on repeated prompts
+const MAX_AI_CACHE_ENTRIES = 200;
+const aiResponseCache = new Map<string, string>();
+let geminiCooldownUntil = 0;
+
+function getCachedAi(key: string): string | null {
+  const hit = aiResponseCache.get(key);
+  if (hit === undefined) return null;
+  aiResponseCache.delete(key);
+  aiResponseCache.set(key, hit);
+  return hit;
+}
+
+function setCachedAi(key: string, value: string): void {
+  if (!value || value.length > 16000) return;
+  if (aiResponseCache.size >= MAX_AI_CACHE_ENTRIES) {
+    const oldest = aiResponseCache.keys().next().value;
+    if (oldest) aiResponseCache.delete(oldest);
+  }
+  aiResponseCache.set(key, value);
+}
+
+/**
+ * Strips emails, phone numbers, numeric IDs/PINs, and learner display names before sending text to Gemini.
+ */
+export function scrubPersonalInfoForAi(rawText: string, learnerName?: string): string {
+  let text = String(rawText || '');
+  if (!text) return '';
+  text = text.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]');
+  text = text.replace(/\b\+?\d[\d\s()-]{6,}\d\b/g, '[number]');
+  text = text.replace(/\b\d{4,}\b/g, '[id]');
+  text = text.replace(/\b(my name is|i am called|i'm called)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?/gi, '$1 [name]');
+  const cleanName = String(learnerName || '').trim();
+  if (cleanName.length >= 2) {
+    const parts = [cleanName, ...cleanName.split(/\s+/).filter((p) => p.length >= 3)];
+    for (const part of parts) {
+      const escaped = part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      text = text.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), '[learner]');
+    }
+  }
+  return text.replace(/[ \t]{2,}/g, ' ').trim();
 }
 
 function sanitizeProviderError(raw: string, apiKey: string): string {
@@ -136,6 +205,7 @@ function sanitizeProviderError(raw: string, apiKey: string): string {
   if (apiKey && apiKey.length >= 6) {
     clean = clean.split(apiKey).join('[REDACTED]');
   }
+  clean = clean.replace(/AIza[0-9A-Za-z_-]{12,}/g, '[REDACTED]');
   clean = clean.replace(/sk-[a-zA-Z0-9_-]{8,}/g, '[REDACTED]');
   clean = clean.replace(/gsk_[a-zA-Z0-9_-]{8,}/g, '[REDACTED]');
   clean = clean.replace(/\s+/g, ' ').slice(0, 220);
@@ -164,7 +234,128 @@ async function readErrorSummary(res: Response, apiKey: string): Promise<string> 
 export async function callProviderAI(env: ApiEnv, input: ProviderChatInput): Promise<ProviderChatResult> {
   const caps = getCapabilities(env);
   if (!caps.ai.enabled) {
-    return { available: false, text: '', provider: 'none', error: 'AI_PROVIDER_NOT_CONFIGURED' };
+    return {
+      available: false,
+      text: '',
+      provider: 'none',
+      fallbackReason: 'not_configured',
+      error: 'AI_PROVIDER_NOT_CONFIGURED',
+    };
+  }
+
+  // Primary path: Official Google Gen AI SDK (@google/genai) via ai.interactions.create
+  if (caps.ai.provider === 'gemini') {
+    const geminiKey = String(env.GEMINI_API_KEY || '').trim();
+    const effectiveModel = resolveGeminiModel(env);
+    const timeoutMs = input.timeoutMs ?? 9500;
+    const safeSystem = scrubPersonalInfoForAi(input.system, input.learnerName).slice(0, 1200);
+    const safeUser = scrubPersonalInfoForAi(input.user, input.learnerName).slice(0, 2800);
+
+    const cacheKey = await sha256CacheKey(
+      `gem|${effectiveModel}|${input.jsonMode ? 'json' : 'text'}|${safeSystem}|${safeUser}`
+    );
+    const cached = getCachedAi(cacheKey);
+    if (cached) {
+      return {
+        available: true,
+        text: input.jsonMode ? cached : sanitizeChildSafeReply(cached),
+        provider: 'gemini',
+        model: effectiveModel,
+        httpStatus: 200,
+        cached: true,
+      };
+    }
+
+    if (Date.now() < geminiCooldownUntil) {
+      return {
+        available: false,
+        text: '',
+        provider: 'gemini',
+        model: effectiveModel,
+        httpStatus: 429,
+        fallbackReason: 'quota',
+        error: 'GEMINI_QUOTA_COOLDOWN',
+      };
+    }
+
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const ai = new GoogleGenAI({
+        apiKey: geminiKey,
+        httpOptions: {
+          headers: { 'User-Agent': 'aistudio-build' },
+        },
+      });
+
+      const interactionPromise = ai.interactions.create({
+        model: effectiveModel,
+        input: input.jsonMode ? `${safeUser}\n\nRespond with a valid JSON object only.` : safeUser,
+        system_instruction: safeSystem,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        store: false,
+      });
+
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutHandle = setTimeout(() => {
+          const e = new Error(`Request timed out after ${timeoutMs}ms`);
+          e.name = 'AbortError';
+          reject(e);
+        }, timeoutMs);
+      });
+
+      // Single call only — ZERO retry loops to protect free-tier quota
+      const interaction = await Promise.race([interactionPromise, timeoutPromise]);
+      const rawOut = String(interaction?.output_text || '').trim();
+      if (!rawOut) {
+        console.warn('[gemini] Empty output_text returned', { model: effectiveModel });
+        return {
+          available: false,
+          text: '',
+          provider: 'gemini',
+          model: effectiveModel,
+          fallbackReason: 'error',
+          error: 'EMPTY_RESPONSE',
+        };
+      }
+
+      setCachedAi(cacheKey, rawOut);
+      return {
+        available: true,
+        text: input.jsonMode ? rawOut : sanitizeChildSafeReply(rawOut),
+        provider: 'gemini',
+        model: effectiveModel,
+        httpStatus: 200,
+      };
+    } catch (err) {
+      const errObj = err as Error & { status?: number; code?: number };
+      const status = Number(errObj?.status || errObj?.code || 0) || undefined;
+      const reason = sanitizeProviderError(errObj?.message || 'gemini_error', geminiKey);
+      const isQuota =
+        status === 429 ||
+        /quota|rate.?limit|resource.?exhausted|too many requests/i.test(reason);
+      const isTimeout = errObj?.name === 'AbortError' || /timed out/i.test(reason);
+      if (isQuota) {
+        geminiCooldownUntil = Date.now() + 90_000;
+      }
+      console.warn('[gemini] Request failed:', {
+        model: effectiveModel,
+        status: status || (isTimeout ? 408 : 500),
+        reason,
+      });
+      return {
+        available: false,
+        text: '',
+        provider: 'gemini',
+        model: effectiveModel,
+        httpStatus: status || (isTimeout ? 408 : undefined),
+        fallbackReason: isQuota ? 'quota' : isTimeout ? 'timeout' : 'error',
+        error: reason,
+      };
+    } finally {
+      if (timeoutHandle !== null) clearTimeout(timeoutHandle);
+    }
   }
 
   const apiKey = String(env.AI_API_KEY || '').trim();

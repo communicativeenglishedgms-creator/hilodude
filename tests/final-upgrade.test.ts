@@ -17,24 +17,25 @@ function readRel(p: string) {
   return fs.readFileSync(path.resolve(process.cwd(), p), 'utf8');
 }
 
-// 1. Zero active Gemini / @google/genai references
+// 1. Server-side-only Gemini via official @google/genai SDK (ZERO keys or SDK imports in client src/)
 const pkg = JSON.parse(readRel('package.json'));
-assert.equal(pkg.dependencies?.['@google/genai'], undefined, '@google/genai must be removed from package.json');
+assert.ok(Boolean(pkg.dependencies?.['@google/genai']), '@google/genai must be installed for server-side Gemini calls');
 assert.equal(pkg.devDependencies?.['@google/genai'], undefined, '@google/genai must not be in devDependencies');
 
 const envExample = readRel('.env.example');
-assert.ok(!envExample.includes('GEMINI_API_KEY'), '.env.example must not reference GEMINI_API_KEY');
+assert.ok(envExample.includes('GEMINI_API_KEY='), '.env.example must include GEMINI_API_KEY placeholder');
+assert.ok(envExample.includes('GEMINI_MODEL='), '.env.example must include GEMINI_MODEL placeholder');
 assert.ok(envExample.includes('FISH_AUDIO_API_KEY='), '.env.example must include FISH_AUDIO_API_KEY');
 assert.ok(envExample.includes('FISH_AUDIO_MODEL='), '.env.example must include FISH_AUDIO_MODEL');
 assert.ok(envExample.includes('FISH_VOICE_ANANYA='), '.env.example must include FISH_VOICE_ANANYA');
 assert.ok(envExample.includes('FISH_VOICE_ROHAN='), '.env.example must include FISH_VOICE_ROHAN');
 assert.ok(envExample.includes('FISH_VOICE_NANDHINI='), '.env.example must include FISH_VOICE_NANDHINI');
 
-const grepGemini = execSync(
-  `grep -rnIE 'GEMINI_API_KEY|@google/genai|generativelanguage|gemini-|/api/gemini' src server api .env.example package.json --exclude-dir=node_modules || true`,
+const grepClientGemini = execSync(
+  `grep -rnIE 'GEMINI_API_KEY|@google/genai|generativelanguage|AIza' src || true`,
   { encoding: 'utf8' }
 ).trim();
-assert.equal(grepGemini, '', `Unexpected Gemini references found:\n${grepGemini}`);
+assert.equal(grepClientGemini, '', `Unexpected Gemini key/SDK references in client src/:\n${grepClientGemini}`);
 
 // 2. HR completely removed (login, dashboard, invites, Alt+H shortcut)
 assert.equal(fs.existsSync(path.resolve(process.cwd(), 'src/pages/HrDashboardPage.tsx')), false, 'HrDashboardPage must be deleted');

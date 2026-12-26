@@ -606,7 +606,23 @@ async function mapUserRow(env: ReadyEnv, u: Record<string, unknown>) {
     role: String(u.role) as 'student' | 'admin',
     level: String(u.level) as 'junior' | 'school' | 'college',
     goal: String(u.goal),
-    buddyId: String(u.buddy_id),
+    buddyId: (
+      {
+        dino_dash: 'baby_dragon',
+        web_wing: 'hoot_owl',
+        sorcerer_mia: 'hoot_owl',
+        captain_shield: 'star_kid',
+        shadow_kid: 'star_kid',
+        rocket_rani: 'star_kid',
+        iron_spark: 'robo_buddy',
+        turbo_tortoise: 'balu',
+      } as Record<string, string>
+    )[String(u.buddy_id || '').trim().toLowerCase()] ||
+      (['balu', 'luna_fox', 'pixel_panda', 'robo_buddy', 'baby_dragon', 'hoot_owl', 'star_kid'].includes(
+        String(u.buddy_id || '').trim().toLowerCase()
+      )
+        ? String(u.buddy_id).trim().toLowerCase()
+        : 'balu'),
     weeklyGoal: Number(u.weekly_goal) || 3,
     xp: Number(u.xp) || 0,
     levelNumber: Number(u.level_number) || 1,
@@ -1413,23 +1429,35 @@ export async function handleApiRequest(
 
         if (action === 'turn') {
           const isJunior = payload?.level === 'junior';
-          const persona = String(payload?.interviewerStyle || 'Balanced and courteous').slice(0, 220);
-          const strictness = String(payload?.strictness || 'balanced').slice(0, 40);
-          const currentQ = String(payload?.currentQuestion || '').slice(0, 320);
+          const persona = String(payload?.interviewerStyle || 'Balanced and courteous').slice(0, 180);
+          const strictness = String(payload?.strictness || 'balanced').slice(0, 32);
+          const currentQ = String(payload?.currentQuestion || '').slice(0, 260);
+          // Only include recent memory to keep token usage lean and preserve free-tier quota
+          const recentMemory = String(payload?.summary || '').slice(-280);
           const sys = isJunior
-            ? `You are a kind, honest teacher talking with a 6-to-10-year-old child. NEVER praise off-topic, gibberish, or rude replies. Never ask for personal details. Persona: ${persona}. Classify every answer accurately and return JSON ONLY.`
-            : `You are a realistic, honest English interviewer. Persona: ${persona}. Strictness: ${strictness}. NEVER praise irrelevant, gibberish, rude, or empty answers. Quote actual evidence from the learner's answer. Remember earlier facts in the summary. Ask ONE question at a time under 35 words. Return JSON ONLY.`;
+            ? `Kind, honest English teacher for ages 6-10. Never praise off-topic, gibberish, or rude replies. Never ask for personal info. Persona: ${persona}. Return JSON only.`
+            : `Realistic English interviewer. Persona: ${persona}. Strictness: ${strictness}. Never praise irrelevant, gibberish, or rude answers. Quote evidence briefly. Ask ONE question under 30 words. Return JSON only.`;
           const res = await callProviderAI(env, {
             system: sys,
-            user: `Turn ${payload?.questionIndex} (limit: ${payload?.limit || 'Unlimited'}). Allow follow-up: ${payload?.allowFollowUp}. Question asked: "${currentQ}". Earlier memory: ${String(payload?.summary || '').slice(0, 500)}. Learner answered: "${String(payload?.studentAnswer || '').slice(0, 900)}". Next bank question: "${String(payload?.nextBankQuestion || '').slice(0, 260)}".
-Classify into EXACTLY ONE category: "strong" | "partial" | "vague" | "off-topic" | "dont_know" | "clarification" | "silence" | "rude".
-Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_action":"followup"|"clarify"|"redirect"|"next"|"close","reply":"","reaction":"","nextAction":"followup"|"next","spokenText":"","questionOnly":"","emotion":"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned","qualityEstimate":0,"summaryUpdate":""}. Score is 0-10 (0 for silence/rude/off-topic gibberish, 1-3 vague/dont_know, 4-6 partial, 7-10 strong).`,
+            user: `Turn ${payload?.questionIndex}/${payload?.limit || 'Open'}. FollowUp: ${payload?.allowFollowUp}. Q: "${currentQ}". Recent: "${recentMemory}". A: "${String(payload?.studentAnswer || '').slice(0, 700)}". NextBankQ: "${String(payload?.nextBankQuestion || '').slice(0, 220)}".
+Category: "strong"|"partial"|"vague"|"off-topic"|"dont_know"|"clarification"|"silence"|"rude".
+Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_action":"followup"|"clarify"|"redirect"|"next"|"close","reply":"","reaction":"","nextAction":"followup"|"next","spokenText":"","questionOnly":"","emotion":"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned","qualityEstimate":0,"summaryUpdate":""}. Score 0-10.`,
             jsonMode: true,
-            temperature: 0.2,
-            maxTokens: 340,
+            maxTokens: 280,
           });
           const parsed = res.available ? extractJsonObject(res.text) : null;
-          if (!parsed) return json({ available: false, error: 'AI_UNAVAILABLE', source: 'none' }, 200);
+          if (!parsed) {
+            return json(
+              {
+                available: false,
+                error: res.fallbackReason === 'quota' ? 'AI_QUOTA_REACHED' : 'AI_UNAVAILABLE',
+                fallbackReason: res.fallbackReason || 'error',
+                gradeLater: true,
+                source: 'scripted',
+              },
+              200
+            );
+          }
           const validCats = new Set(['strong', 'partial', 'vague', 'off-topic', 'dont_know', 'clarification', 'silence', 'rude']);
           const category = validCats.has(String(parsed.category || '')) ? String(parsed.category) : 'vague';
           const score = Math.max(0, Math.min(10, Number(parsed.score ?? parsed.qualityEstimate ?? 0) || 0));
@@ -1441,28 +1469,38 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
           parsed.spokenText = sanitizeChildSafeReply(String(parsed.spokenText || parsed.reply || ''));
           parsed.questionOnly = sanitizeChildSafeReply(String(parsed.questionOnly || ''));
           parsed.qualityEstimate = score;
-          return json({ ...parsed, available: true, source: 'provider' });
+          return json({ ...parsed, available: true, source: 'provider', cached: Boolean(res.cached) });
         }
 
         if (action === 'eval-turn') {
-          const normQ = String(payload?.question || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 300);
-          const normA = String(payload?.answer || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 900);
+          const normQ = String(payload?.question || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 260);
+          const normA = String(payload?.answer || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 700);
           const evalCacheKey = await sha256Hex(`eval:v3:${String(payload?.level || 'school')}:${normQ}:${normA}`);
           const cached = await env.DB.prepare('SELECT value_json FROM ai_cache WHERE cache_key = ?')
             .bind(evalCacheKey)
             .first<{ value_json: string }>();
           if (cached?.value_json) {
-            return json({ ...JSON.parse(String(cached.value_json)), available: true, source: 'provider' });
+            return json({ ...JSON.parse(String(cached.value_json)), available: true, source: 'provider', cached: true });
           }
           const res = await callProviderAI(env, {
-            system: 'Score strictly and honestly (0-10). Never praise off-topic, vague, or gibberish answers. Quote concrete evidence. Child-safe. Return JSON only.',
-            user: `Evaluate this ${payload?.level} answer. Q: ${String(payload?.question || '').slice(0, 300)} A: ${String(payload?.answer || '').slice(0, 900)}. Return JSON: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"|"clarification"|"silence"|"rude","evidence_from_answer":"","score":0,"mistakes":[{"original":"","corrected":"","explanation":"","type":"grammar"}],"note":"","modelAnswer":""}. Max 3 mistakes.`,
+            system: 'Score strictly (0-10). Never praise off-topic, vague, or gibberish answers. Quote concrete evidence. Child-safe. JSON only.',
+            user: `Level: ${payload?.level}. Q: ${normQ}. A: ${normA}. Return JSON: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"|"clarification"|"silence"|"rude","evidence_from_answer":"","score":0,"mistakes":[{"original":"","corrected":"","explanation":"","type":"grammar"}],"note":"","modelAnswer":""}. Max 3 mistakes.`,
             jsonMode: true,
-            temperature: 0,
-            maxTokens: 340,
+            maxTokens: 280,
           });
           const parsed = res.available ? extractJsonObject(res.text) : null;
-          if (!parsed) return json({ available: false, error: 'AI_UNAVAILABLE', source: 'none' }, 200);
+          if (!parsed) {
+            return json(
+              {
+                available: false,
+                error: res.fallbackReason === 'quota' ? 'AI_QUOTA_REACHED' : 'AI_UNAVAILABLE',
+                fallbackReason: res.fallbackReason || 'error',
+                gradeLater: true,
+                source: 'scripted',
+              },
+              200
+            );
+          }
           await env.DB.prepare('INSERT OR REPLACE INTO ai_cache (cache_key, value_json, created_at) VALUES (?, ?, ?)')
             .bind(evalCacheKey, JSON.stringify(parsed), Date.now())
             .run();

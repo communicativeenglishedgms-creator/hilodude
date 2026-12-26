@@ -1189,10 +1189,17 @@ export function SceneTypingStage({
       <main className="flex-1 min-h-0 flex flex-col items-center px-3 sm:px-6 pb-3 pt-2 gap-2 max-w-5xl w-full mx-auto overflow-hidden">
         {/* 1. Large 16:9 Cinema Screen — YouTube player & ads are NEVER permanently covered */}
         <div
-          className="w-full flex items-center justify-center shrink-0"
-          style={{ height: viewportH && viewportH < 560 ? 'min(42vh, 220px)' : 'min(52dvh, 450px)' }}
+          className="w-full min-w-0 flex items-center justify-center shrink-0"
+          style={{ maxHeight: viewportH && viewportH < 560 ? 'min(42vh, 220px)' : 'min(52dvh, 450px)' }}
         >
-          <div className="relative h-full max-w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-[0_18px_50px_rgba(0,0,0,0.65)] ring-1 ring-white/15">
+          <div
+            className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-[0_18px_50px_rgba(0,0,0,0.65)] ring-1 ring-white/15 mx-auto"
+            style={{
+              maxWidth: viewportH && viewportH < 560
+                ? 'min(100%, calc(min(42vh, 220px) * 16 / 9))'
+                : 'min(100%, calc(min(52dvh, 450px) * 16 / 9))',
+            }}
+          >
             {level.provider === 'youtube' ? (
               <div ref={ytHostRef} className="w-full h-full [&_iframe]:w-full [&_iframe]:h-full pointer-events-auto" />
             ) : (

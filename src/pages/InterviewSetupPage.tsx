@@ -38,7 +38,24 @@ import {
 } from '@/src/services/CameraService';
 
 const CAPTURE_MODE_KEY = 'hilodude_capture_mode_v3';
+const GEMINI_PRIVACY_KEY = 'hilodude_gemini_privacy_ack_v1';
 type CaptureMode = 'mic' | 'camera_mic';
+
+function hasAckedPrivacy(): boolean {
+  try {
+    return localStorage.getItem(GEMINI_PRIVACY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveAckedPrivacy(): void {
+  try {
+    localStorage.setItem(GEMINI_PRIVACY_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function loadRememberedMode(): CaptureMode {
   try {
@@ -66,6 +83,7 @@ export function InterviewSetupPage() {
   const [scenarioLowPerf, setScenarioLowPerf] = useState<boolean>(false);
   const [limit, setLimit] = useState<QuestionLimit>(5);
   const [selectedJudgeId, setSelectedJudgeId] = useState<JudgeId>('judge_female');
+  const [privacyAcked, setPrivacyAcked] = useState<boolean>(() => hasAckedPrivacy());
   const [interviewTrack, setInterviewTrack] = useState<InterviewTrack>(() =>
     user?.level === 'junior' ? 'school' : user?.level === 'school' ? 'school' : 'college'
   );
@@ -569,16 +587,50 @@ export function InterviewSetupPage() {
           </div>
         </section>
 
+        {/* First-interview privacy notice for Google Gemini */}
+        {!privacyAcked && (
+          <div className="rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/80 p-4 space-y-2.5 text-left">
+            <p className="text-xs font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300">
+              Privacy notice
+            </p>
+            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+              Your typed or transcribed answers go to Google to give feedback. Names, contact
+              details, and voice recordings are never sent. On the free tier, answers may be
+              reviewed and used by Google to improve its products.
+            </p>
+            <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer pt-0.5">
+              <input
+                type="checkbox"
+                checked={privacyAcked}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    saveAckedPrivacy();
+                    setPrivacyAcked(true);
+                  }
+                }}
+                className="w-4 h-4 rounded border-slate-400 accent-indigo-600 cursor-pointer"
+              />
+              I understand and want to continue
+            </label>
+          </div>
+        )}
+
         {/* Start */}
         <button
           type="button"
           onClick={() => {
+            if (!privacyAcked) {
+              pushToast('Please read and tick the privacy notice first.', 'info');
+              return;
+            }
             setLimit(5);
             setPhase('check');
           }}
-          className={`w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-sm transition-colors cursor-pointer ${
-            isKids ? 'px-8 py-4 text-lg' : 'px-7 py-3.5 text-base'
-          }`}
+          className={`w-full inline-flex items-center justify-center gap-2 rounded-2xl font-bold shadow-sm transition-colors cursor-pointer ${
+            privacyAcked
+              ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+              : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+          } ${isKids ? 'px-8 py-4 text-lg' : 'px-7 py-3.5 text-base'}`}
         >
           <Mic className="w-5 h-5" />
           Start

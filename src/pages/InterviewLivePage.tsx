@@ -691,20 +691,16 @@ export function InterviewLivePage() {
         category: next.category,
         evidence: next.evidence_from_answer,
         score: next.score,
-        needsRetry: next.needsRetry,
-        errorMessage: next.errorMessage,
-        retryArgs: next.needsRetry
-          ? { nextIdx, lastAnswer, turns: _currentTurns, explicitSkip, usedHint, silence }
-          : undefined,
+        needsRetry: false,
+        errorMessage: next.gradeLater ? next.errorMessage : undefined,
       });
       nextSummary = next.summaryUpdate || summary;
       nextEmotion = next.emotion || 'neutral';
-      if (next.needsRetry) {
-        setReactionBanner('Live grading could not connect — tap Retry below (no fake praise saved).');
-        setActivity('idle');
-        return;
-      }
-      if (next.nextAction === 'followup' && next.questionOnly) {
+      if (next.gradeLater) {
+        // Single calm message below the stage — never blocks the interview or covers the face
+        setReactionBanner(next.reply || 'Saved to grade later — continuing with a scripted question.');
+        spokenLead = '';
+      } else if (next.nextAction === 'followup' && next.questionOnly) {
         aiFollowUp = next.questionOnly;
       } else {
         spokenLead = next.reaction || '';
@@ -962,51 +958,20 @@ export function InterviewLivePage() {
           </div>
         )}
 
-        {/* Plain short error banner with Retry when AI grading or voice fails (no fake praise, no tech badges) */}
-        {(voiceNotice?.reason === 'error' || lastClassification?.needsRetry) && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-md w-[calc(100%-24px)] rounded-xl bg-slate-950/88 border border-amber-400/50 px-3.5 py-2 text-xs text-amber-100 shadow-xl flex flex-wrap items-center justify-center gap-2 text-center">
-            <span>
-              {lastClassification?.needsRetry
-                ? 'Could not reach the feedback service right now.'
-                : 'Voice playback had trouble. You can replay or read captions.'}
-            </span>
-            {lastClassification?.needsRetry && lastClassification.retryArgs ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const a = lastClassification.retryArgs!;
-                    setLastClassification(null);
-                    void askNextQuestion(a.nextIdx, a.lastAnswer, a.turns, a.explicitSkip, a.usedHint, a.silence);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold cursor-pointer"
-                >
-                  Retry
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const a = lastClassification.retryArgs!;
-                    setLastClassification(null);
-                    void askNextQuestion(a.nextIdx, a.lastAnswer, a.turns, true, a.usedHint, a.silence);
-                  }}
-                  className="px-2 py-1 rounded-lg bg-white/15 text-white font-semibold cursor-pointer"
-                >
-                  Skip
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setVoiceNotice(null);
-                  speakLine(currentQuestion, 'neutral');
-                }}
-                className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold cursor-pointer"
-              >
-                Retry
-              </button>
-            )}
+        {/* Quiet bottom-left voice fallback notice (never covers the interviewer's face, never duplicates AI banner) */}
+        {voiceNotice?.reason === 'error' && !reactionBanner && (
+          <div className="absolute bottom-3 left-3 z-30 max-w-xs rounded-xl bg-slate-950/90 border border-amber-400/40 px-3 py-1.5 text-[11px] text-amber-100 shadow-lg flex items-center gap-2">
+            <span>Voice paused — captions are active.</span>
+            <button
+              type="button"
+              onClick={() => {
+                setVoiceNotice(null);
+                speakLine(currentQuestion, 'neutral');
+              }}
+              className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 font-bold cursor-pointer shrink-0"
+            >
+              Replay
+            </button>
           </div>
         )}
       </main>

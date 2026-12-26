@@ -22,6 +22,7 @@ import { useKeyboardShortcuts } from '@/src/hooks/useKeyboardShortcuts';
 import { HilodudeLogo } from '@/src/components/Brand/HilodudeLogo';
 import { Buddy3DGuide, type BuddyExpression } from '@/src/components/Avatar/Buddy3DGuide';
 import { ReadAloudButton } from '@/src/components/Common/ReadAloudButton';
+import { DayNightToggle } from '@/src/components/Common/DayNightToggle';
 import {
   findMatchingSavedProfile,
   loadSavedProfileCards,
@@ -282,23 +283,54 @@ export function LoginPage() {
   }
 
   return (
-    <div className="relative min-h-[100dvh] flex flex-col justify-between overflow-x-hidden bg-gradient-to-b from-sky-300 via-sky-100 to-amber-50 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950">
-      {/* Lightweight Welcoming Animated World Backdrop (zero images, slow-internet friendly) */}
+    <div className="relative min-h-[100dvh] flex flex-col justify-between overflow-x-hidden">
+      {/* Smooth 1.5s Day / Night Sky Backdrop (zero external images) */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        {/* Sun / Moon */}
-        <div className="absolute top-6 right-6 sm:top-10 sm:right-14 w-16 h-16 sm:w-24 sm:h-24 rounded-full bg-amber-300 dark:bg-amber-100 shadow-[0_0_50px_rgba(251,191,36,0.55)] dark:shadow-[0_0_40px_rgba(254,243,199,0.28)]" />
+        {/* Day sky gradient */}
+        <div className="absolute inset-0 bg-gradient-to-b from-sky-300 via-sky-100 to-amber-50 opacity-100 dark:opacity-0 transition-opacity duration-[1500ms] ease-in-out" />
+        {/* Night sky gradient */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#070B1E] via-[#0F1738] to-[#1D2554] opacity-0 dark:opacity-100 transition-opacity duration-[1500ms] ease-in-out" />
+
+        {/* Twinkling Night Stars */}
+        <svg viewBox="0 0 1200 500" preserveAspectRatio="xMidYMid slice" className="absolute inset-x-0 top-0 w-full h-[65%] opacity-0 dark:opacity-100 transition-opacity duration-[1500ms] ease-in-out">
+          <circle cx="95" cy="70" r="2.2" fill="#FEF9C3" className="daynight-star" />
+          <circle cx="210" cy="140" r="1.6" fill="#E0E7FF" className="daynight-star-delay" />
+          <circle cx="340" cy="58" r="2.0" fill="#FFFFFF" className="daynight-star" />
+          <circle cx="480" cy="122" r="1.5" fill="#FEF08A" className="daynight-star-delay" />
+          <circle cx="620" cy="48" r="2.4" fill="#FFFFFF" className="daynight-star" />
+          <circle cx="760" cy="95" r="1.8" fill="#E0E7FF" className="daynight-star-delay" />
+          <circle cx="890" cy="64" r="2.1" fill="#FEF9C3" className="daynight-star" />
+          <circle cx="1015" cy="150" r="1.7" fill="#FFFFFF" className="daynight-star-delay" />
+          <circle cx="1120" cy="82" r="2.0" fill="#FEF08A" className="daynight-star" />
+          <circle cx="155" cy="210" r="1.4" fill="#E0E7FF" className="daynight-star" />
+          <circle cx="545" cy="195" r="1.6" fill="#FFFFFF" className="daynight-star-delay" />
+          <circle cx="945" cy="220" r="1.5" fill="#FEF9C3" className="daynight-star" />
+        </svg>
+
+        {/* Setting Sun */}
+        <div className="absolute top-6 right-6 sm:top-10 sm:right-16 w-16 h-16 sm:w-24 sm:h-24 rounded-full bg-amber-300 shadow-[0_0_55px_rgba(251,191,36,0.6)] opacity-100 translate-y-0 scale-100 dark:opacity-0 dark:translate-y-36 dark:scale-75 transition-all duration-[1500ms] ease-in-out" />
+        {/* Rising Moon */}
+        <div className="absolute top-6 right-6 sm:top-10 sm:right-16 w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-amber-50 shadow-[0_0_45px_rgba(224,231,255,0.45)] opacity-0 translate-y-36 scale-75 dark:opacity-100 dark:translate-y-0 dark:scale-100 transition-all duration-[1500ms] ease-in-out overflow-hidden">
+          <div className="absolute -top-1 -right-2 w-10 h-10 sm:w-14 sm:h-14 rounded-full bg-[#0D1533]" />
+        </div>
+
         {/* Drifting Clouds */}
-        <svg viewBox="0 0 220 70" className="cloud-drift absolute top-10 left-2 sm:left-16 w-32 sm:w-44 text-white/85 dark:text-slate-700/45 fill-current">
+        <svg viewBox="0 0 220 70" className="cloud-drift absolute top-10 left-2 sm:left-16 w-32 sm:w-44 text-white/85 dark:text-slate-600/25 fill-current transition-colors duration-[1500ms] ease-in-out">
           <path d="M35 60h140a25 25 0 0 0 4-49.7A34 34 0 0 0 116 12a26 26 0 0 0-46 10A22 22 0 0 0 35 60Z" />
         </svg>
-        <svg viewBox="0 0 220 70" className="cloud-drift-slow absolute top-28 right-8 sm:right-1/4 w-28 sm:w-40 text-white/75 dark:text-slate-700/35 fill-current">
+        <svg viewBox="0 0 220 70" className="cloud-drift-slow absolute top-28 right-8 sm:right-1/4 w-28 sm:w-40 text-white/75 dark:text-slate-600/20 fill-current transition-colors duration-[1500ms] ease-in-out">
           <path d="M35 60h140a25 25 0 0 0 4-49.7A34 34 0 0 0 116 12a26 26 0 0 0-46 10A22 22 0 0 0 35 60Z" />
         </svg>
         {/* Rolling Soft Hills */}
         <svg viewBox="0 0 1440 220" preserveAspectRatio="none" className="absolute bottom-0 inset-x-0 w-full h-36 sm:h-48">
-          <path d="M0 115 C260 40 520 175 840 95 C1120 25 1300 130 1440 85 L1440 220 L0 220 Z" className="fill-emerald-200/80 dark:fill-slate-800/75" />
-          <path d="M0 150 C340 80 680 205 1040 128 C1240 88 1360 155 1440 138 L1440 220 L0 220 Z" className="fill-teal-300/65 dark:fill-indigo-950/90" />
+          <path d="M0 115 C260 40 520 175 840 95 C1120 25 1300 130 1440 85 L1440 220 L0 220 Z" className="fill-emerald-200/80 dark:fill-slate-800/80 transition-colors duration-[1500ms] ease-in-out" />
+          <path d="M0 150 C340 80 680 205 1040 128 C1240 88 1360 155 1440 138 L1440 220 L0 220 Z" className="fill-teal-300/65 dark:fill-indigo-950/90 transition-colors duration-[1500ms] ease-in-out" />
         </svg>
+      </div>
+
+      {/* Sun / Moon Day-Night Toggle pinned cleanly at top-right */}
+      <div className="relative z-20 flex justify-end px-4 pt-3 safe-pt">
+        <DayNightToggle />
       </div>
 
       {/* Main Content — compact single-screen layout without scrolling */}

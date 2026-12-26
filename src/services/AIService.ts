@@ -83,6 +83,8 @@ export interface TurnAIResult {
   summaryUpdate: string;
   source?: AiSourceMode;
   needsRetry?: boolean;
+  gradeLater?: boolean;
+  fallbackReason?: string;
   errorMessage?: string;
 }
 
@@ -275,8 +277,10 @@ export const AIService = {
       };
     }
 
-    // 2. Real substantive answer -> MUST use server AI classifier. Never fake praise if unavailable!
-    const remote = await callProxy<TurnAIResult & { available?: boolean }>('turn', params, 12000);
+    // 2. Real substantive answer -> single call to server AI (no retry loops).
+    const remote = await callProxy<
+      TurnAIResult & { available?: boolean; gradeLater?: boolean; fallbackReason?: string }
+    >('turn', params, 11000);
     if (remote && remote.available !== false && remote.category) {
       const reply = remote.reply || remote.reaction || '';
       const qOnly = remote.questionOnly || params.nextBankQuestion;
@@ -290,26 +294,34 @@ export const AIService = {
         nextAction: remote.next_action === 'followup' || remote.next_action === 'clarify' || remote.next_action === 'redirect' ? 'followup' : 'next',
         source: 'provider',
         needsRetry: false,
+        gradeLater: false,
       };
     }
 
-    // 3. Honest failure state (NO fake praise, NO invented score!)
+    // 3. Quota / unreachable AI -> DO NOT block the interview.
+    // Continue seamlessly with a clearly labelled scripted next question and mark answer to grade later.
+    const isQuota = remote?.fallbackReason === 'quota';
+    const notice = isQuota
+      ? 'Scripted question — answer saved to grade later.'
+      : 'Feedback is offline right now — answer saved to grade later.';
     return {
-      category: 'vague',
-      evidence_from_answer: 'AI grading service is unavailable right now.',
+      category: 'partial',
+      evidence_from_answer: 'Saved to grade later (no AI score yet).',
       score: 0,
-      next_action: 'redirect',
-      reply: 'Live answer grading could not connect right now. Tap Retry to grade this answer honestly — no fake praise was saved.',
-      reaction: 'Grading unavailable — tap Retry.',
+      next_action: 'next',
+      reply: notice,
+      reaction: 'Saved — let us continue to the next question.',
       nextAction: 'next',
-      spokenText: '',
+      spokenText: params.nextBankQuestion,
       questionOnly: params.nextBankQuestion,
-      emotion: 'thoughtful',
+      emotion: 'neutral',
       qualityEstimate: 0,
       summaryUpdate: params.summary,
       source: 'scripted',
-      needsRetry: true,
-      errorMessage: 'Server AI provider is not configured or timed out. Add AI_PROVIDER + AI_API_KEY on the server, or tap Retry.',
+      needsRetry: false,
+      gradeLater: true,
+      fallbackReason: remote?.fallbackReason || 'error',
+      errorMessage: notice,
     };
   },
 

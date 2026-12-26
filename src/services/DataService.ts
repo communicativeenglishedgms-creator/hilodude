@@ -178,11 +178,32 @@ function saveQueue(q: QueuedRequest[]): void {
 async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
-  queueIfOffline = false
+  queueIfOffline = false,
+  timeoutMs = 12000
 ): Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const externalSignal = options.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer =
+    timeoutMs > 0
+      ? globalThis.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
   try {
     const res = await fetch(path, {
       ...options,
+      signal: controller.signal,
       credentials: 'include',
       headers: buildAuthHeaders(options.headers),
     });
@@ -204,6 +225,14 @@ async function apiFetch<T>(
     }
     return data as T;
   } catch (err) {
+    if (timedOut) {
+      const timeoutErr = new Error(
+        'The server took too long to respond. Please check your connection and tap Retry.'
+      ) as Error & { code?: string; status?: number };
+      timeoutErr.code = 'REQUEST_TIMEOUT';
+      timeoutErr.status = 408;
+      throw timeoutErr;
+    }
     const isNetwork =
       err instanceof TypeError || String((err as Error)?.message || '').includes('Failed to fetch');
     if (isNetwork && queueIfOffline && options.method && options.method !== 'GET') {
@@ -218,6 +247,9 @@ async function apiFetch<T>(
       throw new Error("Can't reach the server, retrying...");
     }
     throw err;
+  } finally {
+    if (timer !== null) globalThis.clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
   }
 }
 

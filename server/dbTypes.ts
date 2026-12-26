@@ -20,6 +20,8 @@ export interface ApiEnv {
   ADMIN_PASSCODE?: string;
   TURSO_DATABASE_URL?: string;
   TURSO_AUTH_TOKEN?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
   AI_PROVIDER?: string;
   AI_API_KEY?: string;
   AI_BASE_URL?: string;
@@ -140,12 +142,17 @@ export async function ensureSchema(db: DbClient, force = false): Promise<void> {
     "ALTER TABLE scene_attempts ADD COLUMN mode TEXT NOT NULL DEFAULT 'easy'",
     'ALTER TABLE scene_attempts ADD COLUMN wpm INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE scene_levels ADD COLUMN timing_offset_sec REAL NOT NULL DEFAULT 0',
+    "UPDATE users SET buddy_id = 'baby_dragon' WHERE buddy_id = 'dino_dash'",
+    "UPDATE users SET buddy_id = 'hoot_owl' WHERE buddy_id IN ('web_wing', 'sorcerer_mia')",
+    "UPDATE users SET buddy_id = 'star_kid' WHERE buddy_id IN ('captain_shield', 'shadow_kid', 'rocket_rani')",
+    "UPDATE users SET buddy_id = 'robo_buddy' WHERE buddy_id = 'iron_spark'",
+    "UPDATE users SET buddy_id = 'balu' WHERE buddy_id = 'turbo_tortoise'",
   ];
   for (const sql of migrations) {
     try {
       await db.prepare(sql).run();
     } catch {
-      // Column already exists on migrated databases — safe to ignore
+      // Column already exists or update skipped — safe to ignore
     }
   }
   initializedDbs.add(db);

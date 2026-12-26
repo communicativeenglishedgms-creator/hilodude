@@ -21,18 +21,13 @@ const BUDDY_VOICE: Record<
     noun: string;
   }
 > = {
-  balu: { prefix: 'Warm bear hug,', cheer: 'Roar-some work', quirk: 'my paws are clapping', noun: 'friend' },
-  web_wing: { prefix: 'Zoom! Hello,', cheer: 'Sky-high awesome', quirk: 'even my wings are cheering', noun: 'ace' },
-  shadow_kid: { prefix: 'Quiet nod,', cheer: 'Smooth and sharp', quirk: 'zero mistakes detected', noun: 'partner' },
-  captain_shield: { prefix: 'At your service,', cheer: 'Heroic effort', quirk: 'shield raised high for you', noun: 'champ' },
-  iron_spark: { prefix: 'Power up,', cheer: 'Brilliantly engineered', quirk: 'my spark meter hit 100%', noun: 'inventor' },
-  sorcerer_mia: { prefix: 'Greetings,', cheer: 'Pure English magic', quirk: 'my spellbook is glowing', noun: 'scholar' },
-  robo_buddy: { prefix: 'Beep-boop, hello,', cheer: 'Optimal performance', quirk: 'happy circuits spinning', noun: 'human pal' },
-  dino_dash: { prefix: 'Rawr-hello,', cheer: 'Stomp-tastic job', quirk: 'my tail is wagging fast', noun: 'buddy' },
+  balu: { prefix: 'Warm bear hug,', cheer: 'Beary awesome work', quirk: 'my paws are clapping', noun: 'friend' },
   luna_fox: { prefix: 'Starlit hello,', cheer: 'Clever as a fox', quirk: 'my fluffy tail is sparkling', noun: 'storyteller' },
   pixel_panda: { prefix: 'Zen hello,', cheer: 'Crisp bamboo flow', quirk: 'my rhythm bars are glowing green', noun: 'pal' },
-  rocket_rani: { prefix: 'Blast-off hello,', cheer: 'Out of this world', quirk: 'boosters firing at full cheer', noun: 'captain' },
-  turbo_tortoise: { prefix: 'Steady hello,', cheer: 'Slow-and-sure victory', quirk: 'my shell badge is gleaming', noun: 'champion' },
+  robo_buddy: { prefix: 'Beep-boop, hello,', cheer: 'Optimal performance', quirk: 'happy circuits spinning', noun: 'human pal' },
+  baby_dragon: { prefix: 'Tiny roar hello,', cheer: 'Spark-tastic job', quirk: 'my little wings are fluttering', noun: 'buddy' },
+  hoot_owl: { prefix: 'Wise hello,', cheer: 'Hoo-ray for you', quirk: 'my feathers are puffed with pride', noun: 'scholar' },
+  star_kid: { prefix: 'Shine on,', cheer: 'Stellar effort', quirk: 'my star badge is glowing bright', noun: 'champion' },
 };
 
 // 15 distinct warm templates per situation (150 lines × tailored voice per buddy = 1,200 unique lines!)

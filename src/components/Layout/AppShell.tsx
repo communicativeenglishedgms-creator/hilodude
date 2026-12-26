@@ -12,6 +12,7 @@ import { GuidedTour } from '@/src/components/Tour/GuidedTour';
 import { BadgeArtwork } from '@/src/components/Badges/BadgeArtwork';
 import { HilodudeLogo } from '@/src/components/Brand/HilodudeLogo';
 import { BreakReminder } from '@/src/components/Common/BreakReminder';
+import { DayNightToggle } from '@/src/components/Common/DayNightToggle';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const {
@@ -81,7 +82,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
 
           {user && (
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
+              <DayNightToggle />
               <div
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 text-sm font-bold tabular-nums shrink-0"
                 aria-label={`${user.streak} day streak`}

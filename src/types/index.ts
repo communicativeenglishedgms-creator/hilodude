@@ -23,17 +23,12 @@ export type InstituteGoal =
 
 export type BuddyId =
   | 'balu'
-  | 'web_wing'
-  | 'shadow_kid'
-  | 'captain_shield'
-  | 'iron_spark'
-  | 'sorcerer_mia'
-  | 'robo_buddy'
-  | 'dino_dash'
   | 'luna_fox'
   | 'pixel_panda'
-  | 'rocket_rani'
-  | 'turbo_tortoise';
+  | 'robo_buddy'
+  | 'baby_dragon'
+  | 'hoot_owl'
+  | 'star_kid';
 
 export type JudgeId =
   | 'judge_male'
