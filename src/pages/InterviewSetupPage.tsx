@@ -18,6 +18,7 @@ import { loadScenarioProgress, RealLifeTalkHub } from '@/src/components/RealLife
 import { ScenarioPreview } from '@/src/components/RealLifeTalk/ScenarioPreview';
 import { VoiceClarityCheck } from '@/src/components/InterviewRoom/VoiceClarityCheck';
 import type { ConversationMode } from '@/src/services/RealLifeConversationEngine';
+import { SpeechService } from '@/src/services/SpeechService';
 import { JUDGES } from '@/src/constants/config';
 
 const ScenarioSession = lazy(() => import('@/src/components/RealLifeTalk/ScenarioSession'));
@@ -206,6 +207,8 @@ export function InterviewSetupPage() {
       judgeId: selectedJudgeId,
       outfitId: outfit.id,
     });
+    // Unlock browser AudioContext & SpeechSynthesis inside the Start click gesture
+    SpeechService.unlockAudio();
     setRoute('interview-live');
   }
 

@@ -64,6 +64,8 @@ export interface SceneLevel {
   /** Segment boundaries in seconds (must span 50–120s for published movie scenes) */
   clipStart: number;
   clipEnd: number;
+  /** Admin global timing offset in seconds (-2.0 to +2.0) to nudge sync */
+  timingOffsetSec?: number;
   provider: SceneVideoProvider;
   /** Real YouTube 11-char ID ONLY — empty string until admin adds one */
   youtubeVideoId: string;

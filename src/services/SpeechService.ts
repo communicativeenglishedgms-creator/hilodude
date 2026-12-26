@@ -222,14 +222,37 @@ class SpeechServiceImpl {
     }
   }
 
+  public unlockAudio(): void {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = this.analyserCtx || new AudioCtx();
+        this.analyserCtx = ctx;
+        if (ctx.state === 'suspended') {
+          void ctx.resume().catch(() => {});
+        }
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.getVoices();
+      }
+    } catch {
+      // Ignore audio unlock errors on restricted browsers
+    }
+  }
+
   public attachAudioElement(el: HTMLAudioElement): () => number {
     try {
       const AudioCtx =
         window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return () => 0;
       const ctx = this.analyserCtx || new AudioCtx();
       this.analyserCtx = ctx;
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
       const source = ctx.createMediaElementSource(el);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -343,6 +366,9 @@ class SpeechServiceImpl {
         this.setVoiceMode('browser');
         this.speakWithBrowserBackup(token, text, opts);
       };
+      if (this.analyserCtx?.state === 'suspended') {
+        await this.analyserCtx.resume().catch(() => {});
+      }
       await audio.play().catch(() => {
         this.cleanupAudio();
         this.setVoiceMode('browser');

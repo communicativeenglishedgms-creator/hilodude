@@ -138,8 +138,6 @@ export default function App() {
     view = <OnboardingPage />;
   } else if (route === 'interview-live') {
     view = <InterviewLivePage />;
-  } else if (route === 'scene-typing' && scenePlayerOpen) {
-    view = <SceneTypingPage />;
   } else {
     view = (
       <AppShell>

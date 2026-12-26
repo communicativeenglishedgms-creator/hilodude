@@ -88,6 +88,7 @@ export interface AdminOverviewResponse {
   quizzes: Quiz[];
   customQuestions: CustomInterviewQuestion[];
   settings: AppSettings;
+  missingVoiceVars?: string[];
 }
 
 const TOKEN_STORAGE_KEY = 'hilodude_token';
@@ -697,8 +698,29 @@ export const DataService = {
   async getAdminSceneLevels(): Promise<{
     levels: import('@/src/types/sceneTyping').SceneLevel[];
     genres?: string[];
+    version?: string;
   }> {
     return apiFetch('/api/admin/scene-levels');
+  },
+
+  async exportAdminSceneLevels(): Promise<{
+    ok: boolean;
+    exportedAt: string;
+    storage: string;
+    levels: import('@/src/types/sceneTyping').SceneLevel[];
+    genres: string[];
+    flags: Array<Record<string, unknown>>;
+    backupsCount: number;
+  }> {
+    return apiFetch('/api/admin/scene-levels/export');
+  },
+
+  async unpublishFlaggedScenes(): Promise<{
+    ok: boolean;
+    unpublishedCount: number;
+    unpublishedIds: string[];
+  }> {
+    return apiFetch('/api/admin/scene-levels/unpublish-flagged', { method: 'POST', body: '{}' }, true);
   },
 
   async getAdminSceneGenres(): Promise<{ genres: string[] }> {

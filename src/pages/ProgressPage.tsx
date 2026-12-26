@@ -20,6 +20,7 @@ import { formatInterviewLabel, formatShortDate, todayISO, xpIntoLevel } from '@/
 import { GRAMMAR_LESSONS } from '@/src/constants/grammarLessons';
 import { PLATFORM_BADGES, getTopWeakTopics, loadLearningStats } from '@/src/utils/learningStats';
 import { SkillGarden } from '@/src/components/Progress/SkillGarden';
+import { LearningHubExtras } from '@/src/components/Progress/LearningHubExtras';
 
 export function ProgressPage() {
   const { user, reports, attempts, grammarProgress, setActiveReport, setRoute } = useAppStore();
@@ -413,6 +414,8 @@ export function ProgressPage() {
           </div>
         </section>
       )}
+      {/* Typing personal bests, Team challenge, Friendly word duel, Buddy story, Mistakes, Word notebook, Certificate & Parent View */}
+      <LearningHubExtras />
     </div>
   );
 }

@@ -316,8 +316,20 @@ export function AdminPage() {
                     },
                     {
                       label: 'Voice (TTS)',
-                      ok: caps.tts.enabled,
-                      detail: caps.tts.enabled ? `Connected (${caps.tts.provider})` : 'Browser voice backup — add FISH_AUDIO_API_KEY, model & voice IDs',
+                      ok: caps.tts.enabled && !(data.missingVoiceVars && data.missingVoiceVars.length > 0),
+                      detail: (() => {
+                        const missing = data.missingVoiceVars || [];
+                        if (caps.tts.enabled && missing.length === 0) {
+                          return `Connected (${caps.tts.provider}) — all voice IDs set`;
+                        }
+                        if (caps.tts.enabled && missing.length > 0) {
+                          return `Connected (${caps.tts.provider}) — missing: ${missing.join(', ')}`;
+                        }
+                        if (missing.length > 0) {
+                          return `Browser voice backup — missing env vars: ${missing.join(', ')}`;
+                        }
+                        return 'Browser voice backup — add FISH_AUDIO_API_KEY, model & voice IDs';
+                      })(),
                     },
                     {
                       label: 'Speech-to-Text',

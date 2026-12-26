@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Award, Download, Play, RotateCcw, Sparkles, Star, TrendingDown, TrendingUp } from 'lucide-react';
+import { Award, Bookmark, Download, Film, Play, RotateCcw, Sparkles, Star, TrendingDown, TrendingUp } from 'lucide-react';
 import type { SceneAttemptRecord, SceneLevel, SceneProgressCardSummary } from '@/src/types/sceneTyping';
 import {
   buildRuleBasedProgressCard,
@@ -7,14 +7,17 @@ import {
   isLetterMatch,
   normalizeWordLetters,
 } from '@/src/utils/sceneTypingLogic';
+import { loadSavedCinemaWords } from './CinemaTicketPoster';
 
 interface SceneProgressCardProps {
   level: SceneLevel;
   attempt: SceneAttemptRecord;
   lastFive: SceneAttemptRecord[];
+  weakLineIndices?: number[];
   unlockedNextTitle?: string | null;
   aiSummary?: SceneProgressCardSummary | null;
   onReplay: () => void;
+  onReplayWeakLines?: () => void;
   onBackToMap: () => void;
   onNextLevel?: () => void;
 }
@@ -23,9 +26,11 @@ export function SceneProgressCard({
   level,
   attempt,
   lastFive,
+  weakLineIndices = [],
   unlockedNextTitle,
   aiSummary,
   onReplay,
+  onReplayWeakLines,
   onBackToMap,
   onNextLevel,
 }: SceneProgressCardProps) {
@@ -35,6 +40,7 @@ export function SceneProgressCard({
   const tips = cardCopy.tips && cardCopy.tips.length > 0 ? cardCopy.tips : [cardCopy.tip];
 
   const topMissed = extractTopMissedWords(attempt.missedWords, 8);
+  const savedWords = loadSavedCinemaWords().slice(0, 8);
   const prevAvg =
     lastFive.length > 0
       ? Math.round(lastFive.reduce((s, a) => s + a.accuracy, 0) / lastFive.length)
@@ -106,18 +112,18 @@ export function SceneProgressCard({
     if (!ctx) return;
 
     const grad = ctx.createLinearGradient(0, 0, 1080, 680);
-    grad.addColorStop(0, '#0F172A');
-    grad.addColorStop(1, '#111827');
+    grad.addColorStop(0, '#090D16');
+    grad.addColorStop(1, '#1A1120');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1080, 680);
 
-    ctx.strokeStyle = 'rgba(20, 184, 166, 0.45)';
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
     ctx.lineWidth = 3;
     ctx.strokeRect(28, 28, 1024, 624);
 
-    ctx.fillStyle = '#2DD4BF';
+    ctx.fillStyle = '#FBBF24';
     ctx.font = 'bold 20px system-ui, sans-serif';
-    ctx.fillText(`HILO · SCENE TYPING REPORT · ${(attempt.mode || 'easy').toUpperCase()}`, 64, 82);
+    ctx.fillText(`HILO CINEMA · END CREDITS · ${(attempt.mode || 'easy').toUpperCase()}`, 64, 82);
 
     ctx.fillStyle = '#F8FAFC';
     ctx.font = 'bold 38px system-ui, sans-serif';
@@ -129,7 +135,7 @@ export function SceneProgressCard({
 
     const stats = [
       ['ACCURACY', `${attempt.accuracy}%`],
-      ['WPM', `${attempt.wpm || 0}`],
+      ['SPEED', `${attempt.wpm || 0} WPM`],
       ['STARS', `${'★'.repeat(attempt.stars)}${'☆'.repeat(3 - attempt.stars)}`],
       ['XP EARNED', `+${attempt.xpEarned}`],
     ];
@@ -141,7 +147,7 @@ export function SceneProgressCard({
       ctx.font = 'bold 15px system-ui, sans-serif';
       ctx.fillText(label, x + 20, 248);
       ctx.fillStyle = i === 2 ? '#FBBF24' : '#FFFFFF';
-      ctx.font = 'bold 36px system-ui, sans-serif';
+      ctx.font = 'bold 34px system-ui, sans-serif';
       ctx.fillText(value, x + 20, 300);
     });
 
@@ -162,103 +168,97 @@ export function SceneProgressCard({
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
-    a.download = `hilo-scene-typing-${level.slug}.png`;
+    a.download = `hilo-cinema-credits-${level.slug}.png`;
     a.click();
   }
 
   const compareSeries = [...lastFive.slice(0, 5).reverse(), attempt];
-  const modeLabel = attempt.mode === 'expert' ? 'Expert' : 'Easy';
+  const modeLabel = attempt.mode === 'expert' ? 'Challenge' : 'Cinema';
 
   return (
     <div className="max-w-3xl mx-auto">
-      <div className="rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-6 sm:p-8 text-slate-900 dark:text-slate-100 shadow-xl">
-        {/* Big animated praise header + sequential star pop */}
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 dark:border-white/10 pb-5">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-widest text-teal-600 dark:text-teal-400">
-              {level.sourceFilm || 'Scene Typing'} · {modeLabel} mode
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 dark:text-white animate-fade-in">
-              {cardCopy.headline}
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">{level.title}</p>
-          </div>
-          <div className="flex items-center gap-1.5" aria-label={`${attempt.stars} out of 3 stars`}>
+      <div className="rounded-3xl bg-gradient-to-b from-[#0E1320] via-[#13192B] to-[#0B0F1A] border border-amber-400/30 p-6 sm:p-8 text-slate-100 shadow-2xl">
+        {/* Cinema End Credits Header */}
+        <div className="text-center border-b border-amber-400/20 pb-5 space-y-2">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.26em] text-amber-400">
+            <Film className="w-3.5 h-3.5" />
+            End Credits · {modeLabel}
+          </p>
+          <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-white">
+            {cardCopy.headline}
+          </h2>
+          <p className="text-sm text-slate-300">{level.title}</p>
+
+          <div className="flex items-center justify-center gap-2 pt-1" aria-label={`${attempt.stars} out of 3 stars`}>
             {[1, 2, 3].map((n) => (
               <Star
                 key={n}
                 style={{ animationDelay: `${(n - 1) * 180}ms` }}
-                className={`w-9 h-9 opacity-0 animate-star-pop ${
+                className={`w-10 h-10 opacity-0 animate-star-pop ${
                   n <= attempt.stars
-                    ? 'fill-amber-400 text-amber-400 drop-shadow-sm'
-                    : 'text-slate-300 dark:text-slate-700'
+                    ? 'fill-amber-400 text-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.45)]'
+                    : 'text-slate-700'
                 }`}
               />
             ))}
           </div>
         </div>
 
-        {/* Real-number metrics */}
+        {/* Credits Metrics Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 my-6">
-          <div className="rounded-2xl bg-slate-50 dark:bg-white/5 p-4 border border-slate-200/80 dark:border-white/10">
-            <p className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Accuracy</p>
-            <p className="mt-1 text-3xl font-mono-num font-extrabold text-teal-600 dark:text-teal-400">{attempt.accuracy}%</p>
+          <div className="rounded-2xl bg-white/5 p-4 border border-white/10 text-center">
+            <p className="text-[10px] uppercase tracking-widest text-slate-400">Accuracy</p>
+            <p className="mt-1 text-3xl font-mono-num font-extrabold text-teal-300">{attempt.accuracy}%</p>
             {delta !== null && (
-              <p className={`mt-1 flex items-center gap-1 text-xs font-semibold ${delta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                {delta >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
+              <p className={`mt-1 flex items-center justify-center gap-1 text-[11px] font-semibold ${delta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {delta >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
                 {delta >= 0 ? `+${delta}` : delta} vs last {lastFive.length}
               </p>
             )}
           </div>
-          <div className="rounded-2xl bg-slate-50 dark:bg-white/5 p-4 border border-slate-200/80 dark:border-white/10">
-            <p className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">WPM</p>
-            <p className="mt-1 text-3xl font-mono-num font-extrabold">{attempt.wpm || 0}</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Active typing</p>
+          <div className="rounded-2xl bg-white/5 p-4 border border-white/10 text-center">
+            <p className="text-[10px] uppercase tracking-widest text-slate-400">Speed</p>
+            <p className="mt-1 text-3xl font-mono-num font-extrabold text-white">{attempt.wpm || 0}</p>
+            <p className="mt-1 text-[11px] text-slate-400">WPM</p>
           </div>
-          <div className="rounded-2xl bg-slate-50 dark:bg-white/5 p-4 border border-slate-200/80 dark:border-white/10">
-            <p className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Score</p>
-            <p className="mt-1 text-3xl font-mono-num font-extrabold">{attempt.score}</p>
-            <p className="mt-1 text-xs text-teal-600 dark:text-teal-400 font-semibold">+{attempt.xpEarned} XP</p>
+          <div className="rounded-2xl bg-white/5 p-4 border border-white/10 text-center">
+            <p className="text-[10px] uppercase tracking-widest text-slate-400">Score</p>
+            <p className="mt-1 text-3xl font-mono-num font-extrabold text-amber-300">{attempt.score}</p>
+            <p className="mt-1 text-[11px] text-teal-300 font-semibold">+{attempt.xpEarned} XP</p>
           </div>
-          <div className="rounded-2xl bg-slate-50 dark:bg-white/5 p-4 border border-slate-200/80 dark:border-white/10">
-            <p className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Best Combo</p>
-            <p className="mt-1 text-3xl font-mono-num font-extrabold">{attempt.maxCombo}×</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{attempt.wrongChars} wrong keys</p>
+          <div className="rounded-2xl bg-white/5 p-4 border border-white/10 text-center">
+            <p className="text-[10px] uppercase tracking-widest text-slate-400">Best Combo</p>
+            <p className="mt-1 text-3xl font-mono-num font-extrabold text-white">{attempt.maxCombo}×</p>
+            <p className="mt-1 text-[11px] text-slate-400">{attempt.wrongChars} slips</p>
           </div>
         </div>
 
-        {/* 2 Compliments / 2 Weaknesses / 3 Tips */}
+        {/* Credits Highlights */}
         <div className="space-y-3 text-sm leading-relaxed">
-          <div className="rounded-2xl bg-teal-50 dark:bg-teal-500/10 border border-teal-200 dark:border-teal-500/20 px-4 py-3 text-teal-900 dark:text-teal-100">
-            <p className="font-bold text-teal-700 dark:text-teal-300 text-xs uppercase tracking-wider mb-1.5">What went well</p>
+          <div className="rounded-2xl bg-teal-500/10 border border-teal-400/20 px-4 py-3 text-teal-100">
+            <p className="font-bold text-teal-300 text-[11px] uppercase tracking-widest mb-1">Scene Highlights</p>
             <ul className="space-y-1">
               {compliments.slice(0, 2).map((item, i) => (
                 <li key={i} className="flex gap-2">
-                  <span className="text-teal-600 dark:text-teal-400 font-bold">✓</span>
+                  <span className="text-teal-300 font-bold">✓</span>
                   <span>{item}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-4 py-3 text-amber-900 dark:text-amber-100">
-            <p className="font-bold text-amber-700 dark:text-amber-300 text-xs uppercase tracking-wider mb-1.5">Areas to sharpen</p>
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-400/20 px-4 py-3 text-amber-100">
+            <p className="font-bold text-amber-300 text-[11px] uppercase tracking-widest mb-1">Next Time</p>
             <ul className="space-y-1">
               {weaknesses.slice(0, 2).map((item, i) => (
                 <li key={i} className="flex gap-2">
-                  <span className="text-amber-600 dark:text-amber-400 font-bold">•</span>
+                  <span className="text-amber-300 font-bold">•</span>
                   <span>{item}</span>
                 </li>
               ))}
-            </ul>
-          </div>
-
-          <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/20 px-4 py-3 text-sky-900 dark:text-sky-100">
-            <p className="font-bold text-sky-700 dark:text-sky-300 text-xs uppercase tracking-wider mb-1.5">3 tips for next run</p>
-            <ul className="space-y-1">
-              {tips.slice(0, 3).map((item, i) => (
-                <li key={i} className="flex gap-2">
-                  <span className="text-sky-600 dark:text-sky-400 font-bold">{i + 1}.</span>
+              {tips.slice(0, 2).map((item, i) => (
+                <li key={`t-${i}`} className="flex gap-2 text-slate-200">
+                  <span className="text-sky-300 font-bold">→</span>
                   <span>{item}</span>
                 </li>
               ))}
@@ -266,10 +266,31 @@ export function SceneProgressCard({
           </div>
         </div>
 
-        {/* Last-5 comparison chart */}
+        {/* Saved Vocabulary Review */}
+        {savedWords.length > 0 && (
+          <div className="mt-5 rounded-2xl bg-white/5 border border-white/10 p-4">
+            <p className="text-xs font-bold uppercase tracking-widest text-amber-300 flex items-center gap-1.5 mb-2">
+              <Bookmark className="w-3.5 h-3.5" />
+              Saved Words ({savedWords.length})
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {savedWords.map((sw) => (
+                <span
+                  key={sw.word}
+                  title={`${sw.meaning} — ${sw.tamil}`}
+                  className="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/10 text-xs text-slate-100"
+                >
+                  <strong className="text-amber-300">{sw.word}</strong> · <span className="text-teal-300">{sw.tamil}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Recent Accuracy Bars */}
         {compareSeries.length >= 2 && (
-          <div className="mt-6 pt-5 border-t border-slate-200 dark:border-white/10">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">
+          <div className="mt-6 pt-5 border-t border-white/10">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-3">
               Recent Accuracy
             </p>
             <div className="flex items-end gap-2 h-24">
@@ -277,14 +298,14 @@ export function SceneProgressCard({
                 const isLatest = i === compareSeries.length - 1;
                 return (
                   <div key={`${item.id}-${i}`} className="flex-1 flex flex-col items-center gap-1">
-                    <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{item.accuracy}%</span>
+                    <span className="text-[11px] font-bold text-slate-300">{item.accuracy}%</span>
                     <div
                       className={`w-full rounded-t-lg transition-all ${
-                        isLatest ? 'bg-teal-500' : 'bg-slate-300 dark:bg-slate-700'
+                        isLatest ? 'bg-amber-400' : 'bg-slate-700'
                       }`}
                       style={{ height: `${Math.max(10, Math.round((item.accuracy / 100) * 68))}px` }}
                     />
-                    <span className="text-[10px] text-slate-500">{isLatest ? 'Now' : `#${i + 1}`}</span>
+                    <span className="text-[10px] text-slate-400">{isLatest ? 'Now' : `#${i + 1}`}</span>
                   </div>
                 );
               })}
@@ -292,30 +313,30 @@ export function SceneProgressCard({
           </div>
         )}
 
-        {/* 30s Drill from missed words */}
+        {/* Missed Words & 30s Drill */}
         {topMissed.length > 0 && (
-          <div className="mt-6 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 p-4">
+          <div className="mt-6 rounded-2xl bg-white/5 border border-white/10 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-bold flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                  30-Second Missed Words Drill
+                <p className="text-sm font-bold flex items-center gap-1.5 text-white">
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  Missed Words &amp; 30s Drill
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Missed: {topMissed.slice(0, 6).join(', ')}
+                <p className="text-xs text-slate-300 mt-0.5">
+                  Missed: {topMissed.slice(0, 8).join(', ')}
                 </p>
               </div>
               {!drillActive ? (
                 <button
                   type="button"
                   onClick={startDrill}
-                  className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Play className="w-3.5 h-3.5" />
+                  <Play className="w-3.5 h-3.5 fill-slate-950" />
                   {drillCleared > 0 ? `Drill Again (${drillCleared})` : 'Start 30s Drill'}
                 </button>
               ) : (
-                <span className="text-sm font-mono font-bold text-teal-600 dark:text-teal-400">
+                <span className="text-sm font-mono font-bold text-amber-300">
                   {drillSecLeft}s · {drillCleared} cleared
                 </span>
               )}
@@ -331,12 +352,12 @@ export function SceneProgressCard({
                         key={`${drillIdx}-${i}`}
                         className={`w-9 h-10 rounded-lg border-2 flex items-center justify-center font-mono text-lg font-bold uppercase ${
                           i < drillTyped.length
-                            ? 'border-teal-500 bg-teal-500/15 text-teal-700 dark:text-teal-200'
+                            ? 'border-teal-400 bg-teal-400/20 text-teal-200'
                             : drillShake && i === drillTyped.length
-                              ? 'border-rose-500 bg-rose-500/15 text-rose-600 dark:text-rose-200'
+                              ? 'border-rose-400 bg-rose-400/20 text-rose-200'
                               : i === drillTyped.length
-                                ? 'border-teal-500 bg-teal-500/5 text-slate-400'
-                                : 'border-slate-300 dark:border-slate-700 text-slate-400'
+                                ? 'border-amber-400 bg-amber-400/10 text-slate-300'
+                                : 'border-slate-700 text-slate-500'
                         }`}
                       >
                         {i < drillTyped.length ? drillTyped[i] : ch}
@@ -350,7 +371,7 @@ export function SceneProgressCard({
                   onChange={(e) => handleDrillKey(e.target.value)}
                   placeholder="Type the letters here..."
                   aria-label="Type missed drill word"
-                  className="w-56 text-center rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-teal-500"
+                  className="w-56 text-center rounded-xl bg-slate-900 border border-slate-700 text-white px-3 py-2 text-sm focus:outline-none focus:border-amber-400"
                 />
               </div>
             )}
@@ -358,47 +379,57 @@ export function SceneProgressCard({
         )}
 
         {unlockedNextTitle && (
-          <div className="mt-5 rounded-2xl bg-teal-50 dark:bg-teal-500/15 border border-teal-200 dark:border-teal-400/40 px-4 py-3 flex items-center gap-2.5 text-teal-800 dark:text-teal-200 text-sm font-semibold">
-            <Award className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
-            Next level unlocked: {unlockedNextTitle}
+          <div className="mt-5 rounded-2xl bg-teal-500/15 border border-teal-400/40 px-4 py-3 flex items-center gap-2.5 text-teal-200 text-sm font-semibold">
+            <Award className="w-5 h-5 text-teal-300 shrink-0" />
+            Next ticket unlocked: {unlockedNextTitle}
           </div>
         )}
 
-        {/* Action buttons */}
+        {/* Action Buttons */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
+            {onReplayWeakLines && weakLineIndices.length > 0 && (
+              <button
+                type="button"
+                onClick={onReplayWeakLines}
+                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Replay Weak Lines ({weakLineIndices.length})
+              </button>
+            )}
             <button
               type="button"
               onClick={exportCardPng}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-800 dark:text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-semibold flex items-center gap-2 cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              Save image
+              Save credits
             </button>
             <button
               type="button"
               onClick={onReplay}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-800 dark:text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-semibold flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              Replay
+              Watch again
             </button>
           </div>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={onBackToMap}
-              className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-sm font-semibold cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-sm font-semibold cursor-pointer"
             >
-              Level Map
+              Tickets
             </button>
             {onNextLevel && (
               <button
                 type="button"
                 onClick={onNextLevel}
-                className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-extrabold cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-sm font-extrabold cursor-pointer"
               >
-                Next Level →
+                Next Movie →
               </button>
             )}
           </div>

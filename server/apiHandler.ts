@@ -24,6 +24,7 @@ import {
   callProviderAI,
   extractJsonObject,
   getCapabilities,
+  getMissingFishVoiceEnvVars,
   sanitizeChildSafeReply,
   synthesizeSpeechWithFallback,
   transcribeAudio,
@@ -34,6 +35,7 @@ import {
   checkYouTubeEmbedServer,
   computeDeterministicBlanksServer,
   computeStarsServer,
+  isLikelyFanUpload,
   isSceneVisibleOnMap,
   isSceneVisibleToStudent,
   matchSceneByFileName,
@@ -50,16 +52,26 @@ import {
 
 const seededSceneDbs = new WeakSet<DbClient>();
 
+/**
+ * Seed default scene metadata ONLY when the database has zero scene_levels rows.
+ * NEVER deletes, overwrites, or republishes existing or edited scenes on redeploy.
+ */
 async function ensureSceneLevelsSeeded(db: DbClient): Promise<void> {
   if (seededSceneDbs.has(db)) return;
+  const countRow = await db
+    .prepare('SELECT COUNT(*) as cnt FROM scene_levels')
+    .first<{ cnt: number }>();
+  const existingCount = Number(countRow?.cnt || 0);
+
+  if (existingCount > 0) {
+    // Database already has scene records — never delete, overwrite, or republish them.
+    seededSceneDbs.add(db);
+    return;
+  }
+
   const now = new Date().toISOString();
 
-  // Remove legacy TTS-only practice sets so only real movie scenes exist
-  await db.prepare('DELETE FROM scene_lines WHERE level_id IN (SELECT id FROM scene_levels WHERE is_original_practice = 1)').run();
-  await db.prepare('DELETE FROM scene_levels WHERE is_original_practice = 1').run();
-  await db.prepare("DELETE FROM scene_genres WHERE name IN ('Hilo Practice', 'Inspiration', 'Mystery')").run();
-
-  // Seed default genres idempotently
+  // Seed default genres idempotently only on a fresh empty database
   for (let i = 0; i < SERVER_DEFAULT_SCENE_GENRES.length; i++) {
     await db
       .prepare('INSERT OR IGNORE INTO scene_genres (name, order_index, created_at) VALUES (?, ?, ?)')
@@ -68,125 +80,94 @@ async function ensureSceneLevelsSeeded(db: DbClient): Promise<void> {
   }
 
   for (const lvl of SERVER_SEED_SCENE_LEVELS) {
-    const existingRow = await db
-      .prepare('SELECT id, youtube_video_id, status, published FROM scene_levels WHERE id = ?')
-      .bind(lvl.id)
-      .first<{ id: string; youtube_video_id: string; status: string; published: number }>();
-
-    if (!existingRow) {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO scene_levels
+         (id, order_index, slug, title, source_film, description, difficulty, blank_percent, genre, genres_json, age_rating, content_note, clip_start, clip_end, timing_offset_sec, provider, youtube_video_id, video_url, embed_status, embed_note, status, published, is_original_practice, unlock_threshold, duration_sec, tags_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        lvl.id,
+        lvl.orderIndex,
+        lvl.slug,
+        lvl.title,
+        lvl.sourceFilm,
+        lvl.description,
+        lvl.difficulty,
+        lvl.blankPercent,
+        lvl.genre,
+        JSON.stringify(lvl.genres),
+        lvl.ageRating,
+        lvl.contentNote,
+        lvl.clipStart,
+        lvl.clipEnd,
+        Number(lvl.timingOffsetSec || 0),
+        lvl.provider,
+        lvl.youtubeVideoId,
+        lvl.videoUrl,
+        lvl.embedStatus,
+        lvl.embedNote,
+        lvl.status,
+        lvl.published ? 1 : 0,
+        lvl.isOriginalPractice ? 1 : 0,
+        lvl.unlockThreshold,
+        lvl.durationSec,
+        JSON.stringify(lvl.tags),
+        now
+      )
+      .run();
+    for (const ln of lvl.lines) {
       await db
         .prepare(
-          `INSERT OR IGNORE INTO scene_levels
-           (id, order_index, slug, title, source_film, description, difficulty, blank_percent, genre, genres_json, age_rating, content_note, clip_start, clip_end, provider, youtube_video_id, video_url, embed_status, embed_note, status, published, is_original_practice, unlock_threshold, duration_sec, tags_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT OR IGNORE INTO scene_lines
+           (id, level_id, line_index, start_sec, end_sec, speaker, text, blank_ratio, blank_indices_json, translations_json, hint)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
+          ln.id,
           lvl.id,
-          lvl.orderIndex,
-          lvl.slug,
-          lvl.title,
-          lvl.sourceFilm,
-          lvl.description,
-          lvl.difficulty,
-          lvl.blankPercent,
-          lvl.genre,
-          JSON.stringify(lvl.genres),
-          lvl.ageRating,
-          lvl.contentNote,
-          lvl.clipStart,
-          lvl.clipEnd,
-          lvl.provider,
-          lvl.youtubeVideoId,
-          lvl.videoUrl,
-          lvl.embedStatus,
-          lvl.embedNote,
-          lvl.status,
-          lvl.published ? 1 : 0,
-          lvl.isOriginalPractice ? 1 : 0,
-          lvl.unlockThreshold,
-          lvl.durationSec,
-          JSON.stringify(lvl.tags),
-          now
+          ln.lineIndex,
+          ln.startSec,
+          ln.endSec,
+          ln.speaker,
+          ln.text,
+          ln.blankRatio ?? null,
+          JSON.stringify(ln.blankWordIndices || []),
+          JSON.stringify(ln.translations || {}),
+          ln.hint || ''
         )
         .run();
-      for (const ln of lvl.lines) {
-        await db
-          .prepare(
-            `INSERT OR IGNORE INTO scene_lines
-             (id, level_id, line_index, start_sec, end_sec, speaker, text, blank_ratio, blank_indices_json, translations_json, hint)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-          )
-          .bind(
-            ln.id,
-            lvl.id,
-            ln.lineIndex,
-            ln.startSec,
-            ln.endSec,
-            ln.speaker,
-            ln.text,
-            ln.blankRatio ?? null,
-            JSON.stringify(ln.blankWordIndices || []),
-            JSON.stringify(ln.translations || {}),
-            ln.hint || ''
-          )
-          .run();
-      }
-    } else if (lvl.isOriginalPractice) {
-      // Ensure built-in original practice sets stay published and assigned to Hilo Practice
-      await db
-        .prepare(
-          `UPDATE scene_levels SET genre = ?, genres_json = ?, age_rating = 'all', embed_status = 'ok', published = 1, status = 'ready'
-           WHERE id = ? AND is_original_practice = 1`
-        )
-        .bind(lvl.genre, JSON.stringify(lvl.genres), lvl.id)
-        .run();
-    } else if (
-      !String(existingRow.youtube_video_id || '').trim() &&
-      String(existingRow.status || '') === 'needs_source' &&
-      !Number(existingRow.published || 0)
-    ) {
-      // Safe upgrade of untouched empty placeholder slots to the 12 real draft movie scenes (never overwrites admin edits or lines)
-      const lineCntRow = await db
-        .prepare('SELECT COUNT(*) as cnt FROM scene_lines WHERE level_id = ?')
-        .bind(lvl.id)
-        .first<{ cnt: number }>();
-      if (Number(lineCntRow?.cnt || 0) === 0) {
-        await db
-          .prepare(
-            `UPDATE scene_levels
-             SET slug = ?, title = ?, source_film = ?, description = ?, difficulty = ?, blank_percent = ?,
-                 genre = ?, genres_json = ?, age_rating = ?, content_note = ?, clip_start = ?, clip_end = ?,
-                 provider = ?, youtube_video_id = ?, video_url = ?, embed_status = ?, embed_note = ?,
-                 status = 'draft', published = 0, tags_json = ?, updated_at = ?
-             WHERE id = ?`
-          )
-          .bind(
-            lvl.slug,
-            lvl.title,
-            lvl.sourceFilm,
-            lvl.description,
-            lvl.difficulty,
-            lvl.blankPercent,
-            lvl.genre,
-            JSON.stringify(lvl.genres),
-            lvl.ageRating,
-            lvl.contentNote,
-            lvl.clipStart,
-            lvl.clipEnd,
-            lvl.provider,
-            lvl.youtubeVideoId,
-            lvl.videoUrl,
-            lvl.embedStatus,
-            lvl.embedNote,
-            JSON.stringify(lvl.tags),
-            now,
-            lvl.id
-          )
-          .run();
-      }
     }
   }
   seededSceneDbs.add(db);
+}
+
+async function snapshotSceneBackup(db: DbClient, reason: string): Promise<void> {
+  try {
+    const { results: lvlRows } = await db.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>();
+    const { results: lineRows } = await db.prepare('SELECT * FROM scene_lines ORDER BY level_id ASC, line_index ASC').all<Record<string, unknown>>();
+    const { results: genreRows } = await db.prepare('SELECT name FROM scene_genres ORDER BY order_index ASC, name ASC').all<{ name: string }>();
+    const byLevel = new Map<string, Array<Record<string, unknown>>>();
+    for (const lr of lineRows) {
+      const lid = String(lr.level_id);
+      const list = byLevel.get(lid) || [];
+      list.push(lr);
+      byLevel.set(lid, list);
+    }
+    const levels = lvlRows.map((r) => mapSceneLevelRow(r, byLevel.get(String(r.id)) || []));
+    const now = new Date().toISOString();
+    const id = `sbk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await db
+      .prepare('INSERT INTO scene_backups (id, reason, snapshot_json, created_at) VALUES (?, ?, ?, ?)')
+      .bind(id, reason.slice(0, 80), JSON.stringify({ exportedAt: now, levels, genres: genreRows.map((g) => String(g.name)) }), now)
+      .run();
+    // Keep last 25 snapshots so storage stays lean
+    await db
+      .prepare('DELETE FROM scene_backups WHERE id NOT IN (SELECT id FROM scene_backups ORDER BY created_at DESC LIMIT 25)')
+      .run();
+  } catch (err) {
+    console.warn('[scene-backup] Could not save snapshot:', err instanceof Error ? err.message : 'unknown error');
+  }
 }
 
 async function loadSceneLevelWithLines(db: DbClient, levelId: string): Promise<ServerSceneLevel | null> {
@@ -272,6 +253,7 @@ function mapSceneLevelRow(r: Record<string, unknown>, lineRows: Array<Record<str
     contentNote: String(r.content_note || ''),
     clipStart: Number(r.clip_start || 0),
     clipEnd: Number(r.clip_end || 0),
+    timingOffsetSec: Math.max(-2, Math.min(2, Number(r.timing_offset_sec || 0))),
     provider: (String(r.provider || 'youtube') as 'youtube' | 'html5' | 'speech'),
     youtubeVideoId: String(r.youtube_video_id || ''),
     videoUrl: String(r.video_url || ''),
@@ -1673,6 +1655,8 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
         // Admin scene routes
         (sub === 'admin/scene-genres' && (method === 'GET' || method === 'POST')) ||
         (sub === 'admin/scene-levels' && (method === 'GET' || method === 'POST')) ||
+        (sub === 'admin/scene-levels/export' && method === 'GET') ||
+        (sub === 'admin/scene-levels/unpublish-flagged' && method === 'POST') ||
         (sub === 'admin/scene-levels/check-embed' && method === 'POST') ||
         (sub === 'admin/scene-levels/reorder' && method === 'POST') ||
         (sub === 'admin/scene-levels/test-all' && method === 'POST') ||
@@ -2369,10 +2353,19 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
       const { results: genreRows } = await env.DB.prepare(
         'SELECT name FROM scene_genres ORDER BY order_index ASC, name ASC'
       ).all<{ name: string }>();
-      return json({
-        levels: visible,
-        genres: genreRows.map((g) => String(g.name)),
-      });
+      const dataVersion = lvlRows.reduce((acc, r) => {
+        const u = String(r.updated_at || '');
+        return u > acc ? u : acc;
+      }, '') || String(visible.length);
+      return json(
+        {
+          levels: visible,
+          genres: genreRows.map((g) => String(g.name)),
+          version: dataVersion,
+        },
+        200,
+        { 'Cache-Control': 'no-store, no-cache, must-revalidate' }
+      );
     }
 
     if (sub.startsWith('scene-typing/levels/') && method === 'GET') {
@@ -2389,7 +2382,7 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
           return json({ error: 'LEVEL_NOT_AVAILABLE' }, 403);
         }
       }
-      return json({ level });
+      return json({ level }, 200, { 'Cache-Control': 'no-store, no-cache, must-revalidate' });
     }
 
     if (sub === 'scene-typing/progress' && method === 'GET') {
@@ -2653,10 +2646,68 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
         const { results: genreRows } = await env.DB.prepare(
           'SELECT name FROM scene_genres ORDER BY order_index ASC, name ASC'
         ).all<{ name: string }>();
-        return json({
-          levels: lvlRows.map((r) => mapSceneLevelRow(r, byLevel.get(String(r.id)) || [])),
-          genres: genreRows.map((g) => String(g.name)),
-        });
+        const dataVersion = lvlRows.reduce((acc, r) => {
+          const u = String(r.updated_at || '');
+          return u > acc ? u : acc;
+        }, '') || String(lvlRows.length);
+        return json(
+          {
+            levels: lvlRows.map((r) => mapSceneLevelRow(r, byLevel.get(String(r.id)) || [])),
+            genres: genreRows.map((g) => String(g.name)),
+            version: dataVersion,
+          },
+          200,
+          { 'Cache-Control': 'no-store, no-cache, must-revalidate' }
+        );
+      }
+
+      if (sub === 'admin/scene-levels/export' && method === 'GET') {
+        await ensureSceneLevelsSeeded(env.DB);
+        const { results: lvlRows } = await env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>();
+        const { results: lineRows } = await env.DB.prepare('SELECT * FROM scene_lines ORDER BY level_id ASC, line_index ASC').all<Record<string, unknown>>();
+        const { results: genreRows } = await env.DB.prepare('SELECT name FROM scene_genres ORDER BY order_index ASC, name ASC').all<{ name: string }>();
+        const { results: flagRows } = await env.DB.prepare('SELECT * FROM scene_line_flags ORDER BY created_at DESC').all<Record<string, unknown>>();
+        const backupCnt = await env.DB.prepare('SELECT COUNT(*) as cnt FROM scene_backups').first<{ cnt: number }>();
+        const byLevel = new Map<string, Array<Record<string, unknown>>>();
+        for (const lr of lineRows) {
+          const lid = String(lr.level_id);
+          const list = byLevel.get(lid) || [];
+          list.push(lr);
+          byLevel.set(lid, list);
+        }
+        return json(
+          {
+            ok: true,
+            exportedAt: new Date().toISOString(),
+            storage: 'Turso / libSQL (scene_levels, scene_lines, scene_genres, scene_line_flags, scene_backups)',
+            levels: lvlRows.map((r) => mapSceneLevelRow(r, byLevel.get(String(r.id)) || [])),
+            genres: genreRows.map((g) => String(g.name)),
+            flags: flagRows,
+            backupsCount: Number(backupCnt?.cnt || 0),
+          },
+          200,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+
+      if (sub === 'admin/scene-levels/unpublish-flagged' && method === 'POST') {
+        await ensureSceneLevelsSeeded(env.DB);
+        const { results: lvlRows } = await env.DB.prepare('SELECT * FROM scene_levels WHERE published = 1').all<Record<string, unknown>>();
+        const unpublishedIds: string[] = [];
+        const now = new Date().toISOString();
+        for (const r of lvlRows) {
+          const mapped = mapSceneLevelRow(r, []);
+          if (isLikelyFanUpload(mapped)) {
+            await env.DB.prepare("UPDATE scene_levels SET published = 0, status = 'draft', updated_at = ? WHERE id = ?")
+              .bind(now, mapped.id)
+              .run();
+            unpublishedIds.push(mapped.id);
+          }
+        }
+        if (unpublishedIds.length > 0) {
+          await snapshotSceneBackup(env.DB, 'unpublish-flagged');
+        }
+        return json({ ok: true, unpublishedCount: unpublishedIds.length, unpublishedIds });
       }
 
       if (sub === 'admin/scene-levels/check-embed' && method === 'POST') {
@@ -2924,6 +2975,7 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
         const contentNote = String(body.contentNote ?? existing?.contentNote ?? '').trim().slice(0, 240);
         const clipStart = Math.max(0, Number(body.clipStart ?? existing?.clipStart ?? 0));
         const clipEnd = Math.max(0, Number(body.clipEnd ?? existing?.clipEnd ?? 0));
+        const timingOffsetSec = Math.max(-2, Math.min(2, Math.round(Number(body.timingOffsetSec ?? existing?.timingOffsetSec ?? 0) * 10) / 10));
         const isOriginalPractice = Boolean(body.isOriginalPractice ?? existing?.isOriginalPractice ?? false);
         const ytChanged = Boolean(existing && existing.youtubeVideoId !== ytId);
         const rawEmbed = ytChanged
@@ -2931,6 +2983,11 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
           : String(body.embedStatus ?? existing?.embedStatus ?? 'unchecked');
         const embedStatus: ServerSceneEmbedStatus = rawEmbed === 'ok' || rawEmbed === 'failed' ? rawEmbed : 'unchecked';
         const embedNote = String(body.embedNote ?? existing?.embedNote ?? '').slice(0, 240);
+
+        // Snapshot before overwriting an existing scene with lines
+        if (existing && (existing.lines.length > 0 || existing.published)) {
+          await snapshotSceneBackup(env.DB, `save:${id}`);
+        }
 
         // Save genre into scene_genres if custom
         await env.DB.prepare('INSERT OR IGNORE INTO scene_genres (name, order_index, created_at) VALUES (?, ?, ?)')
@@ -2952,6 +3009,7 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
           contentNote,
           clipStart,
           clipEnd,
+          timingOffsetSec,
           provider,
           youtubeVideoId: ytId,
           videoUrl,
@@ -2985,13 +3043,13 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
         const now = new Date().toISOString();
 
         await env.DB.prepare(
-          `INSERT INTO scene_levels (id, order_index, slug, title, source_film, description, difficulty, blank_percent, genre, genres_json, age_rating, content_note, clip_start, clip_end, provider, youtube_video_id, video_url, embed_status, embed_note, status, published, is_original_practice, unlock_threshold, duration_sec, tags_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO scene_levels (id, order_index, slug, title, source_film, description, difficulty, blank_percent, genre, genres_json, age_rating, content_note, clip_start, clip_end, timing_offset_sec, provider, youtube_video_id, video_url, embed_status, embed_note, status, published, is_original_practice, unlock_threshold, duration_sec, tags_json, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              order_index=excluded.order_index, title=excluded.title, source_film=excluded.source_film, description=excluded.description,
              difficulty=excluded.difficulty, blank_percent=excluded.blank_percent, genre=excluded.genre, genres_json=excluded.genres_json,
              age_rating=excluded.age_rating, content_note=excluded.content_note, clip_start=excluded.clip_start, clip_end=excluded.clip_end,
-             provider=excluded.provider, youtube_video_id=excluded.youtube_video_id, video_url=excluded.video_url,
+             timing_offset_sec=excluded.timing_offset_sec, provider=excluded.provider, youtube_video_id=excluded.youtube_video_id, video_url=excluded.video_url,
              embed_status=excluded.embed_status, embed_note=excluded.embed_note, status=excluded.status, published=excluded.published,
              unlock_threshold=excluded.unlock_threshold, duration_sec=excluded.duration_sec, tags_json=excluded.tags_json, updated_at=excluded.updated_at`
         )
@@ -3010,6 +3068,7 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
             candidate.contentNote,
             candidate.clipStart,
             candidate.clipEnd,
+            Number(candidate.timingOffsetSec || 0),
             candidate.provider,
             candidate.youtubeVideoId,
             candidate.videoUrl,
@@ -3141,6 +3200,7 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
 
       if (sub.startsWith('admin/scene-levels/') && method === 'DELETE') {
         const levelId = sub.split('/')[2] || '';
+        await snapshotSceneBackup(env.DB, `delete:${levelId}`);
         await env.DB.prepare('DELETE FROM scene_lines WHERE level_id = ?').bind(levelId).run();
         await env.DB.prepare('DELETE FROM scene_levels WHERE id = ?').bind(levelId).run();
         return json({ ok: true });
@@ -3160,6 +3220,7 @@ Return JSON ONLY: {"category":"","evidence_from_answer":"","score":0,"next_actio
           quizzes: quizRows.map(mapQuizRow),
           customQuestions: cqRows.map(mapCustomQuestionRow),
           settings: await getSettingsMap(env),
+          missingVoiceVars: getMissingFishVoiceEnvVars(env),
         });
       }
 

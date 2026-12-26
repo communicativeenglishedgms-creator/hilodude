@@ -36,6 +36,7 @@ export function getCapabilities(env: ApiEnv): AdapterCapabilities {
     env.FISH_VOICE_ANANYA?.trim() ||
     env.FISH_VOICE_ROHAN?.trim() ||
     env.FISH_VOICE_NANDHINI?.trim() ||
+    env.FISH_VOICE_KARTHIK?.trim() ||
     env.FISH_VOICE_NPC_WARM?.trim() ||
     env.FISH_VOICE_NPC_CRISP?.trim() ||
     Object.values(env.FISH_VOICES || {}).some((v) => Boolean(v && v.trim()))
@@ -74,6 +75,21 @@ export function getCapabilities(env: ApiEnv): AdapterCapabilities {
       mode: sttProvider !== 'none' ? 'server' : 'browser_backup',
     },
   };
+}
+
+/**
+ * Returns ONLY the names of missing Fish Audio env vars (never secret values).
+ * Exposed strictly to authenticated admins inside admin/overview.
+ */
+export function getMissingFishVoiceEnvVars(env: ApiEnv): string[] {
+  const missing: string[] = [];
+  if (!String(env.FISH_AUDIO_API_KEY || '').trim()) missing.push('FISH_AUDIO_API_KEY');
+  if (!String(env.FISH_AUDIO_MODEL || '').trim()) missing.push('FISH_AUDIO_MODEL');
+  if (!String(env.FISH_VOICE_ANANYA || '').trim()) missing.push('FISH_VOICE_ANANYA');
+  if (!String(env.FISH_VOICE_ROHAN || '').trim()) missing.push('FISH_VOICE_ROHAN');
+  if (!String(env.FISH_VOICE_NANDHINI || '').trim()) missing.push('FISH_VOICE_NANDHINI');
+  if (!String(env.FISH_VOICE_KARTHIK || '').trim()) missing.push('FISH_VOICE_KARTHIK');
+  return missing;
 }
 
 // Child-safety guardrail applied to every AI text response before returning to the browser.
@@ -418,6 +434,12 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
       const fishModel = String(env.FISH_AUDIO_MODEL || '').trim();
       const referenceId = resolveFishVoiceId(env, input.characterId, input.voiceId);
       if (!fishKey || !fishModel || !referenceId) {
+        console.warn('[fish-tts] Not configured:', {
+          hasApiKey: Boolean(fishKey),
+          hasModel: Boolean(fishModel),
+          hasVoiceId: Boolean(referenceId),
+          characterId: input.characterId || '',
+        });
         return {
           response: null,
           reason: 'not_configured',
@@ -457,6 +479,24 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
           format: 'mp3',
         }),
       });
+      if (!res.ok) {
+        let bodySnippet = '';
+        try {
+          const raw = await res.text();
+          // Scrub anything key-like and cap length
+          bodySnippet = raw.replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]').slice(0, 220);
+        } catch {
+          bodySnippet = '';
+        }
+        console.warn('[fish-tts] Request failed:', {
+          status: res.status,
+          statusText: res.statusText,
+          model: fishModel,
+          characterId: input.characterId || '',
+          voiceIdPrefix: referenceId.slice(0, 6),
+          bodySnippet,
+        });
+      }
       if (res.status === 402) {
         return {
           response: null,
@@ -475,7 +515,7 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
         return {
           response: null,
           reason: 'error',
-          message: 'Natural voice could not play right now. Switched to captions and browser voice backup.',
+          message: `Natural voice returned HTTP ${res.status}. Switched to captions and browser voice backup.`,
         };
       }
       const buf = await res.arrayBuffer();

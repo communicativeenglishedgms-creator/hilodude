@@ -34,6 +34,7 @@ export interface ServerSceneLevel {
   contentNote: string;
   clipStart: number;
   clipEnd: number;
+  timingOffsetSec?: number;
   provider: 'youtube' | 'html5' | 'speech';
   youtubeVideoId: string;
   videoUrl: string;
@@ -416,12 +417,22 @@ export function computeStarsServer(accuracy: number, threshold = 70): 0 | 1 | 2 
   return 0;
 }
 
+export function isLikelyFanUpload(
+  level: Pick<ServerSceneLevel, 'tags' | 'embedNote'>
+): boolean {
+  if (Array.isArray(level.tags) && level.tags.some((t) => String(t).toLowerCase() === 'fan-upload-check')) {
+    return true;
+  }
+  const note = String(level.embedNote || '').toLowerCase();
+  return note.includes('possible fan upload') || note.includes('fan upload');
+}
+
 export function isSceneRestrictedForUserLevel(
   level: Pick<ServerSceneLevel, 'ageRating' | 'genre' | 'genres'>,
   userLevel: string
 ): boolean {
   const lvl = String(userLevel || '').toLowerCase();
-  const isMinorTrack = lvl === 'junior' || lvl === 'school';
+  const isMinorTrack = lvl === 'junior' || lvl === 'school' || lvl === 'under16' || lvl === 'child' || lvl === 'kid';
   if (!isMinorTrack) return false;
   if (level.ageRating === '16+') return true;
   const allGenres = [level.genre, ...(Array.isArray(level.genres) ? level.genres : [])].map((g) =>

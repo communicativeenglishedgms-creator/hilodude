@@ -3,6 +3,8 @@ import {
   AlertCircle,
   ArrowRight,
   Delete,
+  Eye,
+  EyeOff,
   Flame,
   Loader2,
   Lock,
@@ -39,6 +41,9 @@ export function LoginPage() {
   const [selectedCard, setSelectedCard] = useState<SavedProfileCard | null>(null);
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
+  const [wrongPinShake, setWrongPinShake] = useState(false);
+  const [successJump, setSuccessJump] = useState(false);
   const [starterBuddyId, setStarterBuddyId] = useState<BuddyId>('balu');
   const [activeField, setActiveField] = useState<'idle' | 'name' | 'pin'>('idle');
   const [error, setError] = useState('');
@@ -81,15 +86,21 @@ export function LoginPage() {
   // Buddy live reaction based on what the user is doing
   let buddyExpression: BuddyExpression = 'waving';
   let buddyCaption = "Hi! Tap I'm new or I'm back.";
-  if (busy) {
+  if (successJump) {
+    buddyExpression = 'celebrate';
+    buddyCaption = 'Yay! Welcome in!';
+  } else if (busy) {
     buddyExpression = 'happy';
     buddyCaption = 'Opening your world...';
+  } else if (wrongPinShake) {
+    buddyExpression = 'encourage';
+    buddyCaption = 'Oops! Try your 4 numbers again.';
   } else if (error) {
     buddyExpression = 'encourage';
     buddyCaption = error;
   } else if (activeField === 'pin' || pin.length > 0) {
     buddyExpression = 'cover_eyes';
-    buddyCaption = 'No peeking! Your PIN is secret.';
+    buddyCaption = showPin ? 'Hey, I am peeking!' : 'No peeking! Your PIN is secret.';
   } else if (activeField === 'name') {
     buddyExpression = 'watching';
     buddyCaption = activeName.length >= 2 ? `Nice name, ${activeName}!` : 'Type your name below.';
@@ -174,6 +185,7 @@ export function LoginPage() {
       });
       setSavedCards(cardList);
 
+      setSuccessJump(true);
       setBusy(false);
       if (mode === 'new') {
         try {
@@ -182,6 +194,7 @@ export function LoginPage() {
           // ignore storage errors
         }
       }
+      await new Promise((r) => window.setTimeout(r, 420));
       applyLoginSuccess({
         token: res.token,
         user: res.user,
@@ -203,9 +216,13 @@ export function LoginPage() {
       if (typedErr?.status === 429 || typedErr?.code === 'TOO_MANY_ATTEMPTS') {
         setError(msg || 'Too many wrong tries. Please wait 15 minutes and try again.');
         setPin('');
+        setWrongPinShake(true);
+        window.setTimeout(() => setWrongPinShake(false), 620);
       } else if (isWrongPin) {
         setError('Wrong PIN. Try again.');
         setPin('');
+        setWrongPinShake(true);
+        window.setTimeout(() => setWrongPinShake(false), 620);
       } else if (stage) {
         setError(msg || 'Oops! The server had a hiccup. Please try again.');
       } else if (isNetwork) {
@@ -284,12 +301,12 @@ export function LoginPage() {
         </svg>
       </div>
 
-      {/* Main Content */}
-      <div className="relative z-10 flex-1 flex items-center justify-center px-4 py-6 sm:py-10">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
+      {/* Main Content — compact single-screen layout without scrolling */}
+      <div className="relative z-10 flex-1 flex items-center justify-center px-3 py-3 sm:px-6 sm:py-4">
+        <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-center">
           {/* Interactive Buddy Stage */}
-          <div className="lg:col-span-5 flex flex-col items-center text-center space-y-3 sm:space-y-4">
-            <HilodudeLogo size="md" />
+          <div className="lg:col-span-5 flex flex-col items-center text-center space-y-2">
+            <HilodudeLogo size="sm" />
             <div className="relative flex flex-col items-center">
               <div className="mb-2 max-w-[260px] rounded-2xl bg-white dark:bg-slate-800 border-2 border-slate-900/15 dark:border-slate-700 px-4 py-2.5 shadow-md text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 leading-snug">
                 {buddyCaption}
@@ -298,13 +315,22 @@ export function LoginPage() {
                 buddyId={mode === 'new' ? starterBuddyId : undefined}
                 expression={buddyExpression}
                 lookX={lookX}
+                peekPin={showPin}
+                errorShake={wrongPinShake}
+                successJump={successJump}
                 size="xl"
                 label={
-                  buddyExpression === 'cover_eyes'
-                    ? 'Buddy is covering eyes while you enter your secret PIN'
-                    : buddyExpression === 'watching'
-                      ? 'Buddy is watching as you type your name'
-                      : 'Buddy is waving hello'
+                  successJump
+                    ? 'Buddy is jumping happily because you signed in'
+                    : wrongPinShake
+                      ? 'Buddy is shaking head gently for wrong PIN'
+                      : buddyExpression === 'cover_eyes'
+                        ? showPin
+                          ? 'Buddy is peeking while your PIN is visible'
+                          : 'Buddy is covering eyes while you enter your secret PIN'
+                        : buddyExpression === 'watching'
+                          ? 'Buddy is watching as you type your name'
+                          : 'Buddy is waving hello'
                 }
               />
             </div>
@@ -315,7 +341,7 @@ export function LoginPage() {
           </div>
 
           {/* Child-Friendly Login Card */}
-          <div className="lg:col-span-7 w-full max-w-md mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm rounded-[28px] shadow-[0_20px_50px_rgba(15,23,42,0.16)] border border-slate-200 dark:border-slate-700 p-5 sm:p-7 space-y-5">
+          <div className="lg:col-span-7 w-full max-w-md mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm rounded-[26px] shadow-[0_18px_42px_rgba(15,23,42,0.14)] border border-slate-200 dark:border-slate-700 p-4 sm:p-5 space-y-3.5">
             {/* Two Big Clear Choices: "I'm new" and "I'm back" */}
             <div className="grid grid-cols-2 gap-3" role="tablist" aria-label="Choose how to sign in">
               <button
@@ -457,24 +483,28 @@ export function LoginPage() {
                     />
                   </div>
 
-                  {/* Starter Buddy Picker */}
+                  {/* Compact horizontal swipe row for all 12 buddies */}
                   <div>
-                    <span className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                      Pick your buddy
+                    <span className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                      Pick your buddy (swipe →)
                     </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {BUDDY_LIST.slice(0, 6).map((b) => (
+                    <div className="flex gap-1.5 overflow-x-auto snap-x snap-mandatory pb-1 -mx-0.5 px-0.5">
+                      {BUDDY_LIST.map((b) => (
                         <button
                           key={b.id}
                           type="button"
                           onClick={() => setStarterBuddyId(b.id)}
-                          className={`px-3 py-1.5 min-h-[40px] rounded-xl text-xs font-bold border-2 transition-colors ${
+                          className={`snap-start shrink-0 px-3 py-1.5 min-h-[40px] rounded-xl text-xs font-bold border-2 transition-colors flex items-center gap-1.5 whitespace-nowrap ${
                             starterBuddyId === b.id
                               ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-200'
-                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-indigo-300'
                           }`}
                         >
-                          {b.name}
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: b.primaryColor }}
+                          />
+                          <span>{b.name}</span>
                         </button>
                       ))}
                     </div>
@@ -522,14 +552,24 @@ export function LoginPage() {
                 onPointerDown={() => setActiveField('pin')}
                 onFocus={() => setActiveField('pin')}
               >
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between gap-2 mb-2">
                   <span className="text-sm font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                     <Lock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     Secret 4-number PIN
                   </span>
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    Any 4 numbers
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPin((v) => !v);
+                      setActiveField('pin');
+                    }}
+                    aria-pressed={showPin}
+                    aria-label={showPin ? 'Hide PIN numbers' : 'Show PIN numbers'}
+                    className="min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    {showPin ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    <span>{showPin ? 'Hide PIN' : 'Show PIN'}</span>
+                  </button>
                 </div>
 
                 <div className="flex justify-center gap-3 mb-3" aria-label={`${pin.length} of 4 digits entered`}>
@@ -543,20 +583,26 @@ export function LoginPage() {
                       }`}
                     >
                       {pin.length > i && (
-                        <div className="w-3.5 h-3.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                        showPin ? (
+                          <span className="text-xl font-extrabold font-mono-num text-indigo-700 dark:text-indigo-200">
+                            {pin[i]}
+                          </span>
+                        ) : (
+                          <div className="w-3.5 h-3.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                        )
                       )}
                     </div>
                   ))}
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
                     <button
                       key={digit}
                       type="button"
                       disabled={busy}
                       onClick={() => pushDigit(digit)}
-                      className="min-h-[54px] rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 active:scale-95 text-2xl font-extrabold font-mono-num text-slate-900 dark:text-slate-100 transition-all"
+                      className="min-h-[46px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 active:scale-95 text-xl font-extrabold font-mono-num text-slate-900 dark:text-slate-100 transition-all"
                     >
                       {digit}
                     </button>
@@ -569,7 +615,7 @@ export function LoginPage() {
                       setPin('');
                       setActiveField('pin');
                     }}
-                    className="min-h-[54px] rounded-2xl text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="min-h-[46px] rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     Clear
                   </button>
@@ -577,7 +623,7 @@ export function LoginPage() {
                     type="button"
                     disabled={busy}
                     onClick={() => pushDigit('0')}
-                    className="min-h-[54px] rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 active:scale-95 text-2xl font-extrabold font-mono-num text-slate-900 dark:text-slate-100 transition-all"
+                    className="min-h-[46px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 active:scale-95 text-xl font-extrabold font-mono-num text-slate-900 dark:text-slate-100 transition-all"
                   >
                     0
                   </button>
@@ -586,9 +632,9 @@ export function LoginPage() {
                     disabled={busy}
                     onClick={popDigit}
                     aria-label="Delete last number"
-                    className="min-h-[54px] rounded-2xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="min-h-[46px] rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
-                    <Delete className="w-6 h-6" />
+                    <Delete className="w-5 h-5" />
                   </button>
                 </div>
               </div>

@@ -860,7 +860,6 @@ export function InterviewLivePage() {
 
   const subtitleWords = (spokenSubtitle || currentQuestion || '').trim().split(/\s+/).filter(Boolean);
   const visibleSubtitle = subtitleWords.slice(0, revealedWordCount).join(' ');
-  const isSpeakingNow = activity === 'speaking';
   const progressPct =
     setup.questionLimit !== null
       ? Math.min(100, Math.round(((qIndex + 1) / setup.questionLimit) * 100))
@@ -868,7 +867,7 @@ export function InterviewLivePage() {
 
   return (
     <div className="fixed inset-0 z-50 h-[100dvh] bg-[#0B0E14] flex flex-col overflow-hidden">
-      {/* Subtle hairline progress line at top — replaces "Question 1 of 5" */}
+      {/* Layer 1: Top bar (compact on landscape phone, respects safe-area top) */}
       <div className="relative z-40 shrink-0 safe-pt bg-slate-950/90">
         <div className="w-full h-[3px] bg-white/10">
           <div
@@ -877,7 +876,7 @@ export function InterviewLivePage() {
             aria-hidden="true"
           />
         </div>
-        <div className="flex items-center justify-end gap-1.5 px-3 sm:px-4 py-1.5">
+        <div className="iv-topbar-inner">
           <span className="mr-auto font-mono-num text-[11px] text-white/45 tracking-wide">
             {formatDuration(elapsedSec)}
           </span>
@@ -886,7 +885,7 @@ export function InterviewLivePage() {
             onClick={() => setCaptionsOn((v) => !v)}
             aria-label={captionsOn ? 'Hide subtitles' : 'Show subtitles'}
             title={captionsOn ? 'Turn captions off' : 'Turn captions on'}
-            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-white/5 hover:bg-white/15 border border-white/12 text-[11px] font-semibold text-white/85 transition-colors cursor-pointer"
+            className="iv-topbar-btn inline-flex items-center gap-1 px-2.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/12 text-[11px] font-semibold text-white/85 transition-colors cursor-pointer"
           >
             {captionsOn ? <Captions className="w-3.5 h-3.5 text-amber-300" /> : <CaptionsOff className="w-3.5 h-3.5 text-slate-400" />}
             <span className="hidden sm:inline">{captionsOn ? 'CC On' : 'CC Off'}</span>
@@ -896,7 +895,7 @@ export function InterviewLivePage() {
             onClick={() => setShowReportConfirm(true)}
             aria-label="Report reply"
             title="Report reply"
-            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-white/5 hover:bg-rose-900/50 border border-white/12 text-[11px] font-semibold text-rose-200 transition-colors cursor-pointer"
+            className="iv-topbar-btn inline-flex items-center gap-1 px-2.5 rounded-lg bg-white/5 hover:bg-rose-900/50 border border-white/12 text-[11px] font-semibold text-rose-200 transition-colors cursor-pointer"
           >
             <Flag className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Report</span>
@@ -906,7 +905,7 @@ export function InterviewLivePage() {
             onClick={() => setShowMicCheck(true)}
             aria-label="Open voice clarity check"
             title="Voice Clarity Check"
-            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-white/5 hover:bg-white/15 border border-white/12 text-[11px] font-semibold text-teal-200 transition-colors cursor-pointer"
+            className="iv-topbar-btn inline-flex items-center gap-1 px-2.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/12 text-[11px] font-semibold text-teal-200 transition-colors cursor-pointer"
           >
             <Sliders className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Mic</span>
@@ -914,8 +913,8 @@ export function InterviewLivePage() {
         </div>
       </div>
 
-      {/* Full-height 2D Illustrated Office Stage with film-style subtitles overlaid on lower edge */}
-      <main className="relative flex-1 min-h-0 w-full overflow-hidden bg-[#1D1510]">
+      {/* Layer 2: Edge-to-edge 2D Illustrated Office Stage (separate compositions per viewport) */}
+      <main className="relative flex-1 min-h-0 w-full overflow-hidden">
         <IllustratedOffice
           judgeId={judgeId}
           activity={activity}
@@ -1010,29 +1009,36 @@ export function InterviewLivePage() {
             )}
           </div>
         )}
+      </main>
 
-        {/* Film-style Subtitles over lower edge of the scene (revealed in time with voice) */}
-        <div className="pointer-events-none absolute inset-x-3 sm:inset-x-8 bottom-3 sm:bottom-5 z-20 flex flex-col items-center gap-1.5">
+      {/* Layer 3a: Scrollable non-overlapping captions area (never cut off, never covers face or hands) */}
+      {(currentRound === 'roleplay' && roleplayBrief) ||
+      hintText ||
+      silenceSec >= 8 ||
+      reactionBanner ||
+      (captionsOn && visibleSubtitle) ||
+      (micActive && (transcript || interim)) ? (
+        <div className="iv-captions-box relative z-20 shrink-0 bg-slate-950/95 border-t border-white/10 flex flex-col items-center gap-1 overflow-y-auto overscroll-contain">
           {currentRound === 'roleplay' && roleplayBrief && (
-            <p className="text-[11px] font-medium text-amber-100/90 bg-black/55 backdrop-blur-sm rounded-lg px-2.5 py-1 max-w-xl text-center">
+            <p className="text-[11px] font-medium text-amber-100/90 max-w-2xl text-center">
               {roleplayBrief}
             </p>
           )}
           {(hintText || silenceSec >= 8 || reactionBanner) && (
-            <p className="text-xs text-amber-200 bg-black/60 backdrop-blur-sm rounded-lg px-3 py-1 max-w-xl text-center">
+            <p className="text-xs text-amber-200 max-w-2xl text-center">
               {hintText ? `Hint: ${hintText}` : reactionBanner || 'Take your time — answer whenever you are ready.'}
             </p>
           )}
           {captionsOn && visibleSubtitle && (
             <p
               aria-live="polite"
-              className="max-w-3xl text-center text-base sm:text-xl font-semibold text-white leading-snug tracking-tight px-3.5 py-1.5 rounded-lg bg-black/50 backdrop-blur-[2px] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+              className="iv-captions-text max-w-3xl text-center font-semibold text-white tracking-tight"
             >
               {visibleSubtitle}
             </p>
           )}
           {micActive && (transcript || interim) && (
-            <div className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-emerald-200 bg-black/65 rounded-lg px-3 py-1">
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-emerald-200">
               <span>
                 {transcript} <span className="opacity-70">{interim}</span>
               </span>
@@ -1049,121 +1055,121 @@ export function InterviewLivePage() {
             </div>
           )}
         </div>
-      </main>
+      ) : null}
 
-      {/* One slim control bar that fades subtly while the interviewer speaks; Speak stays primary */}
-      <footer
-        className={`relative z-30 shrink-0 px-2 sm:px-4 pt-1.5 pb-1.5 safe-pb bg-slate-950/95 border-t border-white/10 transition-opacity duration-500 ${
-          isSpeakingNow ? 'opacity-45 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
-        }`}
-      >
-        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-          <button
-            onClick={() => speakLine(currentQuestion, 'neutral')}
-            aria-label="Repeat question"
-            title="Repeat (R)"
-            className="min-h-[48px] flex items-center gap-1.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 text-white/90 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span className="hidden sm:inline">Repeat</span>
-          </button>
-
-          <button
-            onClick={() => speakLine(currentQuestion, 'neutral', undefined, true)}
-            aria-label="Speak question slowly"
-            title="Slow 0.78× (S)"
-            className="min-h-[48px] flex items-center gap-1.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 text-sky-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            <Turtle className="w-4 h-4" />
-            <span className="hidden sm:inline">Slow</span>
-          </button>
-
-          <button
-            onClick={() => (micActive ? stopMicAndSubmit() : startMic())}
-            aria-label={micActive ? 'Done speaking' : 'Speak answer'}
-            title="Speak / Stop (Space)"
-            className={`min-h-[48px] relative flex items-center justify-center gap-2 px-5 sm:px-7 rounded-xl font-bold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 ${
-              micActive
-                ? 'bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-lg shadow-emerald-500/35'
-                : 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg'
-            }`}
-          >
-            {micActive ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-            <span>{micActive ? 'Done' : 'Speak'}</span>
-            {micActive && (
-              <span className="w-8 h-1.5 rounded-full bg-slate-950/25 overflow-hidden ml-0.5" aria-hidden="true">
-                <span
-                  className="block h-full rounded-full bg-slate-950 transition-all duration-75"
-                  style={{ width: `${Math.max(12, Math.round(micLevel * 100))}%` }}
-                />
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setTypedOpen((v) => !v)}
-            aria-label="Type answer"
-            title="Type (T)"
-            className="min-h-[48px] flex items-center gap-1.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 text-white/90 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            <Keyboard className="w-4 h-4" />
-            <span className="hidden sm:inline">Type</span>
-          </button>
-
-          <button
-            onClick={() => void handleHint()}
-            disabled={hintLoading}
-            aria-label="Hint"
-            title="Hint (H)"
-            className="min-h-[48px] flex items-center gap-1.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 text-amber-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            <Lightbulb className="w-4 h-4" />
-            <span className="hidden sm:inline">{hintLoading ? '...' : 'Hint'}</span>
-          </button>
-
-          <button
-            onClick={handleSkipQuestion}
-            aria-label="Skip question"
-            title="Skip (N)"
-            className="min-h-[48px] flex items-center gap-1.5 px-3 rounded-xl bg-white/8 hover:bg-white/15 text-sky-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            <SkipForward className="w-4 h-4" />
-            <span className="hidden sm:inline">Skip</span>
-          </button>
-
-          <button
-            onClick={startThinkingTimer}
-            aria-label="Thinking timer"
-            title={`Thinking timer (${thinkDuration}s)`}
-            className={`min-h-[48px] flex items-center gap-1 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              thinkSecLeft > 0 ? 'bg-sky-500 text-slate-950' : 'bg-white/8 hover:bg-white/15 text-sky-200'
-            }`}
-          >
-            <Timer className="w-4 h-4" />
-            <span className="hidden md:inline font-mono-num">{thinkSecLeft > 0 ? `${thinkSecLeft}s` : `${thinkDuration}s`}</span>
-          </button>
-
-          {previousAttempt && latestAttempt && (
+      {/* Layer 3b: Controls (portrait phone: 2 rows with Speak large & >=48px actions; landscape/tablet/laptop: 1 row) */}
+      <footer className="iv-footer-bar relative z-30 shrink-0 px-2 sm:px-4 pt-1.5 pb-1.5 safe-pb bg-slate-950 border-t border-white/10 opacity-100">
+        <div className="iv-controls-wrap">
+          <div className="iv-speak-slot">
             <button
-              onClick={() => setShowCompare(true)}
-              aria-label="Compare with last attempt"
-              title="Compare with last attempt"
-              className="min-h-[48px] flex items-center gap-1 px-2.5 rounded-xl bg-white/8 hover:bg-white/15 text-emerald-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+              onClick={() => (micActive ? stopMicAndSubmit() : startMic())}
+              aria-label={micActive ? 'Done speaking' : 'Speak answer'}
+              title="Speak / Stop (Space)"
+              className={`iv-speak-btn relative flex items-center justify-center gap-2 rounded-xl font-bold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 ${
+                micActive
+                  ? 'bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-lg shadow-emerald-500/35'
+                  : 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg'
+              }`}
             >
-              <GitCompareArrows className="w-4 h-4" />
-              <span className="hidden md:inline">Compare</span>
+              {micActive ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+              <span>{micActive ? 'Done' : 'Speak'}</span>
+              {micActive && (
+                <span className="w-8 h-1.5 rounded-full bg-slate-950/25 overflow-hidden ml-0.5" aria-hidden="true">
+                  <span
+                    className="block h-full rounded-full bg-slate-950 transition-all duration-75"
+                    style={{ width: `${Math.max(12, Math.round(micLevel * 100))}%` }}
+                  />
+                </span>
+              )}
             </button>
-          )}
+          </div>
 
-          <button
-            onClick={() => setShowEndConfirm(true)}
-            aria-label="End interview"
-            title="End (Esc)"
-            className="min-h-[48px] flex items-center gap-1.5 px-3.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            <PhoneOff className="w-4 h-4" />
-            <span className="hidden sm:inline">End</span>
-          </button>
+          <div className="iv-actions-row">
+            <button
+              onClick={() => speakLine(currentQuestion, 'neutral')}
+              aria-label="Repeat question"
+              title="Repeat (R)"
+              className="iv-action-btn iv-order-1 flex items-center gap-1.5 rounded-xl bg-white/8 hover:bg-white/15 text-white/90 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4 shrink-0" />
+              <span className="iv-action-label hidden sm:inline">Repeat</span>
+            </button>
+
+            <button
+              onClick={() => speakLine(currentQuestion, 'neutral', undefined, true)}
+              aria-label="Speak question slowly"
+              title="Slow 0.78× (S)"
+              className="iv-action-btn iv-order-1 flex items-center gap-1.5 rounded-xl bg-white/8 hover:bg-white/15 text-sky-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              <Turtle className="w-4 h-4 shrink-0" />
+              <span className="iv-action-label hidden sm:inline">Slow</span>
+            </button>
+
+            <button
+              onClick={() => setTypedOpen((v) => !v)}
+              aria-label="Type answer"
+              title="Type (T)"
+              className="iv-action-btn iv-order-3 flex items-center gap-1.5 rounded-xl bg-white/8 hover:bg-white/15 text-white/90 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              <Keyboard className="w-4 h-4 shrink-0" />
+              <span className="iv-action-label hidden sm:inline">Type</span>
+            </button>
+
+            <button
+              onClick={() => void handleHint()}
+              disabled={hintLoading}
+              aria-label="Hint"
+              title="Hint (H)"
+              className="iv-action-btn iv-order-3 flex items-center gap-1.5 rounded-xl bg-white/8 hover:bg-white/15 text-amber-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              <Lightbulb className="w-4 h-4 shrink-0" />
+              <span className="iv-action-label hidden sm:inline">{hintLoading ? '...' : 'Hint'}</span>
+            </button>
+
+            <button
+              onClick={handleSkipQuestion}
+              aria-label="Skip question"
+              title="Skip (N)"
+              className="iv-action-btn iv-order-3 flex items-center gap-1.5 rounded-xl bg-white/8 hover:bg-white/15 text-sky-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              <SkipForward className="w-4 h-4 shrink-0" />
+              <span className="iv-action-label hidden sm:inline">Skip</span>
+            </button>
+
+            <button
+              onClick={startThinkingTimer}
+              aria-label="Thinking timer"
+              title={`Thinking timer (${thinkDuration}s)`}
+              className={`iv-action-btn iv-order-3 flex items-center gap-1 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+                thinkSecLeft > 0 ? 'bg-sky-500 text-slate-950' : 'bg-white/8 hover:bg-white/15 text-sky-200'
+              }`}
+            >
+              <Timer className="w-4 h-4 shrink-0" />
+              <span className="iv-action-label hidden md:inline font-mono-num">{thinkSecLeft > 0 ? `${thinkSecLeft}s` : `${thinkDuration}s`}</span>
+            </button>
+
+            {previousAttempt && latestAttempt && (
+              <button
+                onClick={() => setShowCompare(true)}
+                aria-label="Compare with last attempt"
+                title="Compare with last attempt"
+                className="iv-action-btn iv-order-3 flex items-center gap-1 rounded-xl bg-white/8 hover:bg-white/15 text-emerald-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+              >
+                <GitCompareArrows className="w-4 h-4 shrink-0" />
+                <span className="iv-action-label hidden md:inline">Compare</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => setShowEndConfirm(true)}
+              aria-label="End interview"
+              title="End (Esc)"
+              className="iv-action-btn iv-order-3 flex items-center gap-1.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+            >
+              <PhoneOff className="w-4 h-4 shrink-0" />
+              <span className="iv-action-label hidden sm:inline">End</span>
+            </button>
+          </div>
         </div>
         <span className="sr-only">{micPeak ? 'peak' : ''}</span>
       </footer>

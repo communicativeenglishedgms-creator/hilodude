@@ -21,6 +21,9 @@ interface Buddy3DGuideProps {
   expression?: BuddyExpression;
   speaking?: boolean;
   lookX?: number;
+  peekPin?: boolean;
+  errorShake?: boolean;
+  successJump?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
   label?: string;
@@ -35,6 +38,9 @@ export const Buddy3DGuide: React.FC<Buddy3DGuideProps> = ({
   expression = 'normal',
   speaking = false,
   lookX,
+  peekPin = false,
+  errorShake = false,
+  successJump = false,
   size = 'md',
   className = '',
   label,
@@ -81,6 +87,9 @@ export const Buddy3DGuide: React.FC<Buddy3DGuideProps> = ({
         speaking={speaking}
         lookX={expression === 'watching' ? lookX : undefined}
         coverEyes={expression === 'cover_eyes'}
+        peekPin={peekPin}
+        errorShake={errorShake}
+        successJump={successJump}
         forceWave={expression === 'waving'}
       />
     </div>

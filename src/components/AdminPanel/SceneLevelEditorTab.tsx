@@ -5,6 +5,7 @@ import {
   ArrowUp,
   CheckCircle2,
   Clapperboard,
+  Download,
   Eye,
   EyeOff,
   Flag,
@@ -251,6 +252,7 @@ export function SceneLevelEditorTab() {
       contentNote: '',
       clipStart: 0,
       clipEnd: 60,
+      timingOffsetSec: 0,
       provider: 'youtube',
       youtubeVideoId: '',
       videoUrl: '',
@@ -658,6 +660,40 @@ export function SceneLevelEditorTab() {
     }
   }
 
+  async function exportBackupJson() {
+    try {
+      const backup = await DataService.exportAdminSceneLevels();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      a.href = url;
+      a.download = `hilo-scenes-backup-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      pushToast(`Backup downloaded (${backup.levels.length} scenes).`, 'success');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Could not export scene backup.', 'error');
+    }
+  }
+
+  async function unpublishFanUploads() {
+    try {
+      const res = await DataService.unpublishFlaggedScenes();
+      pushToast(
+        res.unpublishedCount > 0
+          ? `Unpublished ${res.unpublishedCount} possible fan upload(s).`
+          : 'No published fan-upload scenes found.',
+        res.unpublishedCount > 0 ? 'success' : 'info'
+      );
+      await loadLevels();
+    } catch {
+      pushToast('Could not unpublish flagged scenes.', 'error');
+    }
+  }
+
   async function runHealthCheck() {
     setHealthError('');
     try {
@@ -693,6 +729,29 @@ export function SceneLevelEditorTab() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void exportBackupJson()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-sm font-bold cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            Export Backup JSON
+          </button>
+          {levels.some(
+            (l) =>
+              l.published &&
+              (l.tags?.includes('fan-upload-check') ||
+                (l.embedNote || '').toLowerCase().includes('fan upload'))
+          ) && (
+            <button
+              type="button"
+              onClick={() => void unpublishFanUploads()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold cursor-pointer"
+            >
+              <AlertTriangle className="w-4 h-4" />
+              Unpublish fan uploads
+            </button>
+          )}
           <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-bold cursor-pointer">
             <Upload className="w-4 h-4" />
             {uploadingBulk ? 'Uploading…' : 'Upload transcripts'}
@@ -1138,6 +1197,43 @@ export function SceneLevelEditorTab() {
                     onChange={(e) => setDraft({ ...draft, clipEnd: Math.max(0, Number(e.target.value)) })}
                     className="w-20 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono"
                   />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-4">
+                <div>
+                  <p className="text-xs font-bold">Timing offset (seconds)</p>
+                  <p className="text-[11px] text-slate-500">
+                    Shift all lines earlier (-) or later (+) if the video voice feels slightly off.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="range"
+                    min={-2}
+                    max={2}
+                    step={0.1}
+                    value={Number(draft.timingOffsetSec || 0)}
+                    onChange={(e) => setDraft({ ...draft, timingOffsetSec: Math.round(Number(e.target.value) * 10) / 10 })}
+                    className="w-32"
+                    aria-label="Timing offset slider"
+                  />
+                  <input
+                    type="number"
+                    min={-2}
+                    max={2}
+                    step={0.1}
+                    value={Number(draft.timingOffsetSec || 0)}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        timingOffsetSec: Math.max(-2, Math.min(2, Math.round(Number(e.target.value || 0) * 10) / 10)),
+                      })
+                    }
+                    className="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono"
+                    aria-label="Timing offset seconds"
+                  />
+                  <span className="text-xs font-mono text-slate-500">s</span>
                 </div>
               </div>
 
@@ -1710,6 +1806,7 @@ export function SceneLevelEditorTab() {
                   </div>
                   <p className="text-xs text-slate-500">
                     {lvl.lines.length} lines · {lvl.clipEnd > lvl.clipStart ? `${Math.round(lvl.clipEnd - lvl.clipStart)}s clip` : 'No segment yet'}
+                    {lvl.timingOffsetSec ? ` · Offset ${lvl.timingOffsetSec > 0 ? '+' : ''}${lvl.timingOffsetSec}s` : ''}
                     {lvl.embedNote ? ` · ${lvl.embedNote}` : ''}
                   </p>
                 </div>
