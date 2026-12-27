@@ -28,6 +28,7 @@ export function HomePage() {
     prefs,
     setRoute,
     setActiveSetup,
+    setInterviewStartPhase,
   } = useAppStore();
 
   const [activeFunActivity, setActiveFunActivity] = useState<FunActivityId | null>(null);
@@ -59,13 +60,18 @@ export function HomePage() {
       setRoute('interview-live');
       return;
     }
+    setInterviewStartPhase('setup');
     setRoute('interview');
   }
 
   function handleEnterTownBuilding(id: TownBuildingId) {
     switch (id) {
       case 'interview':
+        setInterviewStartPhase('setup');
+        setRoute('interview');
+        break;
       case 'scenarios':
+        setInterviewStartPhase('reallife');
         setRoute('interview');
         break;
       case 'school':

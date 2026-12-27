@@ -12,7 +12,6 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { InterviewTrack, JudgeId, QuestionLimit } from '@/src/types';
-import { INTERVIEW_TRACK_META } from '@/src/constants/interviewBanks';
 import type { ScenarioDef } from '@/src/constants/scenarios';
 import { loadScenarioProgress, RealLifeTalkHub } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
 import { ScenarioPreview } from '@/src/components/RealLifeTalk/ScenarioPreview';
@@ -76,8 +75,19 @@ function saveRememberedMode(mode: CaptureMode) {
 }
 
 export function InterviewSetupPage() {
-  const { user, reports, setActiveSetup, setRoute, pushToast, setInScenario } = useAppStore();
-  const [phase, setPhase] = useState<'setup' | 'check' | 'reallife' | 'preview' | 'scenario'>('setup');
+  const {
+    user,
+    reports,
+    interviewStartPhase,
+    setInterviewStartPhase,
+    setActiveSetup,
+    setRoute,
+    pushToast,
+    setInScenario,
+  } = useAppStore();
+  const [phase, setPhase] = useState<'setup' | 'check' | 'reallife' | 'preview' | 'scenario'>(() =>
+    interviewStartPhase === 'reallife' ? 'reallife' : 'setup'
+  );
   const [activeScenario, setActiveScenario] = useState<ScenarioDef | null>(null);
   const [scenarioMode, setScenarioMode] = useState<ConversationMode>('challenge');
   const [scenarioLowPerf, setScenarioLowPerf] = useState<boolean>(false);
@@ -87,6 +97,11 @@ export function InterviewSetupPage() {
   const [interviewTrack, setInterviewTrack] = useState<InterviewTrack>(() =>
     user?.level === 'junior' ? 'school' : user?.level === 'school' ? 'school' : 'college'
   );
+
+  // Sync entry phase if user switches between Interview Hall and Real-Life Plaza
+  useEffect(() => {
+    setPhase(interviewStartPhase === 'reallife' ? 'reallife' : 'setup');
+  }, [interviewStartPhase]);
 
   useEffect(() => {
     setInScenario(phase === 'scenario');
@@ -235,7 +250,14 @@ export function InterviewSetupPage() {
   if (phase === 'reallife') {
     return (
       <RealLifeTalkHub
-        onBack={() => setPhase('setup')}
+        onBack={() => {
+          if (interviewStartPhase === 'reallife') {
+            setInterviewStartPhase('setup');
+            setRoute('home');
+          } else {
+            setPhase('setup');
+          }
+        }}
         onSelectScenario={(scene) => {
           setActiveScenario(scene);
           setPhase('preview');
@@ -530,27 +552,33 @@ export function InterviewSetupPage() {
       </div>
 
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-7">
-        {/* Track */}
+        {/* Three round choices only: Friendly, Job, Challenge */}
         <section className="space-y-2.5">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Track
+            Round
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {(['school', 'college', 'job', 'daily_life'] as InterviewTrack[]).map((tid) => {
-              const meta = INTERVIEW_TRACK_META[tid];
-              const active = interviewTrack === tid;
+          <div className="grid grid-cols-3 gap-2.5">
+            {(
+              [
+                { id: 'daily_life' as InterviewTrack, label: 'Friendly', desc: 'Warm & relaxed' },
+                { id: 'job' as InterviewTrack, label: 'Job', desc: 'Clear & focused' },
+                { id: 'college' as InterviewTrack, label: 'Challenge', desc: 'Deeper follow-ups' },
+              ] as const
+            ).map((opt) => {
+              const active = interviewTrack === opt.id;
               return (
                 <button
-                  key={tid}
+                  key={opt.id}
                   type="button"
-                  onClick={() => setInterviewTrack(tid)}
-                  className={`px-3 py-3.5 rounded-2xl border-2 text-center font-display font-bold text-sm transition-colors cursor-pointer ${
+                  onClick={() => setInterviewTrack(opt.id)}
+                  className={`px-3 py-3.5 rounded-2xl border-2 text-center transition-colors cursor-pointer ${
                     active
                       ? 'border-indigo-600 bg-indigo-50 text-indigo-900 dark:bg-indigo-950/60 dark:border-indigo-400 dark:text-indigo-100'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-indigo-300'
                   }`}
                 >
-                  {meta.label}
+                  <p className="font-display font-bold text-sm">{opt.label}</p>
+                  <p className="text-[11px] opacity-75 mt-0.5 hidden sm:block">{opt.desc}</p>
                 </button>
               );
             })}
@@ -623,7 +651,7 @@ export function InterviewSetupPage() {
               pushToast('Please read and tick the privacy notice first.', 'info');
               return;
             }
-            setLimit(5);
+            setLimit(6);
             setPhase('check');
           }}
           className={`w-full inline-flex items-center justify-center gap-2 rounded-2xl font-bold shadow-sm transition-colors cursor-pointer ${

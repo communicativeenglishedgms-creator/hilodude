@@ -194,6 +194,7 @@ export function SceneTypingStage({
   const [slowMode, setSlowMode] = useState(false);
   const [playerError, setPlayerError] = useState('');
   const [playerReady, setPlayerReady] = useState(level.provider === 'html5');
+  const [ytRetryCount, setYtRetryCount] = useState(0);
   const [lang, setLang] = useState<string>('ta');
   const [showTranslation, setShowTranslation] = useState(mode === 'easy');
   const [viewportH, setViewportH] = useState<number | null>(null);
@@ -502,7 +503,7 @@ export function SceneTypingStage({
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [pausePlayback]);
 
-  // Mount YouTube IFrame Player API once per video
+  // Mount YouTube IFrame Player API once per video (with safe try/catch + 10s load timeout)
   useEffect(() => {
     if (level.provider !== 'youtube') return;
     if (!youtubeId) {
@@ -512,69 +513,86 @@ export function SceneTypingStage({
     }
 
     let disposed = false;
+    let readySeen = false;
     setPlayerError('');
     setPlayerReady(false);
+
+    const readyTimeout = window.setTimeout(() => {
+      if (!disposed && !readySeen) {
+        setPlayerError('The video player took too long to load. Tap Retry or continue typing the line below.');
+      }
+    }, 10000);
 
     void loadYouTubeIframeApi().then((ok) => {
       if (disposed) return;
       if (!ok || !window.YT?.Player || !ytHostRef.current) {
-        setPlayerError('Could not load the YouTube player. Check your internet connection.');
+        setPlayerError('Could not load the YouTube player. Check your internet connection and tap Retry.');
         return;
       }
-      ytHostRef.current.innerHTML = '';
-      const mount = document.createElement('div');
-      ytHostRef.current.appendChild(mount);
-      ytPlayerRef.current = new window.YT.Player(mount, {
-        videoId: youtubeId,
-        playerVars: {
-          controls: 1,
-          modestbranding: 1,
-          rel: 0,
-          iv_load_policy: 3,
-          disablekb: 1,
-          playsinline: 1,
-          cc_load_policy: 0,
-        },
-        events: {
-          onReady: () => {
-            if (disposed) return;
-            setPlayerReady(true);
-            try {
-              const initStart = Math.max(0, activeLines[startIdx]?.startSec || level.clipStart || 0);
-              ytPlayerRef.current?.seekTo(initStart, true);
-              ytPlayerRef.current?.pauseVideo();
-            } catch {
-              // ignore
-            }
+      try {
+        ytHostRef.current.innerHTML = '';
+        const mount = document.createElement('div');
+        ytHostRef.current.appendChild(mount);
+        ytPlayerRef.current = new window.YT.Player(mount, {
+          videoId: youtubeId,
+          playerVars: {
+            controls: 1,
+            modestbranding: 1,
+            rel: 0,
+            iv_load_policy: 3,
+            disablekb: 1,
+            playsinline: 1,
+            cc_load_policy: 0,
           },
-          onStateChange: (ev) => {
-            if (disposed) return;
-            const state = Number(ev.data);
-            if (state === 1) {
+          events: {
+            onReady: () => {
+              if (disposed) return;
+              readySeen = true;
+              window.clearTimeout(readyTimeout);
+              setPlayerReady(true);
+              setPlayerError('');
+              try {
+                const initStart = Math.max(0, activeLines[startIdx]?.startSec || level.clipStart || 0);
+                ytPlayerRef.current?.seekTo(initStart, true);
+                ytPlayerRef.current?.pauseVideo();
+              } catch {
+                // ignore
+              }
+            },
+            onStateChange: (ev) => {
+              if (disposed) return;
+              const state = Number(ev.data);
+              if (state === 1) {
+                setIsBuffering(false);
+                setIsPlaying(true);
+                isPlayingRef.current = true;
+              } else if (state === 3) {
+                setIsBuffering(true);
+              } else if (state === 2 || state === 0) {
+                setIsBuffering(false);
+                setIsPlaying(false);
+                isPlayingRef.current = false;
+              }
+            },
+            onError: (ev) => {
+              if (disposed) return;
+              readySeen = true;
+              window.clearTimeout(readyTimeout);
               setIsBuffering(false);
-              setIsPlaying(true);
-              isPlayingRef.current = true;
-            } else if (state === 3) {
-              setIsBuffering(true);
-            } else if (state === 2 || state === 0) {
-              setIsBuffering(false);
+              setPlayerError(mapYouTubeError(Number(ev.data)).message);
               setIsPlaying(false);
               isPlayingRef.current = false;
-            }
+            },
           },
-          onError: (ev) => {
-            if (disposed) return;
-            setIsBuffering(false);
-            setPlayerError(mapYouTubeError(Number(ev.data)).message);
-            setIsPlaying(false);
-            isPlayingRef.current = false;
-          },
-        },
-      });
+        });
+      } catch {
+        setPlayerError('Could not initialize the video player. Tap Retry.');
+      }
     });
 
     return () => {
       disposed = true;
+      window.clearTimeout(readyTimeout);
       try {
         ytPlayerRef.current?.destroy();
       } catch {
@@ -583,7 +601,7 @@ export function SceneTypingStage({
       ytPlayerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level.provider, youtubeId]);
+  }, [level.provider, youtubeId, ytRetryCount]);
 
   const recordWeakLine = useCallback((idxInActive: number) => {
     const lineObj = activeLines[idxInActive];
@@ -1028,8 +1046,8 @@ export function SceneTypingStage({
         className="fixed top-0 left-0 w-px h-px opacity-0 pointer-events-none"
       />
 
-      {/* Minimal dark cinema header */}
-      <header className="shrink-0 h-12 px-3 sm:px-5 flex items-center justify-between gap-2 bg-black/40 border-b border-white/10">
+      {/* Minimal dark cinema header with always-visible Exit */}
+      <header className="shrink-0 h-12 px-3 sm:px-5 flex items-center justify-between gap-2 bg-black/50 border-b border-white/10">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -1038,10 +1056,11 @@ export function SceneTypingStage({
               pausePlayback('system');
               onExit();
             }}
-            aria-label="Close cinema player"
-            className="w-8 h-8 rounded-full hover:bg-white/15 text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+            aria-label="Exit cinema player"
+            className="h-8 px-2.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-100 text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
+            <span>Exit</span>
           </button>
           <h1 className="font-display font-bold text-sm sm:text-base truncate text-white">
             {level.title}
@@ -1187,11 +1206,35 @@ export function SceneTypingStage({
               </div>
             )}
 
-            {/* Embed error */}
+            {/* Embed error with Retry & Back */}
             {playerError && (
-              <div className="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-5 text-center gap-2">
+              <div className="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-5 text-center gap-3">
                 <AlertTriangle className="w-7 h-7 text-rose-400" />
                 <p className="text-sm font-medium text-rose-200 max-w-sm">{playerError}</p>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      pausePlayback('system');
+                      onExit();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPlayerError('');
+                      setYtRetryCount((c) => c + 1);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1410,6 +1453,35 @@ export function SceneTypingStage({
                 </span>
               );
             })}
+          </div>
+
+          {/* Always-visible typing box (taps focus the active keyboard input on phone & desktop) */}
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              hiddenInputRef.current?.focus({ preventScroll: true });
+            }}
+            className="w-full max-w-md rounded-xl bg-white/10 border border-white/20 hover:border-teal-400/70 px-3.5 py-2 flex items-center justify-between gap-2 cursor-text shrink-0"
+            role="button"
+            tabIndex={0}
+            aria-label="Tap to type letters"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                hiddenInputRef.current?.focus({ preventScroll: true });
+              }
+            }}
+          >
+            <span className="font-mono text-xs sm:text-sm text-slate-200 truncate">
+              {lineCompleted
+                ? 'Line complete!'
+                : cursor
+                  ? `Next letter: ${cinemaMode === 'challenge' ? '?' : cursor.token.clean[cursor.charIndex]?.toUpperCase() || ''}`
+                  : 'Tap here to type'}
+            </span>
+            <span className="text-[11px] font-bold text-teal-300 shrink-0">
+              {cursor ? 'Type' : '✓'}
+            </span>
           </div>
 
           {/* Faint next line directly beneath */}

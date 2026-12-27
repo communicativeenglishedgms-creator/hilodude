@@ -49,27 +49,23 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
-  // Hide chrome completely while Cinema Scene Typing player is open without unmounting children
-  if (route === 'scene-typing' && scenePlayerOpen) {
-    return (
-      <div
-        data-skin={skin}
-        data-world={route}
-        className="min-h-[100dvh] w-full overflow-x-clip flex flex-col text-slate-900 dark:text-slate-100"
-      >
-        {children}
-      </div>
-    );
-  }
+  const hideChrome = route === 'scene-typing' && scenePlayerOpen;
 
   return (
     <div
       data-skin={skin}
       data-world={route}
-      className="min-h-[100dvh] overflow-x-clip flex flex-col text-slate-900 dark:text-slate-100"
+      className="min-h-[100dvh] w-full overflow-x-clip flex flex-col text-slate-900 dark:text-slate-100"
     >
-      {/* Slim Header: Logo · Streak · Profile (Town Map on Home is the single menu) */}
-      <header className="sticky top-0 z-30 safe-pt bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 no-print">
+      {/* Slim Header: Logo · Streak · Profile (kept mounted/positioned stably; hidden during Cinema play to prevent unmounting children!) */}
+      <header
+        aria-hidden={hideChrome || undefined}
+        className={
+          hideChrome
+            ? 'hidden'
+            : 'sticky top-0 z-30 safe-pt bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 no-print'
+        }
+      >
         <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -120,9 +116,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-10">
-        {route !== 'home' && (
+      {/* Main Content — exact same tree node in both Cinema list and Cinema play modes */}
+      <main
+        className={
+          hideChrome
+            ? 'flex-1 w-full min-h-[100dvh]'
+            : 'flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-10'
+        }
+      >
+        {route !== 'home' && !hideChrome && (
           <div className="mb-4 flex items-center gap-2 no-print">
             <button
               type="button"
@@ -146,7 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
 
       {/* Badge Unlocked Celebration */}
-      {celebrateBadge && (
+      {celebrateBadge && !hideChrome && (
         <div className="fixed inset-0 z-[65] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 max-w-sm w-full rounded-[32px] p-8 text-center shadow-2xl border border-amber-200 dark:border-amber-800 level-up-pop">
             <div className="flex justify-center mb-3">
@@ -169,9 +171,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      {user && <RoamingHelper onOpenTamilZone={() => setRoute('tamil-zone')} />}
-      {user && <GuidedTour />}
-      {user && <BreakReminder />}
+      {user && !hideChrome && <RoamingHelper onOpenTamilZone={() => setRoute('tamil-zone')} />}
+      {user && !hideChrome && <GuidedTour />}
+      {user && !hideChrome && <BreakReminder />}
     </div>
   );
 }

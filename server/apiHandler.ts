@@ -1536,22 +1536,29 @@ Return JSON only:
         }
 
         if (action === 'turn') {
-          const isJunior = payload?.level === 'junior';
-          const persona = String(payload?.interviewerStyle || 'Balanced and courteous').slice(0, 180);
-          const strictness = String(payload?.strictness || 'balanced').slice(0, 32);
-          const currentQ = String(payload?.currentQuestion || '').slice(0, 260);
-          // Only include recent memory to keep token usage lean and preserve free-tier quota
-          const recentMemory = String(payload?.summary || '').slice(-280);
-          const sys = isJunior
-            ? `Kind, honest English teacher for ages 6-10. Never praise off-topic, gibberish, or rude replies. Never ask for personal info. Persona: ${persona}. Return JSON only.`
-            : `Realistic English interviewer. Persona: ${persona}. Strictness: ${strictness}. Never praise irrelevant, gibberish, or rude answers. Quote evidence briefly. Ask ONE question under 30 words. Return JSON only.`;
+          const modeLabel = String(payload?.roundMode || payload?.interviewerStyle || 'Friendly').slice(0, 40);
+          const currentQ = String(payload?.currentQuestion || '').slice(0, 220);
+          const recentTurns = Array.isArray(payload?.recentTurns)
+            ? payload.recentTurns
+                .slice(-2)
+                .map((t: { q?: string; a?: string }) => `Q: ${String(t?.q || '').slice(0, 90)} | A: ${String(t?.a || '').slice(0, 120)}`)
+                .join(' || ')
+            : String(payload?.summary || '').slice(-220);
+          const turnNum = Number(payload?.questionIndex || 1);
+          const totalLimit = Number(payload?.limit || 6);
+          const sys = `You are a warm, realistic human interviewer running a ${modeLabel} round. Rules:
+- Reply strictly UNDER 25 words total, in natural spoken English.
+- Start with a brief acknowledgement referencing one real detail the candidate said.
+- NO lecturing, NO coaching, NO grammar feedback, NO scores during the interview.
+- Never say goodbye until the final turn.
+- Ask ONE short follow-up or next question only.
+- Return JSON only.`;
           const res = await callProviderAI(env, {
             system: sys,
-            user: `Turn ${payload?.questionIndex}/${payload?.limit || 'Open'}. FollowUp: ${payload?.allowFollowUp}. Q: "${currentQ}". Recent: "${recentMemory}". A: "${String(payload?.studentAnswer || '').slice(0, 700)}". NextBankQ: "${String(payload?.nextBankQuestion || '').slice(0, 220)}".
-Category: "strong"|"partial"|"vague"|"off-topic"|"dont_know"|"clarification"|"silence"|"rude".
-Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_action":"followup"|"clarify"|"redirect"|"next"|"close","reply":"","reaction":"","nextAction":"followup"|"next","spokenText":"","questionOnly":"","emotion":"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned","qualityEstimate":0,"summaryUpdate":""}. Score 0-10.`,
+            user: `Turn ${turnNum}/${totalLimit}. PrevQ: "${currentQ}". Recent: "${recentTurns}". UserSaid: "${String(payload?.studentAnswer || '').slice(0, 420)}". FallbackNextQ: "${String(payload?.nextBankQuestion || '').slice(0, 160)}".
+Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"|"clarification"|"silence"|"rude","score":0,"next_action":"followup"|"next","spokenText":"","questionOnly":"","emotion":"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned","evidence_from_answer":"","summaryUpdate":""}`,
             jsonMode: true,
-            maxTokens: 280,
+            maxTokens: 120,
           });
           const parsed = res.available ? extractJsonObject(res.text) : null;
           if (!parsed) {
@@ -1567,15 +1574,22 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
             );
           }
           const validCats = new Set(['strong', 'partial', 'vague', 'off-topic', 'dont_know', 'clarification', 'silence', 'rude']);
-          const category = validCats.has(String(parsed.category || '')) ? String(parsed.category) : 'vague';
-          const score = Math.max(0, Math.min(10, Number(parsed.score ?? parsed.qualityEstimate ?? 0) || 0));
+          const category = validCats.has(String(parsed.category || '')) ? String(parsed.category) : 'partial';
+          const score = Math.max(0, Math.min(10, Number(parsed.score ?? 5) || 5));
+          const trimTo25 = (txt: string) => {
+            const clean = sanitizeChildSafeReply(txt).replace(/\s+/g, ' ').trim();
+            const words = clean.split(' ').filter(Boolean);
+            return words.length <= 25 ? clean : `${words.slice(0, 25).join(' ').replace(/[,;:-]+$/, '')}?`;
+          };
+          const spokenText = trimTo25(String(parsed.spokenText || parsed.reply || parsed.questionOnly || ''));
           parsed.category = category;
           parsed.score = score;
           parsed.evidence_from_answer = sanitizeChildSafeReply(String(parsed.evidence_from_answer || ''));
-          parsed.reply = sanitizeChildSafeReply(String(parsed.reply || parsed.reaction || ''));
-          parsed.reaction = sanitizeChildSafeReply(String(parsed.reaction || parsed.reply || ''));
-          parsed.spokenText = sanitizeChildSafeReply(String(parsed.spokenText || parsed.reply || ''));
-          parsed.questionOnly = sanitizeChildSafeReply(String(parsed.questionOnly || ''));
+          parsed.reply = spokenText;
+          parsed.reaction = '';
+          parsed.spokenText = spokenText;
+          parsed.questionOnly = sanitizeChildSafeReply(String(parsed.questionOnly || spokenText));
+          parsed.nextAction = parsed.next_action === 'followup' ? 'followup' : 'next';
           parsed.qualityEstimate = score;
           return json({ ...parsed, available: true, source: 'provider', cached: Boolean(res.cached) });
         }
@@ -1718,17 +1732,28 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
         dailySoftLimit,
       });
       if (!ttsResult.response) {
+        const statusMap: Record<string, number> = {
+          not_configured: 503,
+          quota: 402,
+          rate_limited: 429,
+          limit: 429,
+          timeout: 504,
+          error: 502,
+        };
+        const reason = ttsResult.reason || 'not_configured';
+        const httpStatus = statusMap[reason] || 503;
         return json(
           {
+            ok: false,
             available: false,
             mode: 'browser_backup',
             fallback: 'browser_backup',
-            reason: ttsResult.reason || 'not_configured',
+            reason,
             message:
               ttsResult.message ||
               'Backup voice active — Fish Audio is unavailable right now.',
           },
-          200
+          httpStatus
         );
       }
       return ttsResult.response;

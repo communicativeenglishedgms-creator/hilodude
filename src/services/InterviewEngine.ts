@@ -94,6 +94,9 @@ export function buildStagePlan(limit: QuestionLimit): InterviewStage[] {
   if (limit === 5) {
     return ['intro', 'background', 'motivation', 'situational', 'candidate_questions'];
   }
+  if (limit === 6) {
+    return ['settling', 'intro', 'background', 'motivation', 'situational', 'candidate_questions'];
+  }
   if (limit === 8) {
     return [
       'settling',
@@ -233,6 +236,9 @@ function getStageForIndex(state: InterviewEngineState, idx: number): InterviewSt
 export function buildRoundPlan(limit: QuestionLimit): InterviewRoundKind[] {
   if (limit === 5) {
     return ['warmup', 'core', 'picture', 'roleplay', 'ask_interviewer'];
+  }
+  if (limit === 6) {
+    return ['warmup', 'core', 'core', 'picture', 'roleplay', 'ask_interviewer'];
   }
   if (limit === 8) {
     return ['warmup', 'core', 'core', 'picture', 'core', 'roleplay', 'core', 'ask_interviewer'];

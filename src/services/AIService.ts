@@ -274,6 +274,8 @@ export const AIService = {
     askedQuestions?: string[];
     interviewerStyle?: string;
     strictness?: string;
+    roundMode?: 'Friendly' | 'Job' | 'Challenge';
+    recentTurns?: Array<{ q: string; a: string }>;
   }): Promise<TurnAIResult> {
     // 1. Check honest deterministic categories first (silence, rude, clarification, dont_know, gibberish)
     const pre = preClassifyInterviewAnswer({
@@ -300,18 +302,25 @@ export const AIService = {
       };
     }
 
-    // 2. Real substantive answer -> single call to server AI (no retry loops).
+    // 2. Real substantive answer -> single call to server AI (short output, only last 2 turns).
     const remote = await callProxy<
       TurnAIResult & { available?: boolean; gradeLater?: boolean; fallbackReason?: string }
-    >('turn', params, 11000);
+    >(
+      'turn',
+      {
+        ...params,
+        recentTurns: Array.isArray(params.recentTurns) ? params.recentTurns.slice(-2) : [],
+      },
+      6000
+    );
     if (remote && remote.available !== false && remote.category) {
-      const reply = remote.reply || remote.reaction || '';
-      const qOnly = remote.questionOnly || params.nextBankQuestion;
+      const reply = remote.spokenText || remote.reply || params.nextBankQuestion;
+      const qOnly = remote.questionOnly || reply;
       return {
         ...remote,
         reply,
-        reaction: remote.reaction || reply,
-        spokenText: remote.spokenText || `${reply} ${qOnly}`.trim(),
+        reaction: '',
+        spokenText: reply,
         questionOnly: qOnly,
         qualityEstimate: remote.score ?? remote.qualityEstimate ?? 0,
         nextAction: remote.next_action === 'followup' || remote.next_action === 'clarify' || remote.next_action === 'redirect' ? 'followup' : 'next',
@@ -321,19 +330,14 @@ export const AIService = {
       };
     }
 
-    // 3. Quota / unreachable AI -> DO NOT block the interview.
-    // Continue seamlessly with a clearly labelled scripted next question and mark answer to grade later.
-    const isQuota = remote?.fallbackReason === 'quota';
-    const notice = isQuota
-      ? 'Scripted question — answer saved to grade later.'
-      : 'Feedback is offline right now — answer saved to grade later.';
+    // 3. Quota / unreachable AI -> continue seamlessly with labelled scripted question (no blocking error).
     return {
       category: 'partial',
-      evidence_from_answer: 'Saved to grade later (no AI score yet).',
+      evidence_from_answer: 'Saved to grade later.',
       score: 0,
       next_action: 'next',
-      reply: notice,
-      reaction: 'Saved — let us continue to the next question.',
+      reply: '',
+      reaction: '',
       nextAction: 'next',
       spokenText: params.nextBankQuestion,
       questionOnly: params.nextBankQuestion,
@@ -344,7 +348,7 @@ export const AIService = {
       needsRetry: false,
       gradeLater: true,
       fallbackReason: remote?.fallbackReason || 'error',
-      errorMessage: notice,
+      errorMessage: 'Scripted question',
     };
   },
 

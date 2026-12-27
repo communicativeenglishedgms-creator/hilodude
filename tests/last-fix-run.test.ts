@@ -364,17 +364,45 @@ async function run() {
     });
     assert.equal(toyUnlocked.status, 200, 'Toy Story must unlock after Kung Fu Panda >= 70%');
 
-    // 12. Voice TTS fallback message includes "Backup voice"
+    // 12. Voice TTS fallback returns real non-200 HTTP error status (503) with browser_backup metadata
     const ttsFallback = await callVercel({
       method: 'POST',
       url: '/api/voice/tts',
       cookie: studentCookie,
       body: { text: 'Hello there.', characterId: 'judge_female', isFixedLine: true },
     });
-    assert.equal(ttsFallback.status, 200);
+    assert.equal(ttsFallback.status, 503, `Unconfigured TTS must return 503, got ${ttsFallback.status}`);
+    assert.equal(ttsFallback.json?.ok, false);
     assert.equal(ttsFallback.json?.fallback, 'browser_backup');
+    assert.equal(ttsFallback.json?.reason, 'not_configured');
 
-    console.log('ALL LAST-FIX-RUN CHECKS PASSED (12/12)');
+    // 13. AI turn action handles unconfigured Gemini gracefully with gradeLater & scripted fallback
+    const turnRes = await callVercel({
+      method: 'POST',
+      url: '/api/ai',
+      cookie: studentCookie,
+      body: {
+        action: 'turn',
+        payload: {
+          roundMode: 'Job',
+          studentAnswer: 'I built a web app using React last semester.',
+          nextBankQuestion: 'What challenge did you face on that project?',
+          recentTurns: [{ q: 'Tell me about yourself.', a: 'I am a CS student.' }],
+        },
+      },
+    });
+    assert.equal(turnRes.status, 200);
+    assert.equal(turnRes.json?.available, false);
+
+    // 14. Static check: Plaza routes scenarios -> reallife, Interview -> setup; single caption & More menu
+    const homeSrc = fs.readFileSync(path.join(process.cwd(), 'src/pages/HomePage.tsx'), 'utf8');
+    assert.ok(homeSrc.includes("setInterviewStartPhase('reallife')"), 'Plaza must route to reallife phase');
+    assert.ok(homeSrc.includes("setInterviewStartPhase('setup')"), 'Interview building must route to setup phase');
+    const liveSrc = fs.readFileSync(path.join(process.cwd(), 'src/pages/InterviewLivePage.tsx'), 'utf8');
+    assert.ok(!liveSrc.includes('reactionBanner'), 'Duplicate yellow reactionBanner must be removed');
+    assert.ok(liveSrc.includes('aria-label="More controls"'), 'Secondary controls must be grouped under More');
+
+    console.log('ALL LAST-FIX-RUN CHECKS PASSED (14/14)');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

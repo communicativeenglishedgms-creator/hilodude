@@ -107,6 +107,7 @@ interface AppState {
   reducedMotion: boolean;
   inScenario: boolean;
   scenePlayerOpen: boolean;
+  interviewStartPhase: 'setup' | 'reallife';
   tourActive: boolean;
   toasts: ToastMessage[];
   celebrateBadge: Badge | null;
@@ -131,6 +132,7 @@ interface AppState {
   setReducedMotion: (v: boolean) => void;
   setInScenario: (v: boolean) => void;
   setScenePlayerOpen: (v: boolean) => void;
+  setInterviewStartPhase: (phase: 'setup' | 'reallife') => void;
   startTour: () => void;
   closeTour: () => void;
   pushToast: (message: string, tone?: ToastMessage['tone']) => void;
@@ -229,6 +231,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   reducedMotion: false,
   inScenario: false,
   scenePlayerOpen: false,
+  interviewStartPhase: 'setup',
   tourActive: false,
   toasts: [],
   celebrateBadge: null,
@@ -339,13 +342,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       const nextUser = me.user || null;
       const newBadgeId = nextUser?.badges.find((b) => prevBadges.size > 0 && !prevBadges.has(b));
       const newBadge = newBadgeId ? BADGES.find((b) => b.id === newBadgeId) || null : null;
+      const requestedScene =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('scene')
+          : null;
       const currentRoute = get().route;
       const nextRoute: AppRoute =
         nextUser && !nextUser.onboardingDone
           ? 'onboarding'
-          : currentRoute === 'login' || currentRoute === 'onboarding'
-            ? 'home'
-            : currentRoute;
+          : requestedScene
+            ? 'scene-typing'
+            : currentRoute === 'login' || currentRoute === 'onboarding'
+              ? 'home'
+              : currentRoute;
 
       set({
         role: 'student',
@@ -419,8 +428,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   applyLoginSuccess({ token, user, isNewUser, profileComplete }) {
     // 1. Persist hybrid token immediately (memory + localStorage try/catch)
     setAuthToken(token);
+    const requestedScene =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('scene')
+        : null;
     const goOnboarding = isNewUser || profileComplete === false || !user.onboardingDone;
-    const nextRoute: AppRoute = goOnboarding ? 'onboarding' : 'home';
+    const nextRoute: AppRoute = goOnboarding
+      ? 'onboarding'
+      : requestedScene
+        ? 'scene-typing'
+        : 'home';
 
     // 2. Update store immediately WITHOUT waiting for a second /api/me call
     set({
@@ -484,6 +501,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setReducedMotion: (v) => set({ reducedMotion: v }),
   setInScenario: (v) => set({ inScenario: v }),
   setScenePlayerOpen: (v) => set({ scenePlayerOpen: v }),
+  setInterviewStartPhase: (interviewStartPhase) => set({ interviewStartPhase }),
   startTour: () => set({ tourActive: true }),
   closeTour: () => set({ tourActive: false }),
 

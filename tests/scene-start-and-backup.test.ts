@@ -187,8 +187,9 @@ async function run() {
   );
   const shellSrc = readRel('src/components/Layout/AppShell.tsx');
   assert.ok(
-    shellSrc.includes("if (route === 'scene-typing' && scenePlayerOpen)"),
-    'AppShell must hide chrome when scenePlayerOpen without unmounting children'
+    shellSrc.includes('const hideChrome = route === \'scene-typing\' && scenePlayerOpen;') &&
+      !shellSrc.includes("if (route === 'scene-typing' && scenePlayerOpen)"),
+    'AppShell must hide chrome via CSS class without switching JSX trees or unmounting children'
   );
   const pageSrc = readRel('src/pages/SceneTypingPage.tsx');
   assert.ok(!pageSrc.includes('useState<SceneLevel[]>(SEED_SCENE_LEVELS)'), 'SceneTypingPage must NOT flash SEED_SCENE_LEVELS');

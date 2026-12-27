@@ -349,6 +349,38 @@ class SpeechServiceImpl {
     this.visemeTimers.push(endId);
   }
 
+  /** Silently pre-fetch and cache fixed greetings/common lines for instant (<100ms) playback. */
+  prefetchLines(lines: string[], voiceProfileId: string): void {
+    if (typeof window === 'undefined' || this.neuralAvailable === false) return;
+    const unique = Array.from(new Set(lines.map((l) => String(l || '').trim()).filter((l) => l.length > 0 && l.length <= 240))).slice(0, 6);
+    for (const line of unique) {
+      const cacheKey = `${voiceProfileId}|${line.toLowerCase()}`;
+      if (this.audioBlobCache.has(cacheKey)) continue;
+      void fetch('/api/voice/tts', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: line,
+          characterId: voiceProfileId,
+          lang: 'en-IN',
+          rate: 1.0,
+          isFixedLine: true,
+        }),
+      })
+        .then(async (res) => {
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (!res.ok || !ct.startsWith('audio/')) return;
+          const blob = await res.blob();
+          if (blob.size < 512) return;
+          if (!this.audioBlobCache.has(cacheKey) && this.audioBlobCache.size < this.maxBlobCache) {
+            this.audioBlobCache.set(cacheKey, URL.createObjectURL(blob));
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
   speak(text: string, opts: SpeakOptions = {}): void {
     this.stopSpeaking();
     const cleanText = String(text || '').trim();
@@ -367,11 +399,41 @@ class SpeechServiceImpl {
 
     // Try server-side neural TTS first unless we already confirmed server TTS is disabled
     if (typeof window !== 'undefined' && this.neuralAvailable !== false && !lang.toLowerCase().startsWith('ta')) {
+      const sentences = cleanText
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (sentences.length > 1) {
+        const charId = opts.voiceProfileId || voiceId || 'judge_female';
+        // Start prefetching remaining sentences immediately while sentence 1 plays
+        this.prefetchLines(sentences.slice(1), charId);
+        let idx = 0;
+        const playNextSentence = () => {
+          if (token !== this.activeToken) return;
+          if (idx >= sentences.length) {
+            opts.onEnd?.();
+            return;
+          }
+          const part = sentences[idx++];
+          void this.tryNeuralSpeak(token, part, {
+            ...opts,
+            rate,
+            pitch,
+            lang,
+            preferFemale,
+            voiceId,
+            emotion,
+            onEnd: playNextSentence,
+          });
+        };
+        playNextSentence();
+        return;
+      }
       void this.tryNeuralSpeak(token, cleanText, { ...opts, rate, pitch, lang, preferFemale, voiceId, emotion });
       return;
     }
 
-    this.speakWithBrowserBackup(token, cleanText, { ...opts, rate, pitch, lang, preferFemale });
+    this.speakWithBrowserBackup(token, cleanText, { ...opts, rate: opts.rate ?? 1.0, pitch, lang, preferFemale });
   }
 
   private async tryNeuralSpeak(
@@ -440,6 +502,11 @@ class SpeechServiceImpl {
 
     const controller = new AbortController();
     this.activeFetchAbort = controller;
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 4000);
     try {
       const res = await fetch('/api/voice/tts', {
         method: 'POST',
@@ -457,6 +524,7 @@ class SpeechServiceImpl {
           isFixedLine: opts.isFixedLine,
         }),
       });
+      window.clearTimeout(timeoutId);
       if (token !== this.activeToken) return;
       const contentType = res.headers.get('content-type') || '';
       if (!res.ok || !contentType.startsWith('audio/')) {
@@ -474,12 +542,18 @@ class SpeechServiceImpl {
         }
         this.emitFallbackNotice(reason, message);
         this.setVoiceMode('browser');
-        this.speakWithBrowserBackup(token, text, opts);
+        this.speakWithBrowserBackup(token, text, { ...opts, rate: 1.0 });
         return;
       }
 
       const blob = await res.blob();
       if (token !== this.activeToken) return;
+      if (blob.size < 512) {
+        this.emitFallbackNotice('error', 'Backup voice active — empty audio received.');
+        this.setVoiceMode('browser');
+        this.speakWithBrowserBackup(token, text, { ...opts, rate: 1.0 });
+        return;
+      }
       const url = URL.createObjectURL(blob);
       if (this.audioBlobCache.size >= this.maxBlobCache) {
         const oldestKey = this.audioBlobCache.keys().next().value;
@@ -492,14 +566,19 @@ class SpeechServiceImpl {
       this.audioBlobCache.set(cacheKey, url);
       await playBlobUrl(url, true);
     } catch (err) {
-      if ((err as Error)?.name === 'AbortError' || token !== this.activeToken) return;
+      window.clearTimeout(timeoutId);
+      if (token !== this.activeToken) return;
+      if (!timedOut && (err as Error)?.name === 'AbortError') return;
       this.emitFallbackNotice(
-        'error',
-        'Backup voice active — natural voice could not connect right now.'
+        timedOut ? 'timeout' : 'error',
+        timedOut
+          ? 'Backup voice active (1.0x) — natural voice took over 4s.'
+          : 'Backup voice active (1.0x) — natural voice could not connect right now.'
       );
       this.setVoiceMode('browser');
-      this.speakWithBrowserBackup(token, text, opts);
+      this.speakWithBrowserBackup(token, text, { ...opts, rate: 1.0 });
     } finally {
+      window.clearTimeout(timeoutId);
       if (this.activeFetchAbort === controller) this.activeFetchAbort = null;
     }
   }

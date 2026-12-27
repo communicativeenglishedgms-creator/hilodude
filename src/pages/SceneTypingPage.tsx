@@ -17,6 +17,7 @@ import {
 import { DataService, getCachedSceneData } from '@/src/services/DataService';
 import { useAppStore } from '@/src/store/useAppStore';
 import { SceneTypingStage } from '@/src/components/SceneTyping/SceneTypingStage';
+import { SceneErrorBoundary } from '@/src/components/SceneTyping/SceneErrorBoundary';
 import { SceneProgressCard } from '@/src/components/SceneTyping/SceneProgressCard';
 import {
   CINEMA_MODE_OPTIONS,
@@ -114,9 +115,15 @@ export function SceneTypingPage() {
       const progMap: Record<string, SceneProgressRecord | undefined> = {};
       for (const p of loadedProgress) progMap[p.levelId] = p;
 
-      const found = loadedLevels.find((l) => l.id === requestedId);
-      if (!found || !Array.isArray(found.lines) || found.lines.length === 0) {
-        setLoadError('That scene is not published yet.');
+      const normalizedReq = requestedId.trim().toLowerCase();
+      const found = loadedLevels.find((l) => String(l.id || '').trim().toLowerCase() === normalizedReq);
+      if (!found) {
+        setLoadError('Could not find that movie scene. Please tap Retry or pick another scene.');
+        syncSceneUrl(null);
+        return;
+      }
+      if (!Array.isArray(found.lines) || found.lines.length === 0) {
+        setLoadError(`"${found.title}" does not have timed lines yet.`);
         syncSceneUrl(null);
         return;
       }
@@ -187,14 +194,14 @@ export function SceneTypingPage() {
     if (fetchedThisVisitRef.current) return;
     fetchedThisVisitRef.current = true;
     const cached = getCachedSceneData();
-    if (cached.levels && cached.progress) {
-      const loaded = sortSceneLevelsChain(
-        (cached.levels.levels || []).filter((l) => !l.isOriginalPractice)
-      );
-      restoreUrlScene(loaded, cached.progress.progress || []);
+    const cachedLevels = sortSceneLevelsChain(
+      (cached.levels?.levels || []).filter((l) => !l.isOriginalPractice)
+    );
+    if (cachedLevels.length > 0 && cached.progress) {
+      restoreUrlScene(cachedLevels, cached.progress.progress || []);
       return;
     }
-    void loadAll({ force: false, silent: Boolean(cached.levels) });
+    void loadAll({ force: false, silent: cachedLevels.length > 0 });
   }, [loadAll, restoreUrlScene]);
 
   const handleSaveResume = useCallback(
@@ -326,24 +333,39 @@ export function SceneTypingPage() {
             </button>
           </div>
         )}
-        <SceneTypingStage
-          key={`${activeLevel.id}-${dataVersion || activeLevel.updatedAt || 'v1'}-${weakLineIndices.join(',') || 'all'}`}
-          level={activeLevel}
-          initialMode={playMode}
-          initialCinemaMode={cinemaMode}
-          weakLineIndices={weakLineIndices}
-          initialResume={progressByLevel[activeLevel.id]}
-          onExit={() => {
+        <SceneErrorBoundary
+          label={activeLevel.title}
+          onRetry={() => {
+            restoredFromUrlRef.current = false;
+            void loadAll({ force: true });
+          }}
+          onBack={() => {
             setMode('map');
             setActiveLevel(null);
             setWeakLineIndices([]);
             setSaveError('');
             syncSceneUrl(null);
           }}
-          onSaveResume={handleSaveResume}
-          onFlagLine={handleFlagLine}
-          onComplete={(r) => void handleStageComplete(r)}
-        />
+        >
+          <SceneTypingStage
+            key={`${activeLevel.id}-${dataVersion || activeLevel.updatedAt || 'v1'}-${weakLineIndices.join(',') || 'all'}`}
+            level={activeLevel}
+            initialMode={playMode}
+            initialCinemaMode={cinemaMode}
+            weakLineIndices={weakLineIndices}
+            initialResume={progressByLevel[activeLevel.id]}
+            onExit={() => {
+              setMode('map');
+              setActiveLevel(null);
+              setWeakLineIndices([]);
+              setSaveError('');
+              syncSceneUrl(null);
+            }}
+            onSaveResume={handleSaveResume}
+            onFlagLine={handleFlagLine}
+            onComplete={(r) => void handleStageComplete(r)}
+          />
+        </SceneErrorBoundary>
       </div>
     );
   }

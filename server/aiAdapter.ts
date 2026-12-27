@@ -796,7 +796,8 @@ export async function testFishVoiceCharacter(
 }> {
   const t0 = Date.now();
   const fishKey = String(env.FISH_AUDIO_API_KEY || '').trim();
-  const fishModel = String(env.FISH_AUDIO_MODEL || '').trim();
+  const rawFishModel = String(env.FISH_AUDIO_MODEL || '').trim();
+  const fishModel = !rawFishModel || rawFishModel.toLowerCase() === 's1' ? 's3-pro' : rawFishModel;
   const resolved = resolveFishVoiceDetails(env, characterId);
   const expectedVarName =
     resolved.varName || `FISH_VOICE_${String(characterId || '').replace(/[^a-z0-9]/gi, '_').toUpperCase()}`;
@@ -809,17 +810,6 @@ export async function testFishVoiceCharacter(
       model: fishModel || 'unset',
       voiceVarName: expectedVarName,
       error: 'FISH_AUDIO_API_KEY is not set on the server.',
-    };
-  }
-  if (!fishModel) {
-    return {
-      ok: false,
-      configured: false,
-      status: 0,
-      elapsedMs: Date.now() - t0,
-      model: 'unset',
-      voiceVarName: expectedVarName,
-      error: 'FISH_AUDIO_MODEL is not set on the server (try s3-pro or your plan model).',
     };
   }
   if (!resolved.id) {
@@ -835,7 +825,7 @@ export async function testFishVoiceCharacter(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
+  const timer = setTimeout(() => controller.abort(), 7000);
   try {
     const res = await fetch('https://api.fish.audio/v1/tts', {
       method: 'POST',
@@ -938,26 +928,27 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
   const region = String(env.TTS_REGION || 'eastus').trim();
   const rate = Math.max(0.65, Math.min(1.4, Number(input.rate) || 1.0));
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8500);
+  const timer = setTimeout(() => controller.abort(), 4000);
 
   try {
     if (caps.tts.provider === 'fish_audio') {
       const fishKey = String(env.FISH_AUDIO_API_KEY || '').trim();
-      const fishModel = String(env.FISH_AUDIO_MODEL || '').trim();
+      const rawModel = String(env.FISH_AUDIO_MODEL || '').trim();
+      const fishModel = !rawModel || rawModel.toLowerCase() === 's1' ? 's3-pro' : rawModel;
       const resolvedVoice = resolveFishVoiceDetails(env, input.characterId, input.voiceId);
       const referenceId = resolvedVoice.id;
       const voiceVarName = resolvedVoice.varName || 'FISH_VOICE_UNSET';
-      if (!fishKey || !fishModel || !referenceId) {
+      if (!fishKey || !referenceId) {
         console.warn('[fish-tts] Not configured:', {
           hasApiKey: Boolean(fishKey),
-          hasModel: Boolean(fishModel),
+          model: fishModel,
           hasVoiceId: Boolean(referenceId),
           voiceVarName,
         });
         return {
           response: null,
           reason: 'not_configured',
-          message: 'Backup voice active — waiting for Fish Audio model and voice IDs.',
+          message: 'Backup voice active — waiting for Fish Audio API key or voice ID.',
         };
       }
 
@@ -1066,14 +1057,38 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
         };
       }
 
+      const upstreamCt = (res.headers.get('content-type') || '').toLowerCase();
+      if (upstreamCt && !upstreamCt.startsWith('audio/') && !upstreamCt.includes('octet-stream')) {
+        let detail = '';
+        try {
+          detail = (await res.text()).replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]').slice(0, 140);
+        } catch {
+          detail = '';
+        }
+        console.warn('[fish-tts]', { status: res.status, elapsedMs, model: fishModel, voiceVarName, cache: 'bad_content_type', contentType: upstreamCt });
+        return {
+          response: null,
+          reason: 'error',
+          message: `Backup voice active — Fish Audio returned ${upstreamCt || 'non-audio'}${detail ? `: ${detail}` : '.'}`,
+        };
+      }
+
       // Count actual billed Fish Audio call
       void incrementDailyUsage(env.DB, '__global__', 'fish_calls', 1);
 
       const shouldPersist = input.isFixedLine !== false && safeText.length <= 420;
       if (shouldPersist || !res.body) {
         const buf = await res.arrayBuffer();
+        if (buf.byteLength < 512) {
+          console.warn('[fish-tts]', { status: res.status, elapsedMs, bytes: buf.byteLength, model: fishModel, voiceVarName, cache: 'empty_audio' });
+          return {
+            response: null,
+            reason: 'error',
+            message: 'Backup voice active — Fish Audio returned empty audio.',
+          };
+        }
         setCachedTts(cacheKey, buf);
-        if (env.DB && buf.byteLength > 100 && buf.byteLength <= 650_000) {
+        if (env.DB && buf.byteLength <= 650_000) {
           const b64 = arrayBufferToBase64(buf);
           await env.DB.prepare(
             `INSERT OR IGNORE INTO tts_cache (cache_key, model, voice_var, character_id, audio_b64, content_type, hit_count, created_at)
@@ -1088,16 +1103,18 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
             status: 200,
             headers: {
               'Content-Type': 'audio/mpeg',
+              'Content-Length': String(buf.byteLength),
               'Cache-Control': 'public, max-age=604800',
               'X-Voice-Mode': 'neural',
               'X-Voice-Provider': 'fish_audio',
               'X-TTS-Cache': 'MISS_STORED',
+              'X-TTS-Elapsed-Ms': String(elapsedMs),
             },
           }),
         };
       }
 
-      // Stream uncached audio directly to reduce TTFB on Vercel
+      // Stream uncached audio directly to minimize TTFB on Vercel (<2s target)
       return {
         response: new Response(res.body, {
           status: 200,
@@ -1107,6 +1124,7 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
             'X-Voice-Mode': 'neural',
             'X-Voice-Provider': 'fish_audio',
             'X-TTS-Cache': 'MISS_STREAM',
+            'X-TTS-Elapsed-Ms': String(elapsedMs),
           },
         }),
       };
@@ -1221,11 +1239,19 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
     }
 
     return { response: null, reason: 'not_configured', message: 'Using browser voice backup.' };
-  } catch {
+  } catch (err) {
+    const isAbort = (err as { name?: string })?.name === 'AbortError';
+    console.warn('[fish-tts]', {
+      status: isAbort ? 504 : 0,
+      elapsedMs: Date.now() - t0,
+      error: isAbort ? 'timeout_4s' : 'network_error',
+    });
     return {
       response: null,
-      reason: 'error',
-      message: 'Natural voice could not connect right now. Using captions and browser voice backup.',
+      reason: isAbort ? 'timeout' : 'error',
+      message: isAbort
+        ? 'Backup voice active (1.0x) — Fish Audio took longer than 4 seconds.'
+        : 'Backup voice active (1.0x) — natural voice could not connect right now.',
     };
   } finally {
     clearTimeout(timer);
