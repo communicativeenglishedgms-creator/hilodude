@@ -197,7 +197,7 @@ async function run() {
 
   // 3. Fish Audio server diagnostics never log the API key
   const aiAdapterSrc = readRel('server/aiAdapter.ts');
-  assert.ok(aiAdapterSrc.includes("[fish-tts] Request failed:"), 'aiAdapter must log Fish Audio HTTP failures');
+  assert.ok(aiAdapterSrc.includes("console.info('[fish-tts]'"), 'aiAdapter must log Fish Audio status');
   assert.ok(!/console\.(log|warn|error)\([^)]*(?<!Boolean\()fishKey/.test(aiAdapterSrc), 'Must NEVER log raw fishKey');
 
   // Clean up temp test DB

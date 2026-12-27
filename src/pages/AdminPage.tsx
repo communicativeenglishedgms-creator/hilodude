@@ -20,7 +20,8 @@ import {
   Upload,
 } from 'lucide-react';
 import type { AdminTab, AppSettings, BuddyId, CustomInterviewQuestion, StudentLevel } from '@/src/types';
-import { BUDDY_LIST } from '@/src/constants/config';
+import { BUDDY_LIST, JUDGES } from '@/src/constants/config';
+import { SIDE_CHARACTER_META } from '@/src/components/Avatar/SideCharacters';
 import { getRankForLevel } from '@/src/constants/progression';
 import { DataService, type AdminOverviewResponse, type ServerCapabilities } from '@/src/services/DataService';
 import { AIService } from '@/src/services/AIService';
@@ -64,6 +65,13 @@ export function AdminPage() {
     reply?: string;
     error?: string;
   } | null>(null);
+  const [testingVoiceId, setTestingVoiceId] = useState<string | null>(null);
+  const [voiceTestResults, setVoiceTestResults] = useState<
+    Record<
+      string,
+      { ok: boolean; status: number; elapsedMs: number; model: string; voiceVarName: string; error?: string }
+    >
+  >({});
   const [loading, setLoading] = useState(true);
 
   const [aiWeakSummary, setAiWeakSummary] = useState('');
@@ -258,6 +266,23 @@ export function AdminPage() {
                 </div>
               ))}
             </div>
+            {/* Today's API Usage Counters */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                ['Gemini calls today', data.usageToday?.geminiCallsToday ?? 0],
+                ['Fish Audio calls today', data.usageToday?.fishCallsToday ?? 0],
+                ['Voice cache hits today', data.usageToday?.fishCacheHitsToday ?? 0],
+                [
+                  'AI interviews today',
+                  `${data.usageToday?.aiInterviewsToday ?? 0} (limit ${data.settings?.dailyAiInterviewLimit ?? 2}/user)`,
+                ],
+              ].map(([label, val]) => (
+                <div key={String(label)} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</p>
+                  <p className="font-display font-bold text-xl font-mono-num mt-1">{val}</p>
+                </div>
+              ))}
+            </div>
             {caps && (
               <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -326,9 +351,9 @@ export function AdminPage() {
                           return `Connected (${caps.tts.provider}) — missing: ${missing.join(', ')}`;
                         }
                         if (missing.length > 0) {
-                          return `Browser voice backup — missing env vars: ${missing.join(', ')}`;
+                          return `Backup voice — missing env vars: ${missing.join(', ')}`;
                         }
-                        return 'Browser voice backup — add FISH_AUDIO_API_KEY, model & voice IDs';
+                        return 'Backup voice — add FISH_AUDIO_API_KEY, model & voice IDs';
                       })(),
                     },
                     {
@@ -353,6 +378,84 @@ export function AdminPage() {
                       <p className="text-xs text-slate-500 dark:text-slate-400">{svc.detail}</p>
                     </div>
                   ))}
+                </div>
+
+                {/* Per-character Voice Test Buttons (9 Interviewers + 20 Scenario NPCs) */}
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <h4 className="font-bold text-sm">Test character voices (Fish Audio)</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {[
+                      ...Object.values(JUDGES).map((j) => ({
+                        id: j.id,
+                        name: j.name,
+                        group: 'Interviewer',
+                        envKey: j.voiceEnvKey || '',
+                      })),
+                      ...Object.entries(SIDE_CHARACTER_META).map(([id, m]) => ({
+                        id,
+                        name: m.name,
+                        group: m.role,
+                        envKey: m.voiceEnvKey || '',
+                      })),
+                    ].map((char) => {
+                      const res = voiceTestResults[char.id];
+                      const busy = testingVoiceId === char.id;
+                      return (
+                        <div
+                          key={char.id}
+                          className="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 flex flex-col gap-1.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold truncate">{char.name}</p>
+                              <p className="text-[10px] text-slate-500 truncate">{char.envKey || char.group}</p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setTestingVoiceId(char.id);
+                                try {
+                                  const r = await DataService.testAdminVoice(char.id);
+                                  setVoiceTestResults((prev) => ({ ...prev, [char.id]: r }));
+                                } catch (err) {
+                                  setVoiceTestResults((prev) => ({
+                                    ...prev,
+                                    [char.id]: {
+                                      ok: false,
+                                      status: 0,
+                                      elapsedMs: 0,
+                                      model: 'unknown',
+                                      voiceVarName: char.envKey,
+                                      error: err instanceof Error ? err.message : 'Request failed',
+                                    },
+                                  }));
+                                } finally {
+                                  setTestingVoiceId(null);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                            >
+                              {busy ? 'Testing…' : 'Test voice'}
+                            </button>
+                          </div>
+                          {res && (
+                            <p
+                              className={`text-[10px] font-mono break-words ${
+                                res.ok
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-rose-700 dark:text-rose-400'
+                              }`}
+                            >
+                              {res.ok
+                                ? `OK · HTTP ${res.status} · ${res.elapsedMs}ms · ${res.model}`
+                                : `ERR · ${res.error || `HTTP ${res.status}`}`}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
@@ -552,6 +655,44 @@ export function AdminPage() {
                   <option value={12}>12</option>
                 </select>
               </div>
+              <label className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-sm font-semibold block">Daily AI-feedback interviews / user</span>
+                  <span className="text-[11px] text-slate-500">Extra practice continues scripted & saved to grade later.</span>
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={draftSettings.dailyAiInterviewLimit ?? 2}
+                  onChange={(e) =>
+                    setDraftSettings({
+                      ...draftSettings,
+                      dailyAiInterviewLimit: Math.max(0, Math.min(50, Math.floor(Number(e.target.value) || 0))),
+                    })
+                  }
+                  className="w-20 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-mono-num text-right"
+                />
+              </label>
+              <label className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-sm font-semibold block">Daily Fish Audio soft limit / user</span>
+                  <span className="text-[11px] text-slate-500">Unique uncached lines switch to Backup voice above this cap.</span>
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  max={2000}
+                  value={draftSettings.dailyFishSoftLimit ?? 60}
+                  onChange={(e) =>
+                    setDraftSettings({
+                      ...draftSettings,
+                      dailyFishSoftLimit: Math.max(0, Math.min(2000, Math.floor(Number(e.target.value) || 0))),
+                    })
+                  }
+                  className="w-20 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-mono-num text-right"
+                />
+              </label>
             </div>
 
             <div className="space-y-3">

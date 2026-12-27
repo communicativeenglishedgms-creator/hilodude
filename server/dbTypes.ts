@@ -36,6 +36,11 @@ export interface ApiEnv {
   FISH_VOICE_ROHAN?: string;
   FISH_VOICE_NANDHINI?: string;
   FISH_VOICE_KARTHIK?: string;
+  FISH_VOICE_MEERA?: string;
+  FISH_VOICE_IMRAN?: string;
+  FISH_VOICE_PRIYA?: string;
+  FISH_VOICE_HARPREET?: string;
+  FISH_VOICE_LAKSHMI?: string;
   FISH_VOICE_NPC_WARM?: string;
   FISH_VOICE_NPC_CRISP?: string;
   FISH_VOICES?: Record<string, string | undefined>;
@@ -89,6 +94,9 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS scene_attempts (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, level_id TEXT NOT NULL, level_title TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'easy', accuracy INTEGER NOT NULL DEFAULT 0, wpm INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL DEFAULT 0, xp_earned INTEGER NOT NULL DEFAULT 0, max_combo INTEGER NOT NULL DEFAULT 0, hints_used INTEGER NOT NULL DEFAULT 0, skipped_count INTEGER NOT NULL DEFAULT 0, total_chars INTEGER NOT NULL DEFAULT 0, wrong_chars INTEGER NOT NULL DEFAULT 0, stars INTEGER NOT NULL DEFAULT 0, missed_words_json TEXT NOT NULL DEFAULT '[]', duration_sec INTEGER NOT NULL DEFAULT 0, completed_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS scene_line_flags (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, level_id TEXT NOT NULL, line_id TEXT NOT NULL, line_index INTEGER NOT NULL DEFAULT 0, line_text TEXT NOT NULL DEFAULT '', flagged_sec REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS admin_audit_log (id TEXT PRIMARY KEY, admin_id TEXT NOT NULL, action TEXT NOT NULL, target_user_id TEXT DEFAULT '', target_username TEXT DEFAULT '', details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS tts_cache (cache_key TEXT PRIMARY KEY, model TEXT NOT NULL, voice_var TEXT NOT NULL, character_id TEXT NOT NULL DEFAULT '', audio_b64 TEXT NOT NULL, content_type TEXT NOT NULL DEFAULT 'audio/mpeg', hit_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS api_usage_daily (date_key TEXT NOT NULL, user_id TEXT NOT NULL DEFAULT '__global__', metric TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (date_key, user_id, metric))`,
   `CREATE INDEX IF NOT EXISTS idx_interviews_user ON interviews(user_id, started_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_turns_interview ON turns(interview_id, turn_index ASC)`,
   `CREATE INDEX IF NOT EXISTS idx_reports_user ON reports(user_id, created_at DESC)`,
@@ -105,14 +113,32 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_hr_notes_report ON hr_notes(hr_user_id, report_id)`,
   `CREATE INDEX IF NOT EXISTS idx_seen_questions_user_bank ON seen_questions(user_id, bank_id)`,
   `CREATE INDEX IF NOT EXISTS idx_interview_seen_user_track ON interview_seen_questions(user_id, track, asked_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_scene_levels_order ON scene_levels(order_index ASC)`,
   `CREATE INDEX IF NOT EXISTS idx_scene_lines_level ON scene_lines(level_id, line_index ASC)`,
+  `CREATE INDEX IF NOT EXISTS idx_scene_progress_user ON scene_progress(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_scene_attempts_user ON scene_attempts(user_id, completed_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_api_usage_date ON api_usage_daily(date_key, metric)`,
 ];
 
+const SCHEMA_VERSION = '2026-12-26-v1';
 const initializedDbs = new WeakSet<DbClient>();
 
 export async function ensureSchema(db: DbClient, force = false): Promise<void> {
   if (initializedDbs.has(db) && !force) return;
+  // Fast path: skip 56+ DDL/ALTER round-trips over HTTP when DB is already at current schema version
+  if (!force) {
+    try {
+      const row = await db
+        .prepare("SELECT value FROM schema_meta WHERE key = 'schema_version'")
+        .first<{ value?: string }>();
+      if (row?.value === SCHEMA_VERSION) {
+        initializedDbs.add(db);
+        return;
+      }
+    } catch {
+      // Table does not exist yet — run full schema setup below
+    }
+  }
   const stmts = SCHEMA_STATEMENTS.map((sql) => db.prepare(sql));
   if (typeof db.batch === 'function') {
     await db.batch(stmts);
@@ -142,6 +168,7 @@ export async function ensureSchema(db: DbClient, force = false): Promise<void> {
     "ALTER TABLE scene_attempts ADD COLUMN mode TEXT NOT NULL DEFAULT 'easy'",
     'ALTER TABLE scene_attempts ADD COLUMN wpm INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE scene_levels ADD COLUMN timing_offset_sec REAL NOT NULL DEFAULT 0',
+    'ALTER TABLE reports ADD COLUMN pending_ai_review INTEGER NOT NULL DEFAULT 0',
     "UPDATE users SET buddy_id = 'baby_dragon' WHERE buddy_id = 'dino_dash'",
     "UPDATE users SET buddy_id = 'hoot_owl' WHERE buddy_id IN ('web_wing', 'sorcerer_mia')",
     "UPDATE users SET buddy_id = 'star_kid' WHERE buddy_id IN ('captain_shield', 'shadow_kid', 'rocket_rani')",
@@ -154,6 +181,14 @@ export async function ensureSchema(db: DbClient, force = false): Promise<void> {
     } catch {
       // Column already exists or update skipped — safe to ignore
     }
+  }
+  try {
+    await db
+      .prepare("INSERT OR REPLACE INTO schema_meta (key, value, updated_at) VALUES ('schema_version', ?, ?)")
+      .bind(SCHEMA_VERSION, new Date().toISOString())
+      .run();
+  } catch {
+    // Ignore metadata write failure
   }
   initializedDbs.add(db);
 }

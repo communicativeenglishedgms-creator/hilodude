@@ -485,9 +485,59 @@ export function validateSceneLevelServer(level: ServerSceneLevel): { ok: boolean
   return { ok: issues.length === 0, issues };
 }
 
-/** Map visibility: ALL movie levels appear (so the 12-node path is always visible), except Horror/16+ for junior/school accounts. */
+const CHAIN_PINNED_PRIORITY = ['kung fu panda', 'toy story', 'rango'];
+
+function getChainPinnedRank(title: string): number {
+  const norm = String(title || '').trim().toLowerCase();
+  const idx = CHAIN_PINNED_PRIORITY.findIndex((p) => norm === p || norm.startsWith(p));
+  return idx >= 0 ? idx : CHAIN_PINNED_PRIORITY.length;
+}
+
+/**
+ * Single ordered Cinema chain:
+ *   Kung Fu Panda -> Toy Story -> Rango -> remaining scenes in current admin orderIndex order.
+ */
+export function sortSceneLevelsChain<T extends Pick<ServerSceneLevel, 'title' | 'orderIndex'>>(
+  levels: T[]
+): T[] {
+  return [...levels].sort((a, b) => {
+    const rankA = getChainPinnedRank(a.title);
+    const rankB = getChainPinnedRank(b.title);
+    if (rankA !== rankB) return rankA - rankB;
+    return Number(a.orderIndex || 0) - Number(b.orderIndex || 0);
+  });
+}
+
+/**
+ * Server-side single-chain unlock check:
+ * - First published scene in chain is always unlocked.
+ * - Every later scene requires ALL earlier published scenes in the chain to be completed (>= threshold accuracy).
+ */
+export function isLevelUnlockedInChainServer(
+  level: Pick<ServerSceneLevel, 'id' | 'unlockThreshold'>,
+  orderedPublishedLevels: Array<Pick<ServerSceneLevel, 'id' | 'title' | 'unlockThreshold'>>,
+  progressByLevel: Map<string, { bestAccuracy: number; expertBestAccuracy?: number }>
+): { unlocked: boolean; requiredTitle: string } {
+  const idx = orderedPublishedLevels.findIndex((l) => l.id === level.id);
+  if (idx <= 0) return { unlocked: true, requiredTitle: '' };
+  for (let i = 0; i < idx; i++) {
+    const prev = orderedPublishedLevels[i];
+    const prog = progressByLevel.get(prev.id);
+    const best = Math.max(Number(prog?.bestAccuracy || 0), Number(prog?.expertBestAccuracy || 0));
+    const threshold = Number(prev.unlockThreshold || 70);
+    if (best < threshold) {
+      return { unlocked: false, requiredTitle: prev.title };
+    }
+  }
+  return { unlocked: true, requiredTitle: '' };
+}
+
+/** Map visibility: students ONLY see published ready movie scenes (drafts hidden, Horror/16+ blocked for minors). */
 export function isSceneVisibleOnMap(level: ServerSceneLevel, userLevel: string): boolean {
   if (level.isOriginalPractice) return false;
+  if (!level.published) return false;
+  if (level.status !== 'ready') return false;
+  if (!Array.isArray(level.lines) || level.lines.length === 0) return false;
   if (isSceneRestrictedForUserLevel(level, userLevel)) return false;
   return true;
 }

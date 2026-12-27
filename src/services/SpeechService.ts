@@ -59,6 +59,61 @@ export const VOICE_PROFILES: Record<string, VoiceProfile> = {
     preferFemale: false,
     emotion: 'neutral',
   },
+  judge_meera: {
+    id: 'judge_meera',
+    label: 'Meera (Speaking Mentor)',
+    accent: 'en-IN',
+    neuralVoiceId: 'judge_meera',
+    lang: 'en-IN',
+    pitch: 1.05,
+    rate: 0.96,
+    preferFemale: true,
+    emotion: 'warm',
+  },
+  judge_imran: {
+    id: 'judge_imran',
+    label: 'Imran (Panel Lead & Mentor)',
+    accent: 'en-IN',
+    neuralVoiceId: 'judge_imran',
+    lang: 'en-IN',
+    pitch: 0.86,
+    rate: 0.96,
+    preferFemale: false,
+    emotion: 'calm',
+  },
+  judge_priya: {
+    id: 'judge_priya',
+    label: 'Priya (Career Coach)',
+    accent: 'en-IN',
+    neuralVoiceId: 'judge_priya',
+    lang: 'en-IN',
+    pitch: 1.08,
+    rate: 1.0,
+    preferFemale: true,
+    emotion: 'friendly',
+  },
+  judge_harpreet: {
+    id: 'judge_harpreet',
+    label: 'Harpreet (Public Speaking Chair)',
+    accent: 'en-IN',
+    neuralVoiceId: 'judge_harpreet',
+    lang: 'en-IN',
+    pitch: 0.9,
+    rate: 0.96,
+    preferFemale: false,
+    emotion: 'neutral',
+  },
+  judge_lakshmi: {
+    id: 'judge_lakshmi',
+    label: 'Lakshmi (Senior Educator)',
+    accent: 'en-IN',
+    neuralVoiceId: 'judge_lakshmi',
+    lang: 'en-IN',
+    pitch: 1.1,
+    rate: 0.98,
+    preferFemale: true,
+    emotion: 'warm',
+  },
   npc_warm: {
     id: 'npc_warm',
     label: 'Warm Host',
@@ -158,6 +213,7 @@ export interface SpeakOptions {
   voiceProfileId?: string;
   voiceId?: string;
   emotion?: string;
+  isFixedLine?: boolean;
   onWord?: (word: string, charIdx: number) => void;
   onViseme?: (v: Viseme) => void;
   onEnd?: () => void;
@@ -398,13 +454,14 @@ class SpeechServiceImpl {
           rate: 1.0,
           pitch: opts.pitch,
           emotion: opts.emotion,
+          isFixedLine: opts.isFixedLine,
         }),
       });
       if (token !== this.activeToken) return;
       const contentType = res.headers.get('content-type') || '';
       if (!res.ok || !contentType.startsWith('audio/')) {
         let reason = 'not_configured';
-        let message = 'Natural voice is not ready yet — using captions and browser voice backup.';
+        let message = 'Backup voice active — natural voice is not ready yet.';
         try {
           const payload = (await res.json()) as { reason?: string; message?: string };
           if (payload?.reason) reason = payload.reason;
@@ -438,7 +495,7 @@ class SpeechServiceImpl {
       if ((err as Error)?.name === 'AbortError' || token !== this.activeToken) return;
       this.emitFallbackNotice(
         'error',
-        'Natural voice could not connect right now. Using captions and browser voice backup.'
+        'Backup voice active — natural voice could not connect right now.'
       );
       this.setVoiceMode('browser');
       this.speakWithBrowserBackup(token, text, opts);

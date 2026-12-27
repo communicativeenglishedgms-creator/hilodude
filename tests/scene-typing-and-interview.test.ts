@@ -74,9 +74,9 @@ assert.equal(cinemaSlots.find((s) => s.youtubeVideoId === 'hPI0sQ_y9Nw')?.embedS
 assert.equal(cinemaSlots.find((s) => s.youtubeVideoId === '1c49MzF2FRg')?.embedStatus, 'failed');
 assert.equal(cinemaSlots.filter((s) => s.embedStatus === 'ok').length, 10);
 
-// All 12 appear on map for college, Horror/16+ hidden for junior/school
-assert.equal(SERVER_SEED_SCENE_LEVELS.filter((s) => isSceneVisibleOnMap(s, 'college')).length, 12);
-assert.ok(SERVER_SEED_SCENE_LEVELS.filter((s) => isSceneVisibleOnMap(s, 'junior')).length < 12);
+// Drafts are hidden from students (requirement D); published scenes respect age restriction
+assert.equal(SERVER_SEED_SCENE_LEVELS.filter((s) => isSceneVisibleOnMap(s, 'college')).length, 0);
+assert.equal(SERVER_SEED_SCENE_LEVELS.filter((s) => isSceneVisibleOnMap(s, 'junior')).length, 0);
 assert.equal(isSceneVisibleOnMap(SERVER_SEED_SCENE_LEVELS.find((s) => s.youtubeVideoId === 'JhMWopjJiI8')!, 'junior'), false);
 
 // 3. Server-side gating: drafts, invalid segments, and Horror/16+ blocked for junior/school
@@ -169,13 +169,14 @@ assert.ok(computeCharAccuracy(100, 0, 0, 0) === 100);
 assert.ok(computeCharAccuracy(100, 10, 2, 0) < 100);
 assert.notEqual(pickPraiseWord(1, 0), pickPraiseWord(2, 0));
 
-const anim1 = cinemaSlots.find((s) => s.title === 'Toy Story')!;
-const anim2 = cinemaSlots.find((s) => s.title === 'Kung Fu Panda')!;
-const fam1 = cinemaSlots.find((s) => s.title === 'Home Alone')!;
-// First level of EACH genre is unlocked independently
-assert.equal(isLevelUnlocked(anim1, cinemaSlots, {}), true);
-assert.equal(isLevelUnlocked(fam1, cinemaSlots, {}), true);
-assert.equal(isLevelUnlocked(anim2, cinemaSlots, {}), false);
+const pubChain = cinemaSlots.map((s) => ({ ...s, published: true, status: 'ready' as const }));
+const anim1 = pubChain.find((s) => s.title === 'Kung Fu Panda')!;
+const anim2 = pubChain.find((s) => s.title === 'Toy Story')!;
+const fam1 = pubChain.find((s) => s.title === 'Home Alone')!;
+// Single chain skipping drafts: Kung Fu Panda -> Toy Story -> Rango -> rest by orderIndex
+assert.equal(isLevelUnlocked(anim1, pubChain, {}), true);
+assert.equal(isLevelUnlocked(anim2, pubChain, {}), false);
+assert.equal(isLevelUnlocked(fam1, pubChain, {}), false);
 const progressMap = {
   [anim1.id]: {
     levelId: anim1.id,
@@ -190,7 +191,7 @@ const progressMap = {
     updatedAt: '2026-12-25T00:00:00Z',
   },
 };
-assert.equal(isLevelUnlocked(anim2, cinemaSlots, progressMap), true);
+assert.equal(isLevelUnlocked(anim2, pubChain, progressMap), true);
 
 const topMissed = extractTopMissedWords(['station', 'ticket', 'station', 'morning']);
 assert.equal(topMissed[0], 'station');

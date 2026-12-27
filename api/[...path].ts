@@ -8,7 +8,7 @@ import { getLibsqlDb } from '../server/libsqlAdapter.js';
 import type { ApiEnv, DbClient } from '../server/dbTypes.js';
 
 export const config = {
-  maxDuration: 10,
+  maxDuration: 30,
 };
 
 function safeErrorMessage(err: unknown): string {
@@ -248,6 +248,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       TURSO_AUTH_TOKEN: dbToken || undefined,
       AUTH_SECRET: process.env.AUTH_SECRET,
       ADMIN_PASSCODE: process.env.ADMIN_PASSCODE,
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+      GEMINI_MODEL: process.env.GEMINI_MODEL,
       AI_PROVIDER: process.env.AI_PROVIDER,
       AI_API_KEY: process.env.AI_API_KEY,
       AI_BASE_URL: process.env.AI_BASE_URL,
@@ -261,6 +263,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       FISH_VOICE_ANANYA: process.env.FISH_VOICE_ANANYA,
       FISH_VOICE_ROHAN: process.env.FISH_VOICE_ROHAN,
       FISH_VOICE_NANDHINI: process.env.FISH_VOICE_NANDHINI,
+      FISH_VOICE_KARTHIK: process.env.FISH_VOICE_KARTHIK,
+      FISH_VOICE_MEERA: process.env.FISH_VOICE_MEERA,
+      FISH_VOICE_IMRAN: process.env.FISH_VOICE_IMRAN,
+      FISH_VOICE_PRIYA: process.env.FISH_VOICE_PRIYA,
+      FISH_VOICE_HARPREET: process.env.FISH_VOICE_HARPREET,
+      FISH_VOICE_LAKSHMI: process.env.FISH_VOICE_LAKSHMI,
       FISH_VOICE_NPC_WARM: process.env.FISH_VOICE_NPC_WARM,
       FISH_VOICE_NPC_CRISP: process.env.FISH_VOICE_NPC_CRISP,
       FISH_VOICES: Object.fromEntries(
@@ -301,8 +309,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     const contentType = webRes.headers.get('content-type') || '';
     if (contentType.startsWith('audio/') || contentType.startsWith('application/octet-stream')) {
-      const arrBuf = await webRes.arrayBuffer();
-      res.end(Buffer.from(arrBuf));
+      if (webRes.body && typeof (webRes.body as ReadableStream<Uint8Array>).getReader === 'function' && typeof res.write === 'function') {
+        const reader = webRes.body.getReader();
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value && value.byteLength > 0) {
+              res.write(Buffer.from(value));
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        res.end();
+      } else {
+        const arrBuf = await webRes.arrayBuffer();
+        res.end(Buffer.from(arrBuf));
+      }
     } else {
       const text = await webRes.text();
       if (typeof res.end === 'function') {

@@ -10,6 +10,7 @@ import {
   synthesizeSpeechWithFallback,
 } from '../server/aiAdapter.ts';
 import { JUDGES } from '../src/constants/config.ts';
+import { SIDE_CHARACTER_META } from '../src/components/Avatar/SideCharacters.tsx';
 import { getOrderedScenarios, getScenarioUnlockStatus } from '../src/constants/scenarios.ts';
 import { STUDIO_FEATURES } from '../src/components/SpeakingStudio/SpeakingStudioHub.tsx';
 
@@ -30,6 +31,7 @@ assert.ok(envExample.includes('FISH_AUDIO_MODEL='), '.env.example must include F
 assert.ok(envExample.includes('FISH_VOICE_ANANYA='), '.env.example must include FISH_VOICE_ANANYA');
 assert.ok(envExample.includes('FISH_VOICE_ROHAN='), '.env.example must include FISH_VOICE_ROHAN');
 assert.ok(envExample.includes('FISH_VOICE_NANDHINI='), '.env.example must include FISH_VOICE_NANDHINI');
+assert.ok(envExample.includes('FISH_VOICE_KARTHIK='), '.env.example must include FISH_VOICE_KARTHIK');
 
 const grepClientGemini = execSync(
   `grep -rnIE 'GEMINI_API_KEY|@google/genai|generativelanguage|AIza' src || true`,
@@ -75,12 +77,52 @@ const capsFishReady = getCapabilities({
   FISH_VOICE_ANANYA: 'voice-ananya',
   FISH_VOICE_ROHAN: 'voice-rohan',
   FISH_VOICE_NANDHINI: 'voice-nandhini',
+  FISH_VOICE_KARTHIK: 'voice-karthik',
 });
 assert.equal(capsFishReady.tts.enabled, true);
 assert.equal(capsFishReady.tts.provider, 'fish_audio');
 assert.equal(capsFishReady.tts.mode, 'neural');
 assert.equal(resolveFishVoiceId({ FISH_VOICE_NANDHINI: 'vid-n' }, 'judge_prof'), 'vid-n');
 assert.equal(resolveFishVoiceId({}, 'judge_prof'), '', 'Must never return a guessed voice ID');
+
+// All 9 interviewers and 20 scenario NPCs must resolve to distinct voice IDs (including judge_karthik vs guide_karthik)
+const localServerSrc = readRel('server.ts');
+const vercelApiSrc = readRel('api/[...path].ts');
+for (const k of ['FISH_VOICE_KARTHIK', 'FISH_VOICE_MEERA', 'FISH_VOICE_IMRAN', 'FISH_VOICE_PRIYA', 'FISH_VOICE_HARPREET', 'FISH_VOICE_LAKSHMI']) {
+  assert.ok(localServerSrc.includes(`${k}: process.env.${k}`), `server.ts must forward ${k}`);
+  assert.ok(vercelApiSrc.includes(`${k}: process.env.${k}`), `api/[...path].ts must forward ${k}`);
+}
+const allNpcVoices: Record<string, string> = {};
+for (const [npcId, meta] of Object.entries(SIDE_CHARACTER_META)) {
+  allNpcVoices[meta.voiceEnvKey] = `vid-${npcId}`;
+}
+const fullFishEnv = {
+  FISH_VOICE_ANANYA: 'vid-ananya',
+  FISH_VOICE_ROHAN: 'vid-rohan',
+  FISH_VOICE_NANDHINI: 'vid-nandhini',
+  FISH_VOICE_KARTHIK: 'vid-judge-karthik',
+  FISH_VOICE_MEERA: 'vid-meera',
+  FISH_VOICE_IMRAN: 'vid-imran',
+  FISH_VOICE_PRIYA: 'vid-priya',
+  FISH_VOICE_HARPREET: 'vid-harpreet',
+  FISH_VOICE_LAKSHMI: 'vid-lakshmi',
+  FISH_VOICES: allNpcVoices,
+};
+const resolvedAll = [
+  ...Object.keys(JUDGES).map((id) => resolveFishVoiceId(fullFishEnv, id)),
+  ...Object.keys(SIDE_CHARACTER_META).map((id) => resolveFishVoiceId(fullFishEnv, id)),
+];
+assert.equal(new Set(resolvedAll).size, resolvedAll.length, 'Every interviewer and scenario character must resolve to a distinct Fish Audio voice ID');
+assert.notEqual(
+  resolveFishVoiceId(fullFishEnv, 'judge_karthik'),
+  resolveFishVoiceId(fullFishEnv, 'guide_karthik'),
+  'Interviewer Karthik and Tourist Info Guide Karthik must use distinct voices'
+);
+assert.equal(
+  resolveFishVoiceId({ FISH_VOICE_ANANYA: 'vid-female', FISH_VOICE_ROHAN: 'vid-male' }, 'raju_grocer'),
+  'vid-male',
+  'Male scenario characters without a dedicated voice must fall back to a male voice'
+);
 
 const scrubbed = scrubPersonalInfoForTts('Hello Aarav Kumar, call me at 9876543210 or aarav@example.com PIN 1234', 'Aarav Kumar');
 assert.ok(!scrubbed.includes('Aarav'), `Learner name must be scrubbed: ${scrubbed}`);

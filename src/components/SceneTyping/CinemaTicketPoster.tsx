@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-export type CinemaMode = 'watch' | 'type_along' | 'fill_gap' | 'speak' | 'challenge';
+export type CinemaMode = 'type_along' | 'challenge';
 
 export const CINEMA_MODE_OPTIONS: Array<{
   id: CinemaMode;
@@ -8,12 +8,15 @@ export const CINEMA_MODE_OPTIONS: Array<{
   shortDesc: string;
   apiMode: 'easy' | 'expert';
 }> = [
-  { id: 'watch', label: 'Watch first', shortDesc: 'Full clip with subtitles', apiMode: 'easy' },
   { id: 'type_along', label: 'Type along', shortDesc: 'Full line lights up', apiMode: 'easy' },
-  { id: 'fill_gap', label: 'Fill the gap', shortDesc: 'Type missing words', apiMode: 'easy' },
-  { id: 'speak', label: 'Speak the line', shortDesc: 'Read aloud with mic', apiMode: 'easy' },
   { id: 'challenge', label: 'Challenge', shortDesc: 'No hints · +40% XP', apiMode: 'expert' },
 ];
+
+export function normalizeCinemaMode(raw?: string | null): CinemaMode {
+  const val = String(raw || '').trim().toLowerCase();
+  if (val === 'challenge' || val === 'expert') return 'challenge';
+  return 'type_along';
+}
 
 export function cinemaModeToApiMode(m: CinemaMode): 'easy' | 'expert' {
   return m === 'challenge' ? 'expert' : 'easy';

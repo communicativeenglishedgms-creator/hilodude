@@ -201,23 +201,61 @@ export function getBlankPercentForDensity(
   return fallbackPercent;
 }
 
-/** Unlocking runs within each genre: the first level in each genre is always open. */
+const CHAIN_PINNED_PRIORITY = ['kung fu panda', 'toy story', 'rango'];
+
+function getChainPinnedRank(title: string): number {
+  const norm = String(title || '').trim().toLowerCase();
+  const idx = CHAIN_PINNED_PRIORITY.findIndex((p) => norm === p || norm.startsWith(p));
+  return idx >= 0 ? idx : CHAIN_PINNED_PRIORITY.length;
+}
+
+/** Single ordered Cinema chain: Kung Fu Panda -> Toy Story -> Rango -> remaining published scenes by orderIndex. */
+export function sortSceneLevelsChain<T extends Pick<SceneLevel, 'title' | 'orderIndex'>>(levels: T[]): T[] {
+  return [...levels].sort((a, b) => {
+    const rankA = getChainPinnedRank(a.title);
+    const rankB = getChainPinnedRank(b.title);
+    if (rankA !== rankB) return rankA - rankB;
+    return Number(a.orderIndex || 0) - Number(b.orderIndex || 0);
+  });
+}
+
+export function getLevelLockInfo(
+  level: SceneLevel,
+  allLevels: SceneLevel[],
+  progressByLevel: Record<string, SceneProgressRecord | undefined>
+): { unlocked: boolean; requiredTitle: string; message: string } {
+  if (level.isOriginalPractice) return { unlocked: true, requiredTitle: '', message: '' };
+  const ordered = sortSceneLevelsChain(
+    allLevels.filter((l) => !l.isOriginalPractice && l.published && l.status === 'ready')
+  );
+  const pos = ordered.findIndex((l) => l.id === level.id);
+  if (pos <= 0) return { unlocked: true, requiredTitle: '', message: '' };
+  for (let i = 0; i < pos; i++) {
+    const prev = ordered[i];
+    const prevProg = progressByLevel[prev.id];
+    const best = Math.max(
+      Number(prevProg?.bestAccuracy || 0),
+      Number(prevProg?.expertBestAccuracy || 0)
+    );
+    const threshold = prev.unlockThreshold || UNLOCK_ACCURACY_THRESHOLD;
+    if (best < threshold) {
+      return {
+        unlocked: false,
+        requiredTitle: prev.title,
+        message: `Finish ${prev.title} first`,
+      };
+    }
+  }
+  return { unlocked: true, requiredTitle: '', message: '' };
+}
+
+/** Single-chain unlocking across all published scenes (skips drafts). */
 export function isLevelUnlocked(
   level: SceneLevel,
   allLevels: SceneLevel[],
   progressByLevel: Record<string, SceneProgressRecord | undefined>
 ): boolean {
-  if (level.isOriginalPractice) return true;
-  const genreKey = String(level.genre || '').toLowerCase();
-  const sameGenre = allLevels
-    .filter((l) => !l.isOriginalPractice && String(l.genre || '').toLowerCase() === genreKey)
-    .sort((a, b) => a.orderIndex - b.orderIndex);
-  const pos = sameGenre.findIndex((l) => l.id === level.id);
-  if (pos <= 0) return true;
-  const prev = sameGenre[pos - 1];
-  const prevProg = progressByLevel[prev.id];
-  if (!prevProg) return false;
-  return prevProg.bestAccuracy >= (prev.unlockThreshold || UNLOCK_ACCURACY_THRESHOLD);
+  return getLevelLockInfo(level, allLevels, progressByLevel).unlocked;
 }
 
 /** Check a typed key against the expected target letter (case-insensitive, straight/curly safe). */

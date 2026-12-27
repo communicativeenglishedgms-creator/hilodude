@@ -197,6 +197,7 @@ export const JUDGES: Record<JudgeId, JudgeMeta> = {
     department: 'Humanities Interview Board',
     voicePitch: 1.05,
     voiceRate: 0.96,
+    voiceEnvKey: 'FISH_VOICE_MEERA',
   },
   judge_imran: {
     id: 'judge_imran',
@@ -205,6 +206,7 @@ export const JUDGES: Record<JudgeId, JudgeMeta> = {
     department: 'Executive Speaking Forum',
     voicePitch: 0.86,
     voiceRate: 0.96,
+    voiceEnvKey: 'FISH_VOICE_IMRAN',
   },
   judge_priya: {
     id: 'judge_priya',
@@ -213,6 +215,7 @@ export const JUDGES: Record<JudgeId, JudgeMeta> = {
     department: 'Career Readiness Panel',
     voicePitch: 1.08,
     voiceRate: 1.0,
+    voiceEnvKey: 'FISH_VOICE_PRIYA',
   },
   judge_harpreet: {
     id: 'judge_harpreet',
@@ -221,6 +224,7 @@ export const JUDGES: Record<JudgeId, JudgeMeta> = {
     department: 'Oral Fluency Committee',
     voicePitch: 0.9,
     voiceRate: 0.96,
+    voiceEnvKey: 'FISH_VOICE_HARPREET',
   },
   judge_lakshmi: {
     id: 'judge_lakshmi',
@@ -229,6 +233,7 @@ export const JUDGES: Record<JudgeId, JudgeMeta> = {
     department: 'Young Scholars Panel',
     voicePitch: 1.1,
     voiceRate: 0.98,
+    voiceEnvKey: 'FISH_VOICE_LAKSHMI',
   },
 };
 

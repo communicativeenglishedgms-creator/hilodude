@@ -8,8 +8,6 @@ import {
   Flag,
   Globe,
   Lightbulb,
-  Mic,
-  MicOff,
   Pause,
   Play,
   RotateCcw,
@@ -32,12 +30,12 @@ import {
   mapYouTubeError,
   type YouTubePlayerLike,
 } from '@/src/services/VideoPlayerAdapter';
-import { isSpeechRecognitionSupported, SpeechService } from '@/src/services/SpeechService';
 import {
   CINEMA_MODE_OPTIONS,
   cinemaModeToApiMode,
   loadSavedCinemaWords,
   lookupCinemaWord,
+  normalizeCinemaMode,
   saveCinemaWord,
   type CinemaMode,
 } from './CinemaTicketPoster';
@@ -91,23 +89,6 @@ function buildInlineTokens(
   cinemaMode: CinemaMode
 ): InlineToken[] {
   const words = String(line.text || '').trim().split(/\s+/).filter(Boolean);
-
-  if (cinemaMode === 'watch') {
-    return words.map((raw, wordIndex) => {
-      const prefixMatch = raw.match(/^[^a-zA-Z0-9]+/);
-      const suffixMatch = raw.match(/[^a-zA-Z0-9]+$/);
-      const prefixPunct = prefixMatch ? prefixMatch[0] : '';
-      const suffixPunct = suffixMatch && suffixMatch[0].length < raw.length ? suffixMatch[0] : '';
-      return {
-        wordIndex,
-        raw,
-        clean: normalizeWordLetters(raw),
-        isBlank: false,
-        prefixPunct,
-        suffixPunct,
-      };
-    });
-  }
 
   if (cinemaMode === 'type_along') {
     // Every word is visible as full subtitles and lights up letter by letter as typed
@@ -182,8 +163,11 @@ export function SceneTypingStage({
 
   const isWeakReplay = Boolean(Array.isArray(weakLineIndices) && weakLineIndices.length > 0 && activeLines.length < level.lines.length);
 
-  const defaultCinemaMode: CinemaMode =
-    initialCinemaMode || (initialMode === 'expert' ? 'challenge' : 'fill_gap');
+  const defaultCinemaMode: CinemaMode = initialCinemaMode
+    ? normalizeCinemaMode(initialCinemaMode)
+    : initialMode === 'expert'
+      ? 'challenge'
+      : 'type_along';
 
   const startIdx =
     !previewMode &&
@@ -222,11 +206,6 @@ export function SceneTypingStage({
   const [savedWordSet, setSavedWordSet] = useState<Set<string>>(
     () => new Set(loadSavedCinemaWords().map((w) => w.word.toLowerCase()))
   );
-
-  // Speak mode state
-  const [micListening, setMicListening] = useState(false);
-  const [spokenText, setSpokenText] = useState('');
-  const [micNotice, setMicNotice] = useState('');
 
   const [typedByWord, setTypedByWord] = useState<Record<number, string>>(() => {
     if (previewMode || isWeakReplay || !initialResume?.resumeDraftJson) return {};
@@ -341,12 +320,10 @@ export function SceneTypingStage({
     return null;
   }, [blankTokens, typedByWord]);
 
-  const lineCompleted = Boolean(
-    currentLine && (cinemaMode === 'watch' || (blankTokens.length > 0 && cursor === null))
-  );
+  const lineCompleted = Boolean(currentLine && blankTokens.length > 0 && cursor === null);
   const progressPct =
     activeLines.length > 0
-      ? Math.min(100, Math.round(((lineIndex + (lineCompleted && cinemaMode !== 'watch' ? 1 : 0)) / activeLines.length) * 100))
+      ? Math.min(100, Math.round(((lineIndex + (lineCompleted ? 1 : 0)) / activeLines.length) * 100))
       : 0;
 
   const liveWpm = computeWpm(totalChars, activeTypingMs);
@@ -381,7 +358,6 @@ export function SceneTypingStage({
         window.clearTimeout(autoAdvanceTimerRef.current);
       }
       clearIntroTimers();
-      SpeechService.stopListening();
     };
   }, [clearIntroTimers]);
 
@@ -400,11 +376,10 @@ export function SceneTypingStage({
   }, []);
 
   const focusInput = useCallback(() => {
-    if (cinemaMode === 'watch') return;
     window.setTimeout(() => {
       hiddenInputRef.current?.focus({ preventScroll: true });
     }, 20);
-  }, [cinemaMode]);
+  }, []);
 
   const getPlayerTime = useCallback((): number | null => {
     try {
@@ -620,8 +595,6 @@ export function SceneTypingStage({
   const finishLevel = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    SpeechService.stopListening();
-    setMicListening(false);
     if (autoAdvanceTimerRef.current !== null) {
       window.clearTimeout(autoAdvanceTimerRef.current);
       autoAdvanceTimerRef.current = null;
@@ -629,10 +602,7 @@ export function SceneTypingStage({
     pausePlayback('system');
     const s = statsRef.current;
     const durationSec = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
-    const accuracy =
-      cinemaMode === 'watch'
-        ? 100
-        : computeCharAccuracy(s.totalChars, s.wrongChars, s.hintsUsed, s.skippedChars);
+    const accuracy = computeCharAccuracy(s.totalChars, s.wrongChars, s.hintsUsed, s.skippedChars);
     const wpm = computeWpm(s.totalChars, activeTypingMsRef.current);
     onComplete({
       mode,
@@ -648,7 +618,7 @@ export function SceneTypingStage({
       weakLineIndices: s.weakLines,
       durationSec,
     });
-  }, [cinemaMode, mode, onComplete, pausePlayback]);
+  }, [mode, onComplete, pausePlayback]);
 
   const loadLine = useCallback(
     (nextIdx: number, seekAndPlay: boolean) => {
@@ -656,10 +626,6 @@ export function SceneTypingStage({
         finishLevel();
         return;
       }
-      SpeechService.stopListening();
-      setMicListening(false);
-      setSpokenText('');
-      setMicNotice('');
       setSelectedWord(null);
       setLineIndex(nextIdx);
       lineIndexRef.current = nextIdx;
@@ -693,7 +659,7 @@ export function SceneTypingStage({
       if (!line) return;
       const upcoming = activeLines[idx + 1];
 
-      if (cinemaMode === 'watch' || lineCompletedRef.current) {
+      if (lineCompletedRef.current) {
         if (upcoming) {
           if (effectiveSec >= upcoming.startSec - 0.05) {
             loadLine(idx + 1, false);
@@ -710,7 +676,7 @@ export function SceneTypingStage({
       }
     }, 40);
     return () => window.clearInterval(timer);
-  }, [activeLines, cinemaMode, finishLevel, focusInput, getPlayerTime, loadLine, pausePlayback, timingOffsetSec]);
+  }, [activeLines, finishLevel, focusInput, getPlayerTime, loadLine, pausePlayback, timingOffsetSec]);
 
   // Persist resume state only after user interaction
   useEffect(() => {
@@ -776,7 +742,6 @@ export function SceneTypingStage({
 
   const handleTypedChar = useCallback(
     (rawChar: string) => {
-      if (cinemaMode === 'watch') return;
       if (!currentLine || !cursor || lineCompletedRef.current || finishedRef.current) return;
       if (rawChar.length !== 1 || !/[a-zA-Z0-9]/.test(rawChar)) return;
 
@@ -825,7 +790,6 @@ export function SceneTypingStage({
     },
     [
       blankTokens,
-      cinemaMode,
       combo,
       currentLine,
       cursor,
@@ -839,69 +803,6 @@ export function SceneTypingStage({
       typedByWord,
     ]
   );
-
-  // Speak mode: listen and check spoken words against target blank words
-  const toggleMicSpeak = useCallback(() => {
-    if (!currentLine) return;
-    if (micListening) {
-      SpeechService.stopListening();
-      setMicListening(false);
-      return;
-    }
-    if (!isSpeechRecognitionSupported()) {
-      setMicNotice('Mic speech check is not supported on this browser — you can type the letters instead.');
-      focusInput();
-      return;
-    }
-    pausePlayback('manual');
-    setMicNotice('');
-    setSpokenText('');
-    const started = SpeechService.startListening({
-      lang: 'en-IN',
-      onTranscript: (finalText, interim) => {
-        const combined = `${finalText} ${interim}`.trim();
-        setSpokenText(combined);
-        const spokenWords = combined
-          .toLowerCase()
-          .replace(/[^a-z0-9\s]/g, ' ')
-          .split(/\s+/)
-          .filter(Boolean);
-        const spokenSet = new Set(spokenWords);
-        setTypedByWord((prev) => {
-          const next = { ...prev };
-          let newlyFilled = 0;
-          for (const tok of blankTokens) {
-            if (spokenSet.has(tok.clean.toLowerCase())) {
-              if ((next[tok.wordIndex] || '').length < tok.clean.length) {
-                newlyFilled += tok.clean.length - (next[tok.wordIndex] || '').length;
-                next[tok.wordIndex] = tok.clean;
-              }
-            }
-          }
-          if (newlyFilled > 0) {
-            setTotalChars((c) => c + newlyFilled);
-            setScore((s) => s + newlyFilled * 8);
-            const allDone = blankTokens.every((t) => (next[t.wordIndex] || '').length >= t.clean.length);
-            if (allDone) {
-              SpeechService.stopListening();
-              setMicListening(false);
-              triggerLineCompleted(combo + 1);
-            }
-          }
-          return next;
-        });
-      },
-      onError: (err) => {
-        setMicNotice(`Mic issue (${err}). You can type the letters below anytime.`);
-        setMicListening(false);
-      },
-      onEnd: () => setMicListening(false),
-    });
-    setMicListening(started);
-    if (!started) {
-      setMicNotice('Could not open the microphone. Please type the letters instead.');
-    }
-  }, [blankTokens, combo, currentLine, focusInput, micListening, pausePlayback, triggerLineCompleted]);
 
   const handleReplay = useCallback(() => {
     if (!currentLine) return;
@@ -963,7 +864,6 @@ export function SceneTypingStage({
   }, [activeLines.length, finishLevel, lineIndex, loadLine]);
 
   const handleHint = useCallback(() => {
-    if (cinemaMode === 'watch') return;
     if (!currentLine || !cursor || lineCompletedRef.current || finishedRef.current) return;
     const expected = cursor.token.clean[cursor.charIndex];
     if (!expected) return;
@@ -988,7 +888,7 @@ export function SceneTypingStage({
       triggerLineCompleted(0);
     }
     focusInput();
-  }, [blankTokens, cinemaMode, currentLine, cursor, focusInput, hintsUsed, recordWeakLine, triggerLineCompleted, typedByWord]);
+  }, [blankTokens, currentLine, cursor, focusInput, hintsUsed, recordWeakLine, triggerLineCompleted, typedByWord]);
 
   const handleFlagMistimed = useCallback(async () => {
     if (!currentLine || !onFlagLine || flagBusy || flaggedLines[currentLine.id]) return;
@@ -1046,7 +946,7 @@ export function SceneTypingStage({
       if (e.target === hiddenInputRef.current) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === ' ') {
-        if (!hasStarted || lineCompletedRef.current || cinemaMode === 'watch') {
+        if (!hasStarted || lineCompletedRef.current) {
           e.preventDefault();
           handleTogglePlayPause();
         }
@@ -1059,13 +959,11 @@ export function SceneTypingStage({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cinemaMode, handleHint, handleReplay, handleSlowReplay, handleTogglePlayPause, handleTypedChar, hasStarted]);
+  }, [handleHint, handleReplay, handleSlowReplay, handleTogglePlayPause, handleTypedChar, hasStarted]);
 
   const handleCinemaModeSwitch = useCallback(
     (nextMode: CinemaMode) => {
       if (nextMode === cinemaMode) return;
-      SpeechService.stopListening();
-      setMicListening(false);
       setCinemaMode(nextMode);
       setTypedByWord({});
       setShowTranslation(cinemaModeToApiMode(nextMode) === 'easy');
@@ -1078,7 +976,7 @@ export function SceneTypingStage({
   const canShowTranslation =
     showTranslation &&
     lang !== 'off' &&
-    (mode === 'easy' || lineCompleted || cinemaMode === 'watch') &&
+    (mode === 'easy' || lineCompleted) &&
     Boolean(currentLine?.translations?.[lang]);
   const activeTranslation = canShowTranslation ? currentLine?.translations?.[lang] || '' : '';
 
@@ -1138,7 +1036,6 @@ export function SceneTypingStage({
             onClick={(e) => {
               e.stopPropagation();
               pausePlayback('system');
-              SpeechService.stopListening();
               onExit();
             }}
             aria-label="Close cinema player"
@@ -1152,11 +1049,6 @@ export function SceneTypingStage({
           {isWeakReplay && (
             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30 shrink-0">
               Weak Lines
-            </span>
-          )}
-          {previewMode && (
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 shrink-0">
-              Preview
             </span>
           )}
         </div>
@@ -1314,7 +1206,7 @@ export function SceneTypingStage({
             <span>
               Line {lineIndex + 1} / {activeLines.length}
             </span>
-            <span>{cinemaMode === 'watch' ? 'Watching' : `${liveWpm} WPM · ${liveAccuracy}%`}</span>
+            <span>{liveWpm} WPM · {liveAccuracy}%</span>
             <span>
               {formatClockSec(elapsedDisplaySec)} / {formatClockSec(totalDurationSec)}
             </span>
@@ -1380,32 +1272,15 @@ export function SceneTypingStage({
             <span>0.75×</span>
           </button>
 
-          {cinemaMode !== 'watch' && (
-            <button
-              type="button"
-              onClick={handleHint}
-              aria-label="Hint letter"
-              title="Hint (Ctrl+H)"
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-amber-300 flex items-center justify-center cursor-pointer"
-            >
-              <Lightbulb className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {cinemaMode === 'speak' && (
-            <button
-              type="button"
-              onClick={toggleMicSpeak}
-              className={`h-8 px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer ${
-                micListening
-                  ? 'bg-rose-500 text-white animate-pulse'
-                  : 'bg-teal-500 hover:bg-teal-400 text-slate-950'
-              }`}
-            >
-              {micListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-              {micListening ? 'Listening…' : 'Speak line'}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleHint}
+            aria-label="Hint letter"
+            title="Hint (Ctrl+H)"
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-amber-300 flex items-center justify-center cursor-pointer"
+          >
+            <Lightbulb className="w-3.5 h-3.5" />
+          </button>
 
           <span className="h-4 w-px bg-white/15 mx-0.5 hidden sm:inline-block" />
 
@@ -1550,14 +1425,9 @@ export function SceneTypingStage({
               {activeTranslation}
             </p>
           )}
-          {cinemaMode === 'speak' && (spokenText || micNotice) && (
-            <p className="text-xs text-center max-w-md px-3 text-amber-200">
-              {micNotice || `Heard: "${spokenText}"`}
-            </p>
-          )}
           {!selectedWord && waitingAtEnd && !lineCompleted && (
             <p className="text-xs text-amber-300/90 text-center">
-              Paused at line end — {cinemaMode === 'speak' ? 'speak or type to continue.' : 'type the glowing letters to continue.'}
+              Paused at line end — type the glowing letters to continue.
             </p>
           )}
 

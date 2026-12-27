@@ -96,6 +96,29 @@ export interface FinalizeReportAIResult {
   nextPractice: string[];
 }
 
+export interface EvaluateInterviewEndResult {
+  available: boolean;
+  limitReached?: boolean;
+  pendingAiReview?: boolean;
+  usedToday?: number;
+  dailyLimit?: number;
+  source: 'provider' | 'scripted';
+  message?: string;
+  overallScore?: number;
+  coachSummary?: string;
+  strengths?: string[];
+  weaknesses?: string[];
+  tips?: ReportTip[];
+  nextPractice?: string[];
+  turns?: Array<{
+    turnIndex: number;
+    score: number;
+    note: string;
+    mistakes: Array<{ original: string; corrected: string; explanation: string; type: string }>;
+    modelAnswer: string;
+  }>;
+}
+
 export interface CameraObsResult {
   eyeContact: 'good' | 'fair' | 'away';
   posture: 'upright' | 'slouching' | 'leaning';
@@ -325,9 +348,7 @@ export const AIService = {
     };
   },
 
-  async getHint(question: string, level?: StudentLevel): Promise<string> {
-    const r = await callProxy<{ text?: string; available?: boolean }>('hint', { question }, 7000);
-    if (r?.text) return r.text;
+  async getHint(_question: string, level?: StudentLevel): Promise<string> {
     if (level === 'junior') {
       return 'Try starting with: "I really like..." and give one clear reason.';
     }
@@ -389,6 +410,45 @@ export const AIService = {
       return remote;
     }
     return null;
+  },
+
+  /**
+   * Single end-of-interview Gemini call grading ALL answers together.
+   * Respects the editable per-user daily limit (default 2/day). Never throws.
+   */
+  async evaluateInterviewEnd(payload: {
+    track: string;
+    level: StudentLevel;
+    turns: Array<{ turnIndex: number; question: string; answer: string; skipped: boolean }>;
+  }): Promise<EvaluateInterviewEndResult> {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 20000);
+    try {
+      const res = await fetch('/api/ai', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(),
+        body: JSON.stringify({ action: 'evaluate-interview', payload }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        setAiSource('scripted');
+        return { available: false, pendingAiReview: true, source: 'scripted' };
+      }
+      const data = (await res.json()) as EvaluateInterviewEndResult;
+      setAiSource(data?.available && data?.source === 'provider' ? 'provider' : 'scripted');
+      return {
+        ...data,
+        available: Boolean(data?.available),
+        pendingAiReview: Boolean(data?.pendingAiReview ?? !data?.available),
+        source: data?.available && data?.source === 'provider' ? 'provider' : 'scripted',
+      };
+    } catch {
+      setAiSource('scripted');
+      return { available: false, pendingAiReview: true, source: 'scripted' };
+    } finally {
+      window.clearTimeout(timer);
+    }
   },
 
   // Camera frames are NEVER uploaded to any server or third-party AI.

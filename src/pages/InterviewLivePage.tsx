@@ -36,6 +36,7 @@ import { InterviewPictureCard } from '@/src/components/InterviewRoom/InterviewPi
 import {
   buildInterviewerReply,
   createInterviewEngineState,
+  generateAnswerAwareFollowUp,
   interviewEngineReducer,
   loadRecentQuestionHistory,
   recordSessionQuestionHistory,
@@ -46,7 +47,13 @@ import {
 import type { SoundCueType } from '@/src/components/Avatar/GestureScheduler';
 import { useAppStore } from '@/src/store/useAppStore';
 import { DataService } from '@/src/services/DataService';
-import { AIService, getLastAiSource, onAiSourceChange, type AiSourceMode } from '@/src/services/AIService';
+import {
+  AIService,
+  getLastAiSource,
+  onAiSourceChange,
+  preClassifyInterviewAnswer,
+  type AiSourceMode,
+} from '@/src/services/AIService';
 import { AmbienceService } from '@/src/services/AmbienceService';
 import { SpeechService, isSpeechRecognitionSupported, type VoiceMode } from '@/src/services/SpeechService';
 import {
@@ -147,7 +154,7 @@ export function InterviewLivePage() {
   const [latestAttempt, setLatestAttempt] = useState<{ question: string; text: string; wordCount: number; fillers: number } | null>(null);
   const [showCompare, setShowCompare] = useState(false);
 
-  const [, setVoiceMode] = useState<VoiceMode>(() => SpeechService.getVoiceMode());
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>(() => SpeechService.getVoiceMode());
   const [voiceNotice, setVoiceNotice] = useState<{ reason: string; message: string } | null>(() =>
     SpeechService.getLastFallbackNotice()
   );
@@ -297,6 +304,7 @@ export function InterviewLivePage() {
         voiceProfileId: judgeId,
         pitch: judge.voicePitch,
         rate: slow ? 0.78 : judge.voiceRate || 1.0,
+        isFixedLine: true,
         preferFemale:
           judgeId === 'judge_female' ||
           judgeId === 'judge_prof' ||
@@ -500,33 +508,80 @@ export function InterviewLivePage() {
       previousScore: prevScore,
     });
 
-    // Show instant report in <1s
+    // Show instant report immediately (<1s) with local rule-based scoring
     recordWinOutcome(instant.overallScore >= 75, 'English Interview');
     setActiveReport(instant);
     setResumableInterview(null);
     setRoute('report');
 
-    // Run fast single aggregation call (<10s) & save to DB
-    const avgTurnScore = finalTurns.filter((t) => t.evalJson).length
-      ? Number(
-          (
-            finalTurns.reduce((a, t) => a + (t.evalJson?.score || 0), 0) /
-            finalTurns.filter((t) => t.evalJson).length
-          ).toFixed(1)
-        )
-      : Number((instant.overallScore / 10).toFixed(1));
-
-    const aiSummary = await AIService.finalizeReport({
+    // EXACTLY ONE end-of-interview Gemini call grading ALL answers together (respects daily limit, default 2/day).
+    const aiEval = await AIService.evaluateInterviewEnd({
+      track: interviewTrack,
       level: user.level,
-      goal: user.goal,
-      avgTurnScore,
-      wpm: instant.wpm,
-      fillerWords: instant.fillerWords,
-      mistakeCount: instant.mistakes.length,
-      notes: finalTurns.map((t) => t.evalJson?.note || '').filter(Boolean),
+      turns: finalTurns.map((t) => ({
+        turnIndex: t.turnIndex,
+        question: t.questionText,
+        answer: t.studentAnswer,
+        skipped: t.skipped,
+      })),
     });
 
-    const finalReport = mergeFinalAI(instant, aiSummary);
+    let mergedTurns = finalTurns;
+    if (aiEval.available && Array.isArray(aiEval.turns) && aiEval.turns.length > 0) {
+      const byIdx = new Map(aiEval.turns.map((et) => [Number(et.turnIndex), et]));
+      mergedTurns = finalTurns.map((t) => {
+        const hit = byIdx.get(t.turnIndex);
+        if (!hit) return t;
+        const ev = {
+          score: Math.max(0, Math.min(10, Number(hit.score || 0))),
+          mistakes: Array.isArray(hit.mistakes) ? hit.mistakes : [],
+          note: String(hit.note || ''),
+          modelAnswer: String(hit.modelAnswer || ''),
+        };
+        if (interviewId && !t.skipped) {
+          void DataService.saveTurnEval(t.id, ev).catch(() => {});
+        }
+        return { ...t, evalJson: ev };
+      });
+    }
+
+    const baseMerged = aiEval.available
+      ? mergeFinalAI(
+          {
+            ...instant,
+            overallScore:
+              typeof aiEval.overallScore === 'number' && aiEval.overallScore > 0
+                ? Math.max(0, Math.min(100, Math.round(aiEval.overallScore)))
+                : instant.overallScore,
+          },
+          Array.isArray(aiEval.strengths)
+            ? {
+                strengths: aiEval.strengths,
+                weaknesses: Array.isArray(aiEval.weaknesses) ? aiEval.weaknesses : instant.weaknesses,
+                tips: Array.isArray(aiEval.tips) ? aiEval.tips : instant.tips,
+                coachSummary: String(aiEval.coachSummary || instant.coachSummary),
+                nextPractice: Array.isArray(aiEval.nextPractice) ? aiEval.nextPractice : instant.nextPractice,
+              }
+            : null
+        )
+      : instant;
+
+    const finalReport = {
+      ...baseMerged,
+      pendingAiReview: Boolean(!aiEval.available),
+      coachSummary:
+        !aiEval.available && aiEval.limitReached
+          ? `${baseMerged.coachSummary} (Saved to grade later — daily AI feedback limit reached.)`
+          : !aiEval.available
+            ? `${baseMerged.coachSummary} (Saved to grade later.)`
+            : baseMerged.coachSummary,
+    };
+
+    if (mergedTurns !== finalTurns) {
+      setTurns(mergedTurns);
+    }
+    setActiveReport(finalReport);
+
     try {
       const saved = await DataService.saveReport(finalReport);
       addReport(saved.report || finalReport, saved.user);
@@ -541,14 +596,6 @@ export function InterviewLivePage() {
     } catch {
       addReport(finalReport);
     }
-
-    // Grounded web coach runs asynchronously after report renders
-    void AIService.getWebCoachAdvice(user.goal, user.level, 'english', finalReport.weaknesses).then((wc) => {
-      if (!wc.advice) return;
-      const withCoach = { ...finalReport, webCoachAdvice: wc.advice, webCoachSources: wc.sources };
-      setActiveReport(withCoach);
-      void DataService.saveReport(withCoach).catch(() => {});
-    });
   }
 
   async function submitAnswer(answerText: string, typedFallback: boolean, explicitSkip = false) {
@@ -595,15 +642,7 @@ export function InterviewLivePage() {
       void DataService.saveTurn(interviewId, { ...newTurn, totalElapsedSec: elapsedSec }).catch(() => {});
     }
 
-    if (!explicitSkip) {
-      void AIService.evalTurn(user.level, currentQuestion, answerText).then((ev) => {
-        if (!ev) return;
-        setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, evalJson: ev } : t)));
-        if (interviewId) {
-          void DataService.saveTurnEval(turnId, ev).catch(() => {});
-        }
-      });
-    }
+    // Zero per-turn AI calls — all answers are graded together once at the end of the interview.
 
     const nextIdx = qIndex + 1;
 
@@ -669,41 +708,49 @@ export function InterviewLivePage() {
     let nextEmotion: AvatarEmotion = explicitSkip ? 'pleased' : 'neutral';
     let nextSummary = summary;
 
-    // Only request an AI follow-up when it is NOT a skip/knowledge gap
+    // Zero AI calls during turns: choose follow-ups locally by keywords & honest pre-classification.
     if (!explicitSkip && !previewState.lastReaction) {
-      const next = await AIService.nextTurn({
-        level: user.level,
-        goal: user.goal,
-        topicType: 'english',
-        questionIndex: nextIdx + 1,
-        limit: setup.questionLimit,
-        allowFollowUp: !engine.isFollowUpTurn && nextIdx % 2 === 1,
-        difficulty: previewState.difficulty,
-        summary,
+      const pre = preClassifyInterviewAnswer({
+        question: currentQuestion,
         studentAnswer: lastAnswer,
+        level: user.level,
         nextBankQuestion: bankQ,
-        currentQuestion,
-        askedQuestions: engine.askedTexts,
-        interviewerStyle: judge.personality || engine.style,
-        strictness: judge.strictness || 'balanced',
+        summary,
       });
-      setLastClassification({
-        category: next.category,
-        evidence: next.evidence_from_answer,
-        score: next.score,
-        needsRetry: false,
-        errorMessage: next.gradeLater ? next.errorMessage : undefined,
-      });
-      nextSummary = next.summaryUpdate || summary;
-      nextEmotion = next.emotion || 'neutral';
-      if (next.gradeLater) {
-        // Single calm message below the stage — never blocks the interview or covers the face
-        setReactionBanner(next.reply || 'Saved to grade later — continuing with a scripted question.');
-        spokenLead = '';
-      } else if (next.nextAction === 'followup' && next.questionOnly) {
-        aiFollowUp = next.questionOnly;
+      if (pre) {
+        setLastClassification({
+          category: pre.category,
+          evidence: pre.evidence_from_answer,
+          score: pre.score,
+          needsRetry: false,
+        });
+        nextSummary = pre.summaryUpdate || summary;
+        nextEmotion = pre.emotion || 'neutral';
+        if (pre.next_action === 'clarify' || pre.next_action === 'redirect') {
+          aiFollowUp = currentQuestion;
+          spokenLead = pre.reply;
+        } else {
+          spokenLead = pre.reply;
+        }
       } else {
-        spokenLead = next.reaction || '';
+        const allowKeywordFollowUp = !engine.isFollowUpTurn && nextIdx % 2 === 1;
+        const kwFollowUp = allowKeywordFollowUp
+          ? generateAnswerAwareFollowUp(lastAnswer, currentQuestion, interviewTrack)
+          : null;
+        if (kwFollowUp) {
+          aiFollowUp = kwFollowUp;
+          spokenLead = 'Thanks for sharing that.';
+          nextEmotion = 'interested';
+        } else {
+          spokenLead = '';
+          nextEmotion = 'neutral';
+        }
+        setLastClassification({
+          category: 'partial',
+          evidence: 'Saved for end-of-interview feedback.',
+          score: 0,
+          needsRetry: false,
+        });
       }
     }
 
@@ -958,20 +1005,22 @@ export function InterviewLivePage() {
           </div>
         )}
 
-        {/* Quiet bottom-left voice fallback notice (never covers the interviewer's face, never duplicates AI banner) */}
-        {voiceNotice?.reason === 'error' && !reactionBanner && (
+        {/* Quiet bottom-left Backup voice notice (never covers the interviewer's face) */}
+        {(voiceNotice || voiceMode === 'browser') && !reactionBanner && (
           <div className="absolute bottom-3 left-3 z-30 max-w-xs rounded-xl bg-slate-950/90 border border-amber-400/40 px-3 py-1.5 text-[11px] text-amber-100 shadow-lg flex items-center gap-2">
-            <span>Voice paused — captions are active.</span>
-            <button
-              type="button"
-              onClick={() => {
-                setVoiceNotice(null);
-                speakLine(currentQuestion, 'neutral');
-              }}
-              className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 font-bold cursor-pointer shrink-0"
-            >
-              Replay
-            </button>
+            <span>Backup voice</span>
+            {voiceNotice?.reason === 'error' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setVoiceNotice(null);
+                  speakLine(currentQuestion, 'neutral');
+                }}
+                className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 font-bold cursor-pointer shrink-0"
+              >
+                Replay
+              </button>
+            )}
           </div>
         )}
       </main>

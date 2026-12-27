@@ -24,9 +24,14 @@ import {
   callProviderAI,
   extractJsonObject,
   getCapabilities,
+  getDailyUsageCount,
+  getDailyUsageSummary,
   getMissingFishVoiceEnvVars,
+  incrementDailyUsage,
+  resolveGeminiModel,
   sanitizeChildSafeReply,
   synthesizeSpeechWithFallback,
+  testFishVoiceCharacter,
   transcribeAudio,
 } from './aiAdapter.js';
 import {
@@ -35,6 +40,7 @@ import {
   checkYouTubeEmbedServer,
   computeDeterministicBlanksServer,
   computeStarsServer,
+  isLevelUnlockedInChainServer,
   isLikelyFanUpload,
   isSceneVisibleOnMap,
   isSceneVisibleToStudent,
@@ -43,6 +49,7 @@ import {
   parseSrtOrVttServer,
   parseYouTubeIdServer,
   pickAutoSegmentServer,
+  sortSceneLevelsChain,
   validateSceneLevelServer,
   type ServerSceneAgeRating,
   type ServerSceneEmbedStatus,
@@ -591,6 +598,8 @@ async function getSettingsMap(env: ReadyEnv): Promise<Record<string, unknown>> {
     textModel: 'provider-neutral',
     fastModel: 'provider-neutral',
     customBuddies: [],
+    dailyAiInterviewLimit: 2,
+    dailyFishSoftLimit: 60,
     ...safeParse<Record<string, unknown>>(row?.value_json, {}),
   };
 }
@@ -669,6 +678,7 @@ function mapReportRow(r: Record<string, unknown>) {
     nextPractice: safeParse(r.next_practice_json, []),
     sharedWithTeacher: Boolean(r.shared_with_teacher),
     previousScore: r.previous_score === null || r.previous_score === undefined ? undefined : Number(r.previous_score),
+    pendingAiReview: Boolean(r.pending_ai_review),
     createdAt: String(r.created_at),
   };
 }
@@ -1391,6 +1401,104 @@ export async function handleApiRequest(
       }
       const { action, payload } = (await request.json()) as { action: string; payload?: Record<string, unknown> };
       const aiCaps = getCapabilities(env);
+
+      // Single end-of-interview batch evaluation (respects editable daily limit per user, default 2)
+      if (action === 'evaluate-interview') {
+        const settings = await getSettingsMap(env);
+        const dailyLimitRaw = Number(settings.dailyAiInterviewLimit ?? 2);
+        const dailyLimit = Number.isFinite(dailyLimitRaw) ? Math.max(0, Math.min(50, Math.floor(dailyLimitRaw))) : 2;
+        const limitUserId = session?.uid || `anon:${rateKey}`;
+        const usedToday = await getDailyUsageCount(env.DB, limitUserId, 'ai_interview');
+
+        if (usedToday >= dailyLimit) {
+          return json(
+            {
+              available: false,
+              limitReached: true,
+              pendingAiReview: true,
+              usedToday,
+              dailyLimit,
+              source: 'scripted',
+              message: `Daily AI feedback limit (${dailyLimit}/day) reached. Answers saved to grade later.`,
+            },
+            200
+          );
+        }
+
+        if (!aiCaps.ai.enabled) {
+          return json(
+            {
+              available: false,
+              pendingAiReview: true,
+              usedToday,
+              dailyLimit,
+              source: 'scripted',
+              error: 'AI_PROVIDER_NOT_CONFIGURED',
+            },
+            200
+          );
+        }
+
+        try {
+          const rawTurns = Array.isArray(payload?.turns) ? payload!.turns.slice(0, 20) : [];
+          const compactTurns = rawTurns.map((t, idx) => {
+            const item = (t || {}) as Record<string, unknown>;
+            return {
+              turnIndex: Number(item.turnIndex ?? idx),
+              q: String(item.question || '').slice(0, 220),
+              a: String(item.answer || '').slice(0, 500),
+              skipped: Boolean(item.skipped),
+            };
+          });
+          const res = await callProviderAI(env, {
+            system:
+              'You are a fair, clear English interview coach for adults. Grade ALL answers together in one response. Never praise off-topic, gibberish, or empty answers. Quote concrete evidence. Return JSON only.',
+            user: `Track: ${String(payload?.track || 'general')}. Level: ${String(payload?.level || 'college')}.
+Turns: ${JSON.stringify(compactTurns).slice(0, 3200)}
+Return JSON only:
+{"overallScore":0,"coachSummary":"","strengths":["","",""],"weaknesses":["","",""],"tips":[{"title":"","detail":"","exercise":""}],"nextPractice":["","",""],"turns":[{"turnIndex":0,"score":0,"note":"","mistakes":[{"original":"","corrected":"","explanation":"","type":"grammar"}],"modelAnswer":""}]}. Scores: overallScore 0-100, turn score 0-10.`,
+            jsonMode: true,
+            maxTokens: 900,
+            timeoutMs: 18000,
+          });
+          const parsed = res.available ? extractJsonObject(res.text) : null;
+          if (!parsed) {
+            return json(
+              {
+                available: false,
+                pendingAiReview: true,
+                usedToday,
+                dailyLimit,
+                fallbackReason: res.fallbackReason || 'error',
+                source: 'scripted',
+              },
+              200
+            );
+          }
+          await incrementDailyUsage(env.DB, limitUserId, 'ai_interview', 1);
+          return json({
+            ...parsed,
+            available: true,
+            pendingAiReview: false,
+            usedToday: usedToday + 1,
+            dailyLimit,
+            source: 'provider',
+            cached: Boolean(res.cached),
+          });
+        } catch {
+          return json(
+            {
+              available: false,
+              pendingAiReview: true,
+              usedToday,
+              dailyLimit,
+              source: 'scripted',
+            },
+            200
+          );
+        }
+      }
+
       if (!aiCaps.ai.enabled) {
         return json({ available: false, source: 'scripted', error: 'AI_PROVIDER_NOT_CONFIGURED' }, 200);
       }
@@ -1583,6 +1691,7 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
         rate?: number;
         pitch?: number;
         emotion?: string;
+        isFixedLine?: boolean;
       };
       // Look up display name purely so our server scrubs it BEFORE anything reaches Fish Audio
       let learnerName = '';
@@ -1592,6 +1701,9 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
           .first<{ display_name?: string }>();
         learnerName = String(userRow?.display_name || '');
       }
+      const settings = await getSettingsMap(env);
+      const softLimitRaw = Number(settings.dailyFishSoftLimit ?? 60);
+      const dailySoftLimit = Number.isFinite(softLimitRaw) ? Math.max(0, Math.floor(softLimitRaw)) : 60;
       const ttsResult = await synthesizeSpeechWithFallback(env, {
         text: String(body.text || ''),
         voiceId: body.voiceId,
@@ -1601,6 +1713,9 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
         rate: body.rate,
         pitch: body.pitch,
         emotion: body.emotion,
+        isFixedLine: body.isFixedLine,
+        userId: session?.uid || rateKey,
+        dailySoftLimit,
       });
       if (!ttsResult.response) {
         return json(
@@ -1611,7 +1726,7 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
             reason: ttsResult.reason || 'not_configured',
             message:
               ttsResult.message ||
-              'Natural voice is unavailable right now. Using captions and browser voice backup.',
+              'Backup voice active — Fish Audio is unavailable right now.',
           },
           200
         );
@@ -1673,13 +1788,23 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
         (sub === 'quiz-attempts' && method === 'POST') ||
         (sub === 'grammar-progress' && method === 'PUT') ||
         (sub.startsWith('notes/') && sub.endsWith('/read') && method === 'PUT') ||
+        (sub === 'seen-questions' && (method === 'GET' || method === 'POST')) ||
+        (sub === 'practice-state' && (method === 'GET' || method === 'PUT')) ||
+        (sub === 'interview-seen' && (method === 'GET' || method === 'POST')) ||
         (sub === 'admin/overview' && method === 'GET') ||
+        (sub.startsWith('admin/students/') && sub.endsWith('/progress') && method === 'GET') ||
+        (sub.startsWith('admin/students/') && sub.endsWith('/reset-pin') && method === 'POST') ||
+        (sub.startsWith('admin/students/') && sub.endsWith('/disable') && method === 'POST') ||
+        (sub.startsWith('admin/students/') && method === 'DELETE') ||
+        (sub === 'admin/audit-log' && method === 'GET') ||
         (sub === 'admin/quizzes' && method === 'POST') ||
         (sub.startsWith('admin/quizzes/') && method === 'DELETE') ||
         (sub === 'admin/custom-questions' && method === 'POST') ||
         (sub.startsWith('admin/custom-questions/') && method === 'DELETE') ||
         (sub === 'admin/notes' && method === 'POST') ||
         (sub === 'admin/settings' && method === 'PUT') ||
+        (sub === 'admin/test-ai' && method === 'POST') ||
+        (sub === 'admin/test-voice' && method === 'POST') ||
         (sub === 'admin/hr-users' && (method === 'GET' || method === 'POST')) ||
         (sub.startsWith('admin/hr-users/') && method === 'PUT') ||
         (sub === 'admin/safety-reports' && method === 'GET') ||
@@ -2019,8 +2144,8 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
       const now = new Date().toISOString();
       const u = await env.DB.prepare('SELECT display_name, level, goal FROM users WHERE id=?').bind(session.uid).first<Record<string, unknown>>();
       await env.DB.prepare(
-        `INSERT OR REPLACE INTO reports (id, interview_id, user_id, user_name, level, goal, topic_type, subject, overall_score, scores_json, mistakes_json, filler_words_json, wpm, pauses, avg_answer_words, vocab_variety, strengths_json, weaknesses_json, tips_json, model_answers_json, coach_summary, web_coach_advice, web_coach_sources_json, next_practice_json, shared_with_teacher, previous_score, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT OR REPLACE INTO reports (id, interview_id, user_id, user_name, level, goal, topic_type, subject, overall_score, scores_json, mistakes_json, filler_words_json, wpm, pauses, avg_answer_words, vocab_variety, strengths_json, weaknesses_json, tips_json, model_answers_json, coach_summary, web_coach_advice, web_coach_sources_json, next_practice_json, shared_with_teacher, previous_score, pending_ai_review, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
         .bind(
           id,
@@ -2049,6 +2174,7 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
           JSON.stringify(r.nextPractice || []),
           r.sharedWithTeacher ? 1 : 0,
           r.previousScore ?? null,
+          r.pendingAiReview ? 1 : 0,
           now
         )
         .run();
@@ -2318,79 +2444,111 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
 
     // --- Per-account Interview seen questions across sessions ---
     if (sub === 'interview-seen' && method === 'GET') {
-      const track = (url.searchParams.get('track') || '').trim().slice(0, 40);
-      const query = track
-        ? env.DB.prepare(
-            'SELECT track, question_id, question_text, session_id, asked_at FROM interview_seen_questions WHERE user_id = ? AND track = ? ORDER BY asked_at DESC LIMIT 200'
-          ).bind(session.uid, track)
-        : env.DB.prepare(
-            'SELECT track, question_id, question_text, session_id, asked_at FROM interview_seen_questions WHERE user_id = ? ORDER BY asked_at DESC LIMIT 250'
-          ).bind(session.uid);
-      const { results } = await query.all<Record<string, unknown>>();
-      const items = results.map((r) => ({
-        track: String(r.track || ''),
-        questionId: String(r.question_id || ''),
-        questionText: String(r.question_text || ''),
-        sessionId: String(r.session_id || ''),
-        askedAt: String(r.asked_at || ''),
-      }));
-      return json({ items });
+      try {
+        await env.DB.prepare(
+          `CREATE TABLE IF NOT EXISTS interview_seen_questions (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            track TEXT NOT NULL,
+            question_id TEXT NOT NULL,
+            question_text TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            asked_at TEXT NOT NULL
+          )`
+        ).run();
+        const track = (url.searchParams.get('track') || '').trim().slice(0, 40);
+        const query = track
+          ? env.DB.prepare(
+              'SELECT track, question_id, question_text, session_id, asked_at FROM interview_seen_questions WHERE user_id = ? AND track = ? ORDER BY asked_at DESC LIMIT 200'
+            ).bind(session.uid, track)
+          : env.DB.prepare(
+              'SELECT track, question_id, question_text, session_id, asked_at FROM interview_seen_questions WHERE user_id = ? ORDER BY asked_at DESC LIMIT 250'
+            ).bind(session.uid);
+        const { results } = await query.all<Record<string, unknown>>();
+        const items = results.map((r) => ({
+          track: String(r.track || ''),
+          questionId: String(r.question_id || ''),
+          questionText: String(r.question_text || ''),
+          sessionId: String(r.session_id || ''),
+          askedAt: String(r.asked_at || ''),
+        }));
+        return json({ items });
+      } catch (err) {
+        console.warn('[interview-seen:GET] safe fallback:', safeErrMsg(err));
+        return json({ items: [] });
+      }
     }
 
     if (sub === 'interview-seen' && method === 'POST') {
-      const body = (await request.json()) as {
-        track?: unknown;
-        sessionId?: unknown;
-        questions?: Array<{ id?: unknown; text?: unknown }>;
-      };
-      const track = String(body?.track || 'general').trim().slice(0, 40);
-      const sessionId = String(body?.sessionId || uid('intv')).trim().slice(0, 80);
-      const questions = Array.isArray(body?.questions) ? body.questions.slice(0, 60) : [];
-      const now = new Date().toISOString();
-      let saved = 0;
-      for (const q of questions) {
-        const qId = String(q?.id || '').trim().slice(0, 120);
-        const qText = String(q?.text || '').trim().slice(0, 400);
-        if (!qId && !qText) continue;
+      try {
         await env.DB.prepare(
-          'INSERT INTO interview_seen_questions (id, user_id, track, question_id, question_text, session_id, asked_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-        )
-          .bind(uid('isq'), session.uid, track, qId || qText.slice(0, 80), qText, sessionId, now)
-          .run();
-        saved += 1;
+          `CREATE TABLE IF NOT EXISTS interview_seen_questions (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            track TEXT NOT NULL,
+            question_id TEXT NOT NULL,
+            question_text TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            asked_at TEXT NOT NULL
+          )`
+        ).run();
+        const body = (await request.json().catch(() => ({}))) as {
+          track?: unknown;
+          sessionId?: unknown;
+          questions?: Array<{ id?: unknown; text?: unknown }>;
+        };
+        const track = String(body?.track || 'general').trim().slice(0, 40);
+        const sessionId = String(body?.sessionId || uid('intv')).trim().slice(0, 80);
+        const questions = Array.isArray(body?.questions) ? body.questions.slice(0, 60) : [];
+        const now = new Date().toISOString();
+        let saved = 0;
+        for (const q of questions) {
+          const qId = String(q?.id || '').trim().slice(0, 120);
+          const qText = String(q?.text || '').trim().slice(0, 400);
+          if (!qId && !qText) continue;
+          await env.DB.prepare(
+            'INSERT INTO interview_seen_questions (id, user_id, track, question_id, question_text, session_id, asked_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+          )
+            .bind(uid('isq'), session.uid, track, qId || qText.slice(0, 80), qText, sessionId, now)
+            .run();
+          saved += 1;
+        }
+        return json({ ok: true, saved });
+      } catch (err) {
+        console.warn('[interview-seen:POST] safe fallback:', safeErrMsg(err));
+        return json({ ok: true, saved: 0 });
       }
-      return json({ ok: true, saved });
     }
 
     // --- Scene Typing game (student routes) ---
     if (sub === 'scene-typing/levels' && method === 'GET') {
-      await ensureSceneLevelsSeeded(env.DB);
-      const userRowForAge = await env.DB.prepare('SELECT level FROM users WHERE id = ?')
-        .bind(session.uid)
-        .first<{ level: string }>();
-      const userLevel = String(userRowForAge?.level || 'school');
-      const { results: lvlRows } = await env.DB.prepare(
-        'SELECT * FROM scene_levels ORDER BY order_index ASC'
-      ).all<Record<string, unknown>>();
-      const { results: lineRows } = await env.DB.prepare(
-        'SELECT * FROM scene_lines ORDER BY level_id ASC, line_index ASC'
-      ).all<Record<string, unknown>>();
+      const [userRowForAge, lvlRes, lineRes, genreRes] = await Promise.all([
+        env.DB.prepare('SELECT level FROM users WHERE id = ?').bind(session.uid).first<{ level: string }>(),
+        env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>(),
+        env.DB.prepare('SELECT * FROM scene_lines ORDER BY level_id ASC, line_index ASC').all<Record<string, unknown>>(),
+        env.DB.prepare('SELECT name FROM scene_genres ORDER BY order_index ASC, name ASC').all<{ name: string }>(),
+      ]);
+      let lvlRows = lvlRes.results;
+      if (lvlRows.length === 0) {
+        await ensureSceneLevelsSeeded(env.DB);
+        const seeded = await env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>();
+        lvlRows = seeded.results;
+      }
+      const userLevel = String(userRowForAge?.level || 'college');
       const byLevel = new Map<string, Array<Record<string, unknown>>>();
-      for (const lr of lineRows) {
+      for (const lr of lineRes.results) {
         const lid = String(lr.level_id);
         const list = byLevel.get(lid) || [];
         list.push(lr);
         byLevel.set(lid, list);
       }
       const mapped = lvlRows.map((r) => mapSceneLevelRow(r, byLevel.get(String(r.id)) || []));
-      // Enforce server-side hiding of drafts/broken scenes and Horror/16+ for junior/school accounts
-      const visible =
+      // Single ordered chain skipping drafts for students: Kung Fu Panda -> Toy Story -> Rango -> rest by orderIndex
+      const visibleRaw =
         session.role === 'admin'
           ? mapped
           : mapped.filter((lvl) => isSceneVisibleOnMap(lvl, userLevel));
-      const { results: genreRows } = await env.DB.prepare(
-        'SELECT name FROM scene_genres ORDER BY order_index ASC, name ASC'
-      ).all<{ name: string }>();
+      const visible = sortSceneLevelsChain(visibleRaw);
       const dataVersion = lvlRows.reduce((acc, r) => {
         const u = String(r.updated_at || '');
         return u > acc ? u : acc;
@@ -2398,7 +2556,7 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
       return json(
         {
           levels: visible,
-          genres: genreRows.map((g) => String(g.name)),
+          genres: genreRes.results.map((g) => String(g.name)),
           version: dataVersion,
         },
         200,
@@ -2407,17 +2565,46 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
     }
 
     if (sub.startsWith('scene-typing/levels/') && method === 'GET') {
-      await ensureSceneLevelsSeeded(env.DB);
       const levelId = sub.split('/')[2] || '';
       const level = await loadSceneLevelWithLines(env.DB, levelId);
       if (!level) return json({ error: 'LEVEL_NOT_FOUND' }, 404);
       if (session.role !== 'admin') {
-        const userRowForAge = await env.DB.prepare('SELECT level FROM users WHERE id = ?')
-          .bind(session.uid)
-          .first<{ level: string }>();
-        const userLevel = String(userRowForAge?.level || 'school');
+        const [userRowForAge, lvlRes, lineRes, progRes] = await Promise.all([
+          env.DB.prepare('SELECT level FROM users WHERE id = ?').bind(session.uid).first<{ level: string }>(),
+          env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>(),
+          env.DB.prepare('SELECT level_id, id FROM scene_lines').all<{ level_id: string; id: string }>(),
+          env.DB.prepare('SELECT level_id, best_accuracy, expert_best_accuracy FROM scene_progress WHERE user_id = ?').bind(session.uid).all<Record<string, unknown>>(),
+        ]);
+        const userLevel = String(userRowForAge?.level || 'college');
         if (!isSceneVisibleToStudent(level, userLevel)) {
-          return json({ error: 'LEVEL_NOT_AVAILABLE' }, 403);
+          return json({ error: 'LEVEL_NOT_AVAILABLE', message: 'This level is not published yet.' }, 403);
+        }
+        const lineCounts = new Map<string, number>();
+        for (const lr of lineRes.results) {
+          lineCounts.set(lr.level_id, (lineCounts.get(lr.level_id) || 0) + 1);
+        }
+        const publishedOrdered = sortSceneLevelsChain(
+          lvlRes.results
+            .map((r) => mapSceneLevelRow(r, []))
+            .filter((l) => isSceneVisibleOnMap({ ...l, lines: (lineCounts.get(l.id) || 0) > 0 ? [{} as ServerSceneLine] : [] }, userLevel))
+        );
+        const progMap = new Map<string, { bestAccuracy: number; expertBestAccuracy?: number }>();
+        for (const p of progRes.results) {
+          progMap.set(String(p.level_id), {
+            bestAccuracy: Number(p.best_accuracy || 0),
+            expertBestAccuracy: Number(p.expert_best_accuracy || 0),
+          });
+        }
+        const lock = isLevelUnlockedInChainServer(level, publishedOrdered, progMap);
+        if (!lock.unlocked) {
+          return json(
+            {
+              error: 'LEVEL_LOCKED',
+              requiredTitle: lock.requiredTitle,
+              message: `Finish ${lock.requiredTitle} first`,
+            },
+            403
+          );
         }
       }
       return json({ level }, 200, { 'Cache-Control': 'no-store, no-cache, must-revalidate' });
@@ -2482,9 +2669,48 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
     }
 
     if (sub.startsWith('scene-typing/progress/') && method === 'PUT') {
-      await ensureSceneLevelsSeeded(env.DB);
       const levelId = sub.split('/')[2] || '';
       if (!levelId) return json({ error: 'INVALID_LEVEL' }, 400);
+      if (session.role !== 'admin') {
+        const [userRowForAge, lvlRes, lineRes, progRes] = await Promise.all([
+          env.DB.prepare('SELECT level FROM users WHERE id = ?').bind(session.uid).first<{ level: string }>(),
+          env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>(),
+          env.DB.prepare('SELECT level_id FROM scene_lines').all<{ level_id: string }>(),
+          env.DB.prepare('SELECT level_id, best_accuracy, expert_best_accuracy FROM scene_progress WHERE user_id = ?').bind(session.uid).all<Record<string, unknown>>(),
+        ]);
+        const userLevel = String(userRowForAge?.level || 'college');
+        const lineCounts = new Map<string, number>();
+        for (const lr of lineRes.results) {
+          lineCounts.set(lr.level_id, (lineCounts.get(lr.level_id) || 0) + 1);
+        }
+        const publishedOrdered = sortSceneLevelsChain(
+          lvlRes.results
+            .map((r) => mapSceneLevelRow(r, []))
+            .filter((l) => isSceneVisibleOnMap({ ...l, lines: (lineCounts.get(l.id) || 0) > 0 ? [{} as ServerSceneLine] : [] }, userLevel))
+        );
+        const target = publishedOrdered.find((l) => l.id === levelId);
+        if (!target) {
+          return json({ error: 'LEVEL_NOT_AVAILABLE', message: 'This level is not published yet.' }, 403);
+        }
+        const progMap = new Map<string, { bestAccuracy: number; expertBestAccuracy?: number }>();
+        for (const p of progRes.results) {
+          progMap.set(String(p.level_id), {
+            bestAccuracy: Number(p.best_accuracy || 0),
+            expertBestAccuracy: Number(p.expert_best_accuracy || 0),
+          });
+        }
+        const lock = isLevelUnlockedInChainServer(target, publishedOrdered, progMap);
+        if (!lock.unlocked) {
+          return json(
+            {
+              error: 'LEVEL_LOCKED',
+              requiredTitle: lock.requiredTitle,
+              message: `Finish ${lock.requiredTitle} first`,
+            },
+            403
+          );
+        }
+      }
       const body = (await request.json()) as { lastLineIndex?: number; resumeDraftJson?: string };
       const now = new Date().toISOString();
       const draft = String(body.resumeDraftJson || '').slice(0, 60_000);
@@ -2553,11 +2779,42 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
       const level = await loadSceneLevelWithLines(env.DB, levelId);
       if (!level) return json({ error: 'LEVEL_NOT_FOUND' }, 404);
       if (session.role !== 'admin') {
-        const userRowForAge = await env.DB.prepare('SELECT level FROM users WHERE id = ?')
-          .bind(session.uid)
-          .first<{ level: string }>();
-        if (!isSceneVisibleToStudent(level, String(userRowForAge?.level || 'school'))) {
-          return json({ error: 'LEVEL_NOT_AVAILABLE' }, 403);
+        const [userRowForAge, lvlRes, lineRes, progRes] = await Promise.all([
+          env.DB.prepare('SELECT level FROM users WHERE id = ?').bind(session.uid).first<{ level: string }>(),
+          env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>(),
+          env.DB.prepare('SELECT level_id FROM scene_lines').all<{ level_id: string }>(),
+          env.DB.prepare('SELECT level_id, best_accuracy, expert_best_accuracy FROM scene_progress WHERE user_id = ?').bind(session.uid).all<Record<string, unknown>>(),
+        ]);
+        const userLevel = String(userRowForAge?.level || 'college');
+        if (!isSceneVisibleToStudent(level, userLevel)) {
+          return json({ error: 'LEVEL_NOT_AVAILABLE', message: 'This level is not published yet.' }, 403);
+        }
+        const lineCounts = new Map<string, number>();
+        for (const lr of lineRes.results) {
+          lineCounts.set(lr.level_id, (lineCounts.get(lr.level_id) || 0) + 1);
+        }
+        const publishedOrdered = sortSceneLevelsChain(
+          lvlRes.results
+            .map((r) => mapSceneLevelRow(r, []))
+            .filter((l) => isSceneVisibleOnMap({ ...l, lines: (lineCounts.get(l.id) || 0) > 0 ? [{} as ServerSceneLine] : [] }, userLevel))
+        );
+        const progMap = new Map<string, { bestAccuracy: number; expertBestAccuracy?: number }>();
+        for (const p of progRes.results) {
+          progMap.set(String(p.level_id), {
+            bestAccuracy: Number(p.best_accuracy || 0),
+            expertBestAccuracy: Number(p.expert_best_accuracy || 0),
+          });
+        }
+        const lock = isLevelUnlockedInChainServer(level, publishedOrdered, progMap);
+        if (!lock.unlocked) {
+          return json(
+            {
+              error: 'LEVEL_LOCKED',
+              requiredTitle: lock.requiredTitle,
+              message: `Finish ${lock.requiredTitle} first`,
+            },
+            403
+          );
         }
       }
       const accuracy = Math.max(0, Math.min(100, Math.round(Number(body.accuracy || 0))));
@@ -3259,6 +3516,7 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
           customQuestions: cqRows.map(mapCustomQuestionRow),
           settings: await getSettingsMap(env),
           missingVoiceVars: getMissingFishVoiceEnvVars(env),
+          usageToday: await getDailyUsageSummary(env.DB),
         });
       }
 
@@ -3449,19 +3707,44 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
 
       if (sub === 'admin/settings' && method === 'PUT') {
         const body = (await request.json()) as Record<string, unknown>;
-        const next = { ...(await getSettingsMap(env)), ...body };
+        const sanitized: Record<string, unknown> = { ...body };
+        if ('dailyAiInterviewLimit' in sanitized) {
+          const n = Number(sanitized.dailyAiInterviewLimit);
+          sanitized.dailyAiInterviewLimit = Number.isFinite(n) ? Math.max(0, Math.min(50, Math.floor(n))) : 2;
+        }
+        if ('dailyFishSoftLimit' in sanitized) {
+          const n = Number(sanitized.dailyFishSoftLimit);
+          sanitized.dailyFishSoftLimit = Number.isFinite(n) ? Math.max(0, Math.min(2000, Math.floor(n))) : 60;
+        }
+        const next = { ...(await getSettingsMap(env)), ...sanitized };
         await env.DB.prepare('INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)')
           .bind('app_settings', JSON.stringify(next), new Date().toISOString())
           .run();
         return json({ settings: next });
       }
 
+      if (sub === 'admin/test-voice' && method === 'POST') {
+        const body = (await request.json().catch(() => ({}))) as { characterId?: string };
+        const characterId = String(body.characterId || '').trim().slice(0, 64);
+        if (!characterId) {
+          return json({ ok: false, configured: false, status: 0, elapsedMs: 0, model: 'unset', voiceVarName: '', error: 'Missing characterId.' }, 400);
+        }
+        const result = await testFishVoiceCharacter(env, characterId);
+        return json(result);
+      }
+
       if (sub === 'admin/test-ai' && method === 'POST') {
         const caps = getCapabilities(env);
-        const provider = String(env.AI_PROVIDER || '').trim() || 'unset';
-        const model = String(env.AI_MODEL || '').trim() || 'default';
+        const hasGeminiKey = Boolean(String(env.GEMINI_API_KEY || '').trim());
+        const hasGenericKey = Boolean(String(env.AI_API_KEY || '').trim());
+        const provider: string =
+          caps.ai.provider || (hasGeminiKey ? 'gemini' : String(env.AI_PROVIDER || '').trim() || 'unset');
+        const model =
+          provider === 'gemini'
+            ? resolveGeminiModel(env)
+            : String(env.AI_MODEL || '').trim() || 'default';
         const baseUrl = String(env.AI_BASE_URL || '').trim();
-        const hasKey = Boolean(String(env.AI_API_KEY || '').trim());
+        const hasKey = hasGeminiKey || hasGenericKey;
         if (!caps.ai.enabled) {
           return json({
             ok: false,
@@ -3472,7 +3755,7 @@ Return JSON only: {"category":"","evidence_from_answer":"","score":0,"next_actio
             hasKey,
             latencyMs: 0,
             error: !hasKey
-              ? 'AI_API_KEY is not set on the server.'
+              ? 'GEMINI_API_KEY (or AI_API_KEY) is not set on the server.'
               : provider === 'unset'
                 ? 'AI_PROVIDER is not set on the server.'
                 : 'AI_BASE_URL is required for custom provider.',

@@ -81,6 +81,14 @@ export interface AuthContinueResponse {
   message?: string;
 }
 
+export interface UsageTodaySummary {
+  dateKey: string;
+  geminiCallsToday: number;
+  fishCallsToday: number;
+  fishCacheHitsToday: number;
+  aiInterviewsToday: number;
+}
+
 export interface AdminOverviewResponse {
   users: User[];
   reports: Report[];
@@ -89,6 +97,44 @@ export interface AdminOverviewResponse {
   customQuestions: CustomInterviewQuestion[];
   settings: AppSettings;
   missingVoiceVars?: string[];
+  usageToday?: UsageTodaySummary;
+}
+
+type SceneLevelsPayload = {
+  levels: import('@/src/types/sceneTyping').SceneLevel[];
+  genres?: string[];
+  version?: string;
+};
+type SceneProgressPayload = {
+  progress: import('@/src/types/sceneTyping').SceneProgressRecord[];
+  attempts: import('@/src/types/sceneTyping').SceneAttemptRecord[];
+};
+
+const SCENE_CACHE_TTL_MS = 5 * 60 * 1000;
+let sceneLevelsCache: { data: SceneLevelsPayload; at: number; tokenKey: string } | null = null;
+let sceneProgressCache: { data: SceneProgressPayload; at: number; tokenKey: string } | null = null;
+let sceneLevelsInFlight: Promise<SceneLevelsPayload> | null = null;
+let sceneProgressInFlight: Promise<SceneProgressPayload> | null = null;
+
+function currentCacheTokenKey(): string {
+  return getAuthToken() || 'cookie';
+}
+
+export function getCachedSceneData(): {
+  levels: SceneLevelsPayload | null;
+  progress: SceneProgressPayload | null;
+} {
+  const key = currentCacheTokenKey();
+  const levels = sceneLevelsCache && sceneLevelsCache.tokenKey === key ? sceneLevelsCache.data : null;
+  const progress = sceneProgressCache && sceneProgressCache.tokenKey === key ? sceneProgressCache.data : null;
+  return { levels, progress };
+}
+
+export function clearSceneDataCache(): void {
+  sceneLevelsCache = null;
+  sceneProgressCache = null;
+  sceneLevelsInFlight = null;
+  sceneProgressInFlight = null;
 }
 
 const TOKEN_STORAGE_KEY = 'hilodude_token';
@@ -313,6 +359,7 @@ export const DataService = {
       await apiFetch('/api/auth/logout', { method: 'POST' });
     } finally {
       clearAuthToken();
+      clearSceneDataCache();
     }
   },
 
@@ -667,19 +714,74 @@ export const DataService = {
     return apiFetch('/api/admin/safety-reports');
   },
 
-  // --- Scene Typing Game (student) ---
-  async getSceneLevels(): Promise<{
-    levels: import('@/src/types/sceneTyping').SceneLevel[];
-    genres?: string[];
+  async testAdminVoice(characterId: string): Promise<{
+    ok: boolean;
+    configured: boolean;
+    status: number;
+    elapsedMs: number;
+    model: string;
+    voiceVarName: string;
+    error?: string;
   }> {
-    return apiFetch('/api/scene-typing/levels');
+    return apiFetch('/api/admin/test-voice', {
+      method: 'POST',
+      body: JSON.stringify({ characterId }),
+    });
   },
 
-  async getSceneProgress(): Promise<{
-    progress: import('@/src/types/sceneTyping').SceneProgressRecord[];
-    attempts: import('@/src/types/sceneTyping').SceneAttemptRecord[];
-  }> {
-    return apiFetch('/api/scene-typing/progress');
+  // --- Scene Typing Game (student) ---
+  async getSceneLevels(opts?: { force?: boolean; signal?: AbortSignal }): Promise<SceneLevelsPayload> {
+    const key = currentCacheTokenKey();
+    if (
+      !opts?.force &&
+      sceneLevelsCache &&
+      sceneLevelsCache.tokenKey === key &&
+      Date.now() - sceneLevelsCache.at < SCENE_CACHE_TTL_MS
+    ) {
+      return sceneLevelsCache.data;
+    }
+    if (!opts?.force && sceneLevelsInFlight) {
+      return sceneLevelsInFlight;
+    }
+    const req = apiFetch<SceneLevelsPayload>('/api/scene-typing/levels', {
+      signal: opts?.signal,
+    })
+      .then((data) => {
+        sceneLevelsCache = { data, at: Date.now(), tokenKey: key };
+        return data;
+      })
+      .finally(() => {
+        if (sceneLevelsInFlight === req) sceneLevelsInFlight = null;
+      });
+    sceneLevelsInFlight = req;
+    return req;
+  },
+
+  async getSceneProgress(opts?: { force?: boolean; signal?: AbortSignal }): Promise<SceneProgressPayload> {
+    const key = currentCacheTokenKey();
+    if (
+      !opts?.force &&
+      sceneProgressCache &&
+      sceneProgressCache.tokenKey === key &&
+      Date.now() - sceneProgressCache.at < SCENE_CACHE_TTL_MS
+    ) {
+      return sceneProgressCache.data;
+    }
+    if (!opts?.force && sceneProgressInFlight) {
+      return sceneProgressInFlight;
+    }
+    const req = apiFetch<SceneProgressPayload>('/api/scene-typing/progress', {
+      signal: opts?.signal,
+    })
+      .then((data) => {
+        sceneProgressCache = { data, at: Date.now(), tokenKey: key };
+        return data;
+      })
+      .finally(() => {
+        if (sceneProgressInFlight === req) sceneProgressInFlight = null;
+      });
+    sceneProgressInFlight = req;
+    return req;
   },
 
   async saveSceneResume(levelId: string, lastLineIndex: number, resumeDraftJson: string): Promise<{ ok: boolean }> {

@@ -319,6 +319,7 @@ export interface Report {
   previousScore?: number;
   createdAt: string;
   isPartial?: boolean;
+  pendingAiReview?: boolean;
   answerFeedback?: Array<{
     turnIndex: number;
     question: string;
@@ -541,6 +542,8 @@ export interface AppSettings {
   textModel: string;
   fastModel: string;
   customBuddies: CustomBuddyAsset[];
+  dailyAiInterviewLimit?: number;
+  dailyFishSoftLimit?: number;
 }
 
 export interface BankQuestion {

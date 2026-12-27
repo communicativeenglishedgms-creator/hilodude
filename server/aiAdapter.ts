@@ -60,6 +60,11 @@ export function getCapabilities(env: ApiEnv): AdapterCapabilities {
     env.FISH_VOICE_ROHAN?.trim() ||
     env.FISH_VOICE_NANDHINI?.trim() ||
     env.FISH_VOICE_KARTHIK?.trim() ||
+    env.FISH_VOICE_MEERA?.trim() ||
+    env.FISH_VOICE_IMRAN?.trim() ||
+    env.FISH_VOICE_PRIYA?.trim() ||
+    env.FISH_VOICE_HARPREET?.trim() ||
+    env.FISH_VOICE_LAKSHMI?.trim() ||
     env.FISH_VOICE_NPC_WARM?.trim() ||
     env.FISH_VOICE_NPC_CRISP?.trim() ||
     Object.values(env.FISH_VOICES || {}).some((v) => Boolean(v && v.trim()))
@@ -306,6 +311,7 @@ export async function callProviderAI(env: ApiEnv, input: ProviderChatInput): Pro
       });
 
       // Single call only — ZERO retry loops to protect free-tier quota
+      await incrementDailyUsage(env.DB, '__global__', 'gemini_calls', 1);
       const interaction = await Promise.race([interactionPromise, timeoutPromise]);
       const rawOut = String(interaction?.output_text || '').trim();
       if (!rawOut) {
@@ -501,14 +507,128 @@ export interface TtsInput {
   rate?: number;
   pitch?: number;
   emotion?: string;
+  isFixedLine?: boolean;
+  userId?: string;
+  dailySoftLimit?: number;
 }
 
-export type TtsFallbackReason = 'not_configured' | 'quota' | 'rate_limited' | 'error';
+export type TtsFallbackReason = 'not_configured' | 'quota' | 'rate_limited' | 'limit' | 'timeout' | 'error';
 
 export interface TtsSynthesisResult {
   response: Response | null;
   reason?: TtsFallbackReason;
   message?: string;
+}
+
+export function getTodayDateKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export async function incrementDailyUsage(
+  db: ApiEnv['DB'] | undefined,
+  userId: string,
+  metric: string,
+  amount = 1
+): Promise<number> {
+  if (!db) return 0;
+  const dateKey = getTodayDateKey();
+  const now = new Date().toISOString();
+  try {
+    await db
+      .prepare(
+        `INSERT INTO api_usage_daily (date_key, user_id, metric, count, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(date_key, user_id, metric) DO UPDATE SET
+           count = count + excluded.count,
+           updated_at = excluded.updated_at`
+      )
+      .bind(dateKey, userId || '__global__', metric, amount, now)
+      .run();
+    const row = await db
+      .prepare('SELECT count FROM api_usage_daily WHERE date_key = ? AND user_id = ? AND metric = ?')
+      .bind(dateKey, userId || '__global__', metric)
+      .first<{ count?: number }>();
+    return Number(row?.count || amount);
+  } catch {
+    return 0;
+  }
+}
+
+export async function getDailyUsageCount(
+  db: ApiEnv['DB'] | undefined,
+  userId: string,
+  metric: string
+): Promise<number> {
+  if (!db) return 0;
+  const dateKey = getTodayDateKey();
+  try {
+    const row = await db
+      .prepare('SELECT count FROM api_usage_daily WHERE date_key = ? AND user_id = ? AND metric = ?')
+      .bind(dateKey, userId || '__global__', metric)
+      .first<{ count?: number }>();
+    return Number(row?.count || 0);
+  } catch {
+    return 0;
+  }
+}
+
+export async function getDailyUsageSummary(db: ApiEnv['DB'] | undefined): Promise<{
+  dateKey: string;
+  geminiCallsToday: number;
+  fishCallsToday: number;
+  fishCacheHitsToday: number;
+  aiInterviewsToday: number;
+}> {
+  const dateKey = getTodayDateKey();
+  const out = {
+    dateKey,
+    geminiCallsToday: 0,
+    fishCallsToday: 0,
+    fishCacheHitsToday: 0,
+    aiInterviewsToday: 0,
+  };
+  if (!db) return out;
+  try {
+    const { results } = await db
+      .prepare(
+        `SELECT metric, SUM(count) as total
+         FROM api_usage_daily
+         WHERE date_key = ?
+         GROUP BY metric`
+      )
+      .bind(dateKey)
+      .all<{ metric?: string; total?: number }>();
+    for (const r of results || []) {
+      const total = Number(r.total || 0);
+      if (r.metric === 'gemini_calls') out.geminiCallsToday = total;
+      else if (r.metric === 'fish_calls') out.fishCallsToday = total;
+      else if (r.metric === 'fish_cache_hits') out.fishCacheHitsToday = total;
+      else if (r.metric === 'ai_interview') out.aiInterviewsToday = total;
+    }
+  } catch {
+    // Table missing on fresh DB — return zeros cleanly
+  }
+  return out;
+}
+
+function arrayBufferToBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(b64: string): ArrayBuffer {
+  const binary = atob(b64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
 }
 
 const MAX_TTS_CACHE_ENTRIES = 180;
@@ -554,42 +674,104 @@ export function scrubPersonalInfoForTts(rawText: string, learnerName?: string): 
   return text.replace(/\s{2,}/g, ' ').trim();
 }
 
-export function resolveFishVoiceId(env: ApiEnv, characterId?: string, explicitVoiceId?: string): string {
-  const key = String(characterId || explicitVoiceId || '').trim().toLowerCase();
-  const map: Record<string, string | undefined> = {
-    judge_female: env.FISH_VOICE_ANANYA,
-    ananya: env.FISH_VOICE_ANANYA,
-    judge_male: env.FISH_VOICE_ROHAN,
-    rohan: env.FISH_VOICE_ROHAN,
-    judge_imran: env.FISH_VOICE_ROHAN,
-    judge_harpreet: env.FISH_VOICE_ROHAN,
-    judge_prof: env.FISH_VOICE_NANDHINI,
-    nandhini: env.FISH_VOICE_NANDHINI,
-    judge_karthik: env.FISH_VOICE_KARTHIK,
-    karthik: env.FISH_VOICE_KARTHIK,
-    judge_meera: env.FISH_VOICE_NANDHINI,
-    judge_lakshmi: env.FISH_VOICE_NANDHINI,
-    npc_warm: env.FISH_VOICE_NPC_WARM || env.FISH_VOICE_ANANYA,
-    npc_crisp: env.FISH_VOICE_NPC_CRISP || env.FISH_VOICE_ROHAN,
-  };
-  if (map[key]?.trim()) return map[key]!.trim();
+const MALE_CHARACTER_KEYS = new Set([
+  'judge_male',
+  'rohan',
+  'judge_karthik',
+  'karthik',
+  'judge_imran',
+  'imran',
+  'judge_harpreet',
+  'harpreet',
+  'npc_crisp',
+  'raju_grocer',
+  'sharma_clerk',
+  'iyer_bank',
+  'murugan_bus',
+  'das_post',
+  'arjun_friend',
+  'nair_teacher',
+  'inspector_ravi',
+  'dean_kulkarni',
+  'guide_karthik',
+]);
 
-  // Check optional per-NPC env var FISH_VOICE_<UPPERCASE_ID>
-  if (key && env.FISH_VOICES) {
-    const dynamicKey = `FISH_VOICE_${key.replace(/[^a-z0-9]/gi, '_').toUpperCase()}`;
-    const dynamicVal = env.FISH_VOICES[dynamicKey];
-    if (dynamicVal?.trim()) return dynamicVal.trim();
+export interface ResolvedFishVoice {
+  id: string;
+  varName: string;
+}
+
+export function resolveFishVoiceDetails(
+  env: ApiEnv,
+  characterId?: string,
+  explicitVoiceId?: string
+): ResolvedFishVoice {
+  const key = String(characterId || explicitVoiceId || '').trim().toLowerCase();
+  const fv = env.FISH_VOICES || {};
+  const named: Record<string, { val: string | undefined; varName: string }> = {
+    judge_female: { val: env.FISH_VOICE_ANANYA || fv.FISH_VOICE_ANANYA, varName: 'FISH_VOICE_ANANYA' },
+    ananya: { val: env.FISH_VOICE_ANANYA || fv.FISH_VOICE_ANANYA, varName: 'FISH_VOICE_ANANYA' },
+    judge_male: { val: env.FISH_VOICE_ROHAN || fv.FISH_VOICE_ROHAN, varName: 'FISH_VOICE_ROHAN' },
+    rohan: { val: env.FISH_VOICE_ROHAN || fv.FISH_VOICE_ROHAN, varName: 'FISH_VOICE_ROHAN' },
+    judge_prof: { val: env.FISH_VOICE_NANDHINI || fv.FISH_VOICE_NANDHINI, varName: 'FISH_VOICE_NANDHINI' },
+    nandhini: { val: env.FISH_VOICE_NANDHINI || fv.FISH_VOICE_NANDHINI, varName: 'FISH_VOICE_NANDHINI' },
+    judge_karthik: { val: env.FISH_VOICE_KARTHIK || fv.FISH_VOICE_KARTHIK, varName: 'FISH_VOICE_KARTHIK' },
+    karthik: { val: env.FISH_VOICE_KARTHIK || fv.FISH_VOICE_KARTHIK, varName: 'FISH_VOICE_KARTHIK' },
+    judge_meera: { val: env.FISH_VOICE_MEERA || fv.FISH_VOICE_MEERA, varName: 'FISH_VOICE_MEERA' },
+    meera: { val: env.FISH_VOICE_MEERA || fv.FISH_VOICE_MEERA, varName: 'FISH_VOICE_MEERA' },
+    judge_imran: { val: env.FISH_VOICE_IMRAN || fv.FISH_VOICE_IMRAN, varName: 'FISH_VOICE_IMRAN' },
+    imran: { val: env.FISH_VOICE_IMRAN || fv.FISH_VOICE_IMRAN, varName: 'FISH_VOICE_IMRAN' },
+    judge_priya: { val: env.FISH_VOICE_PRIYA || fv.FISH_VOICE_PRIYA, varName: 'FISH_VOICE_PRIYA' },
+    priya: { val: env.FISH_VOICE_PRIYA || fv.FISH_VOICE_PRIYA, varName: 'FISH_VOICE_PRIYA' },
+    judge_harpreet: { val: env.FISH_VOICE_HARPREET || fv.FISH_VOICE_HARPREET, varName: 'FISH_VOICE_HARPREET' },
+    harpreet: { val: env.FISH_VOICE_HARPREET || fv.FISH_VOICE_HARPREET, varName: 'FISH_VOICE_HARPREET' },
+    judge_lakshmi: { val: env.FISH_VOICE_LAKSHMI || fv.FISH_VOICE_LAKSHMI, varName: 'FISH_VOICE_LAKSHMI' },
+    lakshmi: { val: env.FISH_VOICE_LAKSHMI || fv.FISH_VOICE_LAKSHMI, varName: 'FISH_VOICE_LAKSHMI' },
+    npc_warm: { val: env.FISH_VOICE_NPC_WARM || fv.FISH_VOICE_NPC_WARM, varName: 'FISH_VOICE_NPC_WARM' },
+    npc_crisp: { val: env.FISH_VOICE_NPC_CRISP || fv.FISH_VOICE_NPC_CRISP, varName: 'FISH_VOICE_NPC_CRISP' },
+  };
+  if (named[key]?.val?.trim()) {
+    return { id: named[key].val!.trim(), varName: named[key].varName };
   }
 
-  // Fallback to any configured voice ID (never a guessed hardcoded ID)
-  return (
-    env.FISH_VOICE_ANANYA?.trim() ||
-    env.FISH_VOICE_NANDHINI?.trim() ||
-    env.FISH_VOICE_ROHAN?.trim() ||
-    env.FISH_VOICE_NPC_WARM?.trim() ||
-    env.FISH_VOICE_NPC_CRISP?.trim() ||
-    ''
-  );
+  // Check per-character env var FISH_VOICE_<UPPERCASE_ID> (covers all 20 scenario NPCs, including guide_karthik)
+  if (key) {
+    const dynamicKey = `FISH_VOICE_${key.replace(/[^a-z0-9]/gi, '_').toUpperCase()}`;
+    const dynamicVal = fv[dynamicKey];
+    if (dynamicVal?.trim()) return { id: dynamicVal.trim(), varName: dynamicKey };
+  }
+
+  // Gender-aware fallback to any configured voice ID (never a guessed hardcoded ID)
+  const candidates: Array<{ val: string | undefined; varName: string }> = MALE_CHARACTER_KEYS.has(key)
+    ? [
+        { val: env.FISH_VOICE_NPC_CRISP || fv.FISH_VOICE_NPC_CRISP, varName: 'FISH_VOICE_NPC_CRISP' },
+        { val: env.FISH_VOICE_ROHAN || fv.FISH_VOICE_ROHAN, varName: 'FISH_VOICE_ROHAN' },
+        { val: env.FISH_VOICE_KARTHIK || fv.FISH_VOICE_KARTHIK, varName: 'FISH_VOICE_KARTHIK' },
+        { val: env.FISH_VOICE_IMRAN || fv.FISH_VOICE_IMRAN, varName: 'FISH_VOICE_IMRAN' },
+        { val: env.FISH_VOICE_HARPREET || fv.FISH_VOICE_HARPREET, varName: 'FISH_VOICE_HARPREET' },
+        { val: env.FISH_VOICE_ANANYA || fv.FISH_VOICE_ANANYA, varName: 'FISH_VOICE_ANANYA' },
+        { val: env.FISH_VOICE_NANDHINI || fv.FISH_VOICE_NANDHINI, varName: 'FISH_VOICE_NANDHINI' },
+        { val: env.FISH_VOICE_NPC_WARM || fv.FISH_VOICE_NPC_WARM, varName: 'FISH_VOICE_NPC_WARM' },
+      ]
+    : [
+        { val: env.FISH_VOICE_NPC_WARM || fv.FISH_VOICE_NPC_WARM, varName: 'FISH_VOICE_NPC_WARM' },
+        { val: env.FISH_VOICE_ANANYA || fv.FISH_VOICE_ANANYA, varName: 'FISH_VOICE_ANANYA' },
+        { val: env.FISH_VOICE_NANDHINI || fv.FISH_VOICE_NANDHINI, varName: 'FISH_VOICE_NANDHINI' },
+        { val: env.FISH_VOICE_MEERA || fv.FISH_VOICE_MEERA, varName: 'FISH_VOICE_MEERA' },
+        { val: env.FISH_VOICE_PRIYA || fv.FISH_VOICE_PRIYA, varName: 'FISH_VOICE_PRIYA' },
+        { val: env.FISH_VOICE_LAKSHMI || fv.FISH_VOICE_LAKSHMI, varName: 'FISH_VOICE_LAKSHMI' },
+        { val: env.FISH_VOICE_ROHAN || fv.FISH_VOICE_ROHAN, varName: 'FISH_VOICE_ROHAN' },
+        { val: env.FISH_VOICE_KARTHIK || fv.FISH_VOICE_KARTHIK, varName: 'FISH_VOICE_KARTHIK' },
+        { val: env.FISH_VOICE_NPC_CRISP || fv.FISH_VOICE_NPC_CRISP, varName: 'FISH_VOICE_NPC_CRISP' },
+      ];
+  for (const c of candidates) {
+    if (c.val?.trim()) return { id: c.val.trim(), varName: c.varName };
+  }
+  return { id: '', varName: named[key]?.varName || (key ? `FISH_VOICE_${key.replace(/[^a-z0-9]/gi, '_').toUpperCase()}` : '') };
+}
+
+export function resolveFishVoiceId(env: ApiEnv, characterId?: string, explicitVoiceId?: string): string {
+  return resolveFishVoiceDetails(env, characterId, explicitVoiceId).id;
 }
 
 async function sha256CacheKey(input: string): Promise<string> {
@@ -600,13 +782,152 @@ async function sha256CacheKey(input: string): Promise<string> {
     .join('');
 }
 
+export async function testFishVoiceCharacter(
+  env: ApiEnv,
+  characterId: string
+): Promise<{
+  ok: boolean;
+  configured: boolean;
+  status: number;
+  elapsedMs: number;
+  model: string;
+  voiceVarName: string;
+  error?: string;
+}> {
+  const t0 = Date.now();
+  const fishKey = String(env.FISH_AUDIO_API_KEY || '').trim();
+  const fishModel = String(env.FISH_AUDIO_MODEL || '').trim();
+  const resolved = resolveFishVoiceDetails(env, characterId);
+  const expectedVarName =
+    resolved.varName || `FISH_VOICE_${String(characterId || '').replace(/[^a-z0-9]/gi, '_').toUpperCase()}`;
+  if (!fishKey) {
+    return {
+      ok: false,
+      configured: false,
+      status: 0,
+      elapsedMs: Date.now() - t0,
+      model: fishModel || 'unset',
+      voiceVarName: expectedVarName,
+      error: 'FISH_AUDIO_API_KEY is not set on the server.',
+    };
+  }
+  if (!fishModel) {
+    return {
+      ok: false,
+      configured: false,
+      status: 0,
+      elapsedMs: Date.now() - t0,
+      model: 'unset',
+      voiceVarName: expectedVarName,
+      error: 'FISH_AUDIO_MODEL is not set on the server (try s3-pro or your plan model).',
+    };
+  }
+  if (!resolved.id) {
+    return {
+      ok: false,
+      configured: false,
+      status: 0,
+      elapsedMs: Date.now() - t0,
+      model: fishModel,
+      voiceVarName: expectedVarName,
+      error: `${expectedVarName} is not set on the server.`,
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  try {
+    const res = await fetch('https://api.fish.audio/v1/tts', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${fishKey}`,
+        'Content-Type': 'application/json',
+        model: fishModel,
+      },
+      body: JSON.stringify({
+        text: 'Hello, voice check.',
+        reference_id: resolved.id,
+        format: 'mp3',
+        latency: 'balanced',
+      }),
+    });
+    const elapsedMs = Date.now() - t0;
+    console.info('[fish-tts][admin-test]', {
+      status: res.status,
+      elapsedMs,
+      model: fishModel,
+      voiceVarName: resolved.varName,
+    });
+    if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.text()).replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]').slice(0, 180);
+      } catch {
+        detail = '';
+      }
+      return {
+        ok: false,
+        configured: true,
+        status: res.status,
+        elapsedMs,
+        model: fishModel,
+        voiceVarName: resolved.varName,
+        error: `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}${detail ? ` — ${detail}` : ''}`,
+      };
+    }
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength < 100) {
+      return {
+        ok: false,
+        configured: true,
+        status: res.status,
+        elapsedMs,
+        model: fishModel,
+        voiceVarName: resolved.varName,
+        error: 'Fish Audio returned empty audio.',
+      };
+    }
+    return {
+      ok: true,
+      configured: true,
+      status: res.status,
+      elapsedMs,
+      model: fishModel,
+      voiceVarName: resolved.varName,
+    };
+  } catch (err) {
+    const elapsedMs = Date.now() - t0;
+    const isAbort = (err as { name?: string })?.name === 'AbortError';
+    console.warn('[fish-tts][admin-test]', {
+      status: isAbort ? 504 : 0,
+      elapsedMs,
+      model: fishModel,
+      voiceVarName: resolved.varName,
+      error: isAbort ? 'timeout' : 'network_error',
+    });
+    return {
+      ok: false,
+      configured: true,
+      status: isAbort ? 504 : 0,
+      elapsedMs,
+      model: fishModel,
+      voiceVarName: resolved.varName,
+      error: isAbort ? 'Timed out after 9 seconds waiting for Fish Audio.' : 'Network error reaching Fish Audio.',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput): Promise<TtsSynthesisResult> {
+  const t0 = Date.now();
   const caps = getCapabilities(env);
   if (!caps.tts.enabled) {
     return {
       response: null,
       reason: 'not_configured',
-      message: 'Natural voice is not set up yet — using captions and your browser voice backup.',
+      message: 'Backup voice active — Fish Audio is not configured yet.',
     };
   }
   const safeText = scrubPersonalInfoForTts(input.text, input.learnerName);
@@ -623,37 +944,90 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
     if (caps.tts.provider === 'fish_audio') {
       const fishKey = String(env.FISH_AUDIO_API_KEY || '').trim();
       const fishModel = String(env.FISH_AUDIO_MODEL || '').trim();
-      const referenceId = resolveFishVoiceId(env, input.characterId, input.voiceId);
+      const resolvedVoice = resolveFishVoiceDetails(env, input.characterId, input.voiceId);
+      const referenceId = resolvedVoice.id;
+      const voiceVarName = resolvedVoice.varName || 'FISH_VOICE_UNSET';
       if (!fishKey || !fishModel || !referenceId) {
         console.warn('[fish-tts] Not configured:', {
           hasApiKey: Boolean(fishKey),
           hasModel: Boolean(fishModel),
           hasVoiceId: Boolean(referenceId),
-          characterId: input.characterId || '',
+          voiceVarName,
         });
         return {
           response: null,
           reason: 'not_configured',
-          message: 'Voice settings are waiting for your Fish Audio model ID and voice IDs — using browser voice backup.',
+          message: 'Backup voice active — waiting for Fish Audio model and voice IDs.',
         };
       }
 
-      // Cache repeated lines by (model, voice, normalized text) so repeated lines cost zero extra credits
+      // Permanent shared cache key across ALL users: (model, referenceId, normalized text)
       const cacheKey = await sha256CacheKey(`fish|${fishModel}|${referenceId}|${safeText.toLowerCase()}`);
-      const cached = getCachedTts(cacheKey);
-      if (cached) {
+
+      // 1. Fast in-memory cache check
+      const memHit = getCachedTts(cacheKey);
+      if (memHit) {
+        void incrementDailyUsage(env.DB, '__global__', 'fish_cache_hits', 1);
+        console.info('[fish-tts]', { status: 200, elapsedMs: Date.now() - t0, model: fishModel, voiceVarName, cache: 'mem_hit' });
         return {
-          response: new Response(cached.slice(0), {
+          response: new Response(memHit.slice(0), {
             status: 200,
             headers: {
               'Content-Type': 'audio/mpeg',
-              'Cache-Control': 'private, max-age=3600',
+              'Cache-Control': 'public, max-age=604800',
               'X-Voice-Mode': 'neural',
               'X-Voice-Provider': 'fish_audio',
-              'X-TTS-Cache': 'HIT',
+              'X-TTS-Cache': 'MEM_HIT',
             },
           }),
         };
+      }
+
+      // 2. Permanent shared DB cache check (survives cold starts & serves every user with 0 API calls)
+      if (env.DB) {
+        try {
+          const row = await env.DB.prepare('SELECT audio_b64, content_type FROM tts_cache WHERE cache_key = ?')
+            .bind(cacheKey)
+            .first<{ audio_b64?: string; content_type?: string }>();
+          if (row?.audio_b64) {
+            const buf = base64ToArrayBuffer(String(row.audio_b64));
+            setCachedTts(cacheKey, buf);
+            void env.DB.prepare('UPDATE tts_cache SET hit_count = hit_count + 1 WHERE cache_key = ?')
+              .bind(cacheKey)
+              .run()
+              .catch(() => {});
+            void incrementDailyUsage(env.DB, '__global__', 'fish_cache_hits', 1);
+            console.info('[fish-tts]', { status: 200, elapsedMs: Date.now() - t0, model: fishModel, voiceVarName, cache: 'db_hit' });
+            return {
+              response: new Response(buf.slice(0), {
+                status: 200,
+                headers: {
+                  'Content-Type': String(row.content_type || 'audio/mpeg'),
+                  'Cache-Control': 'public, max-age=604800',
+                  'X-Voice-Mode': 'neural',
+                  'X-Voice-Provider': 'fish_audio',
+                  'X-TTS-Cache': 'DB_HIT',
+                },
+              }),
+            };
+          }
+        } catch {
+          // Table may not exist yet — proceed cleanly to Fish Audio
+        }
+      }
+
+      // 3. Soft daily cap for uncached unique lines (fixed lines stay free forever via cache!)
+      const softLimit = Math.max(0, Number(input.dailySoftLimit ?? 60));
+      if (softLimit > 0 && env.DB && !input.isFixedLine) {
+        const usedToday = await getDailyUsageCount(env.DB, '__global__', 'fish_calls');
+        if (usedToday >= softLimit) {
+          console.info('[fish-tts]', { status: 0, elapsedMs: Date.now() - t0, model: fishModel, voiceVarName, cache: 'soft_limit' });
+          return {
+            response: null,
+            reason: 'limit',
+            message: 'Backup voice active — daily neural voice limit reached for new lines.',
+          };
+        }
       }
 
       const res = await fetch('https://api.fish.audio/v1/tts', {
@@ -668,58 +1042,71 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
           text: safeText,
           reference_id: referenceId,
           format: 'mp3',
+          latency: 'balanced',
         }),
       });
+      const elapsedMs = Date.now() - t0;
+      console.info('[fish-tts]', {
+        status: res.status,
+        elapsedMs,
+        model: fishModel,
+        voiceVarName,
+        cache: 'miss',
+      });
       if (!res.ok) {
-        let bodySnippet = '';
-        try {
-          const raw = await res.text();
-          // Scrub anything key-like and cap length
-          bodySnippet = raw.replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]').slice(0, 220);
-        } catch {
-          bodySnippet = '';
+        return {
+          response: null,
+          reason: res.status === 402 ? 'quota' : res.status === 429 ? 'rate_limited' : 'error',
+          message:
+            res.status === 402
+              ? 'Backup voice active — Fish Audio credits ran out.'
+              : res.status === 429
+                ? 'Backup voice active — Fish Audio is busy right now.'
+                : `Backup voice active — Fish Audio returned HTTP ${res.status}.`,
+        };
+      }
+
+      // Count actual billed Fish Audio call
+      void incrementDailyUsage(env.DB, '__global__', 'fish_calls', 1);
+
+      const shouldPersist = input.isFixedLine !== false && safeText.length <= 420;
+      if (shouldPersist || !res.body) {
+        const buf = await res.arrayBuffer();
+        setCachedTts(cacheKey, buf);
+        if (env.DB && buf.byteLength > 100 && buf.byteLength <= 650_000) {
+          const b64 = arrayBufferToBase64(buf);
+          await env.DB.prepare(
+            `INSERT OR IGNORE INTO tts_cache (cache_key, model, voice_var, character_id, audio_b64, content_type, hit_count, created_at)
+             VALUES (?, ?, ?, ?, ?, 'audio/mpeg', 0, ?)`
+          )
+            .bind(cacheKey, fishModel, voiceVarName, String(input.characterId || ''), b64, new Date().toISOString())
+            .run()
+            .catch(() => {});
         }
-        console.warn('[fish-tts] Request failed:', {
-          status: res.status,
-          statusText: res.statusText,
-          model: fishModel,
-          characterId: input.characterId || '',
-          voiceIdPrefix: referenceId.slice(0, 6),
-          bodySnippet,
-        });
-      }
-      if (res.status === 402) {
         return {
-          response: null,
-          reason: 'quota',
-          message: 'Natural voice credits ran out for now. You can keep learning with captions, typing, and browser voice backup!',
+          response: new Response(buf.slice(0), {
+            status: 200,
+            headers: {
+              'Content-Type': 'audio/mpeg',
+              'Cache-Control': 'public, max-age=604800',
+              'X-Voice-Mode': 'neural',
+              'X-Voice-Provider': 'fish_audio',
+              'X-TTS-Cache': 'MISS_STORED',
+            },
+          }),
         };
       }
-      if (res.status === 429) {
-        return {
-          response: null,
-          reason: 'rate_limited',
-          message: 'Natural voice is busy right now. Using captions and browser voice backup for a moment.',
-        };
-      }
-      if (!res.ok) {
-        return {
-          response: null,
-          reason: 'error',
-          message: `Natural voice returned HTTP ${res.status}. Switched to captions and browser voice backup.`,
-        };
-      }
-      const buf = await res.arrayBuffer();
-      setCachedTts(cacheKey, buf);
+
+      // Stream uncached audio directly to reduce TTFB on Vercel
       return {
-        response: new Response(buf.slice(0), {
+        response: new Response(res.body, {
           status: 200,
           headers: {
             'Content-Type': 'audio/mpeg',
             'Cache-Control': 'private, max-age=3600',
             'X-Voice-Mode': 'neural',
             'X-Voice-Provider': 'fish_audio',
-            'X-TTS-Cache': 'MISS',
+            'X-TTS-Cache': 'MISS_STREAM',
           },
         }),
       };

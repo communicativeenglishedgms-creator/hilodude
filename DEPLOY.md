@@ -41,11 +41,13 @@ In **Project Settings → Environment Variables**, add:
 | --- | --- |
 | `FISH_AUDIO_API_KEY` | Fish Audio API key |
 | `FISH_AUDIO_MODEL` | Required model ID (never guessed) |
-| `FISH_VOICE_ANANYA` | Voice ID for Ananya |
-| `FISH_VOICE_ROHAN` | Voice ID for Rohan |
-| `FISH_VOICE_NANDHINI` | Voice ID for Nandhini |
-| `FISH_VOICE_KARTHIK` | Voice ID for Karthik |
-| `FISH_VOICE_NPC_WARM` / `FISH_VOICE_NPC_CRISP` | Optional backup IDs for scenarios |
+| `FISH_VOICE_ANANYA` | Voice ID for Ananya (`judge_female`) |
+| `FISH_VOICE_ROHAN` | Voice ID for Rohan (`judge_male`) |
+| `FISH_VOICE_NANDHINI` | Voice ID for Nandhini (`judge_prof`) |
+| `FISH_VOICE_KARTHIK` | Voice ID for Karthik (`judge_karthik`) |
+| `FISH_VOICE_MEERA` / `IMRAN` / `PRIYA` / `HARPREET` / `LAKSHMI` | Optional distinct voice IDs for the other 5 interviewers (`FISH_VOICE_<NAME>`) |
+| `FISH_VOICE_NPC_WARM` / `FISH_VOICE_NPC_CRISP` | Optional female / male backup voice IDs for scenarios |
+| `FISH_VOICE_<NPC_ID>` | Optional distinct voice ID for each of the 20 scenario characters (e.g. `FISH_VOICE_GUIDE_KARTHIK`) |
 
 ### Optional: Speech-to-Text (server-side only)
 | Variable | Notes |
