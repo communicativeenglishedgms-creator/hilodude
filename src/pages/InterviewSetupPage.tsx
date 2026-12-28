@@ -615,16 +615,26 @@ export function InterviewSetupPage() {
           </div>
         </section>
 
-        {/* First-interview privacy notice for Google Gemini */}
+        {/* First-interview privacy notice */}
         {!privacyAcked && (
           <div className="rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/80 p-4 space-y-2.5 text-left">
             <p className="text-xs font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300">
-              Privacy notice
+              Privacy notice (18+ adults only)
             </p>
             <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-              Your typed or transcribed answers go to Google to give feedback. Names, contact
-              details, and voice recordings are never sent. On the free tier, answers may be
-              reviewed and used by Google to improve its products.
+              Your typed or transcribed answers go to <strong>Google Gemini</strong> for replies and
+              feedback; on the free tier, Google may review and use them to improve its products.
+              Reply text goes to <strong>Fish Audio</strong> for voice synthesis. Browser speech
+              recognition may send audio to your browser maker. Camera preview stays strictly on
+              your device and is never uploaded. See our{' '}
+              <a href="/privacy/" target="_blank" rel="noreferrer" className="underline font-semibold text-indigo-700 dark:text-indigo-300">
+                Privacy Policy
+              </a>{' '}
+              and{' '}
+              <a href="/terms/" target="_blank" rel="noreferrer" className="underline font-semibold text-indigo-700 dark:text-indigo-300">
+                Terms
+              </a>{' '}
+              for what is stored and how to delete it.
             </p>
             <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer pt-0.5">
               <input
@@ -638,7 +648,7 @@ export function InterviewSetupPage() {
                 }}
                 className="w-4 h-4 rounded border-slate-400 accent-indigo-600 cursor-pointer"
               />
-              I understand and want to continue
+              I am 18 or older, understand this, and want to continue
             </label>
           </div>
         )}

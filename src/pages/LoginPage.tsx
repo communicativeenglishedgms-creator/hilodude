@@ -713,6 +713,11 @@ export function LoginPage() {
           <a href="/privacy/" className="hover:underline">Privacy</a>
           <a href="/terms/" className="hover:underline">Terms</a>
         </nav>
+        <p className="text-[11px] font-semibold text-slate-600 dark:text-blue-100/75">
+          18+ adults only ·{' '}
+          <a href="/privacy/" className="underline">Privacy Policy</a> ·{' '}
+          <a href="/terms/" className="underline">Terms of Use</a>
+        </p>
         <div>
           <button
             type="button"

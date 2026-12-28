@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
   Clock,
+  Coffee,
+  Gamepad2,
   GraduationCap,
   Headphones,
   Mic,
@@ -10,6 +12,7 @@ import {
   ShieldCheck,
   Shuffle,
   Sparkles,
+  Sticker,
   Target,
   Timer,
   Trophy,
@@ -49,6 +52,12 @@ import { Buddy3DGuide } from '@/src/components/Avatar/Buddy3DGuide';
 import { WordOfTheDayCard } from '@/src/components/WordOfTheDay/WordOfTheDayCard';
 import { SpeakingDrillsTab } from '@/src/components/Practice/SpeakingDrillsTab';
 import { SpeakingStudioHub } from '@/src/components/SpeakingStudio/SpeakingStudioHub';
+import { FunLearningHub } from '@/src/components/FunLearning/FunLearningHub';
+import type { FunActivityId } from '@/src/constants/funLearningBanks';
+import { TodaysMissionCard } from '@/src/components/Eagerness/TodaysMissionCard';
+import type { ArcadeTab } from '@/src/components/Surprise/SurpriseArcadeModal';
+
+const SurpriseArcadeModal = lazy(() => import('@/src/components/Surprise/SurpriseArcadeModal'));
 
 function toQuizQuestions(items: ManagedQuestion[]): QuizQuestion[] {
   return items.map((item) => ({
@@ -64,6 +73,7 @@ function toQuizQuestions(items: ManagedQuestion[]): QuizQuestion[] {
 export function PracticePage() {
   const {
     user,
+    prefs,
     attempts,
     assignedQuizzes,
     grammarProgress,
@@ -75,6 +85,9 @@ export function PracticePage() {
     applyXpResult,
     pushToast,
   } = useAppStore();
+
+  const [activeFunActivity, setActiveFunActivity] = useState<FunActivityId | null>(null);
+  const [arcadeTab, setArcadeTab] = useState<ArcadeTab | null>(null);
 
   const [runningQuiz, setRunningQuiz] = useState<Quiz | null>(null);
   const [activeBankId, setActiveBankId] = useState<string>('practice-mixed');
@@ -584,14 +597,86 @@ export function PracticePage() {
     );
   }
 
+  if (activeFunActivity && user) {
+    return (
+      <FunLearningHub
+        userId={user.id}
+        buddyId={user.buddyId}
+        accessory={String(prefs?.buddyAccessory || 'none')}
+        initialActivity={activeFunActivity}
+        onBack={() => setActiveFunActivity(null)}
+      />
+    );
+  }
+
   return (
     <div className="space-y-8">
       <div>
         <h1 className="font-display font-bold text-3xl sm:text-4xl">Practice Centre</h1>
         <p className="text-slate-600 dark:text-slate-400 mt-1">
-          {TOTAL_QUIZ_COUNT}+ curated grammar questions, timed sprints, mock exams, and verified PYQ filters.
+          {TOTAL_QUIZ_COUNT}+ curated grammar questions, timed sprints, mock exams, and everyday activities.
         </p>
       </div>
+
+      {/* Daily mission moved inside Practice */}
+      <TodaysMissionCard onOpenSurprise={(tab) => setArcadeTab(tab || 'story')} />
+
+      {/* Café, Sticker Room & Surprise Arcade moved from Home */}
+      <section className="space-y-3" aria-label="More activities">
+        <h2 className="font-display font-bold text-xl flex items-center gap-2">
+          <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+          More Activities
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveFunActivity('cafe');
+              window.scrollTo(0, 0);
+            }}
+            className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 p-4 flex items-center gap-3 shadow-sm cursor-pointer"
+          >
+            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <Coffee className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="font-display font-bold text-sm text-slate-900 dark:text-white">Buddy Café</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Everyday café dialogues</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveFunActivity('room_stickers');
+              window.scrollTo(0, 0);
+            }}
+            className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-400 p-4 flex items-center gap-3 shadow-sm cursor-pointer"
+          >
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <Sticker className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="font-display font-bold text-sm text-slate-900 dark:text-white">Sticker Room</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Saved badges &amp; room items</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setArcadeTab('story')}
+            className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-violet-400 p-4 flex items-center gap-3 shadow-sm cursor-pointer"
+          >
+            <div className="w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 flex items-center justify-center shrink-0">
+              <Gamepad2 className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="font-display font-bold text-sm text-slate-900 dark:text-white">Surprise Arcade</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Quick speaking mini-games</p>
+            </div>
+          </button>
+        </div>
+      </section>
 
       {/* Word of the Day */}
       <WordOfTheDayCard />
@@ -599,7 +684,7 @@ export function PracticePage() {
       {/* Speaking & Listening Studio: Fluency, Read-Aloud & Listen-then-Answer */}
       <SpeakingDrillsTab />
 
-      {/* 15 Child-Friendly Speaking & Learning Activities */}
+      {/* Guided Speaking & Learning Activities */}
       <SpeakingStudioHub />
 
       {/* Daily Quiz Hero */}
@@ -818,6 +903,12 @@ export function PracticePage() {
           })}
         </div>
       </section>
+
+      {arcadeTab && (
+        <Suspense fallback={null}>
+          <SurpriseArcadeModal initialTab={arcadeTab} onClose={() => setArcadeTab(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }

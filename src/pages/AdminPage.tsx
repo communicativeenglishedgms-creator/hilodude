@@ -32,6 +32,7 @@ import { PYQManagerTab } from '@/src/components/AdminPanel/PYQManagerTab';
 import { AdminTestingLab } from '@/src/components/Admin/AdminTestingLab';
 import { AdminSafetyReportsTab } from '@/src/components/Admin/AdminHrAndSafetyTabs';
 import { AdminStudentsTab } from '@/src/components/AdminPanel/AdminStudentsTab';
+import { PortraitCalibrationPanel } from '@/src/components/Admin/PortraitCalibrationPanel';
 import { downloadCsv, downloadJson, formatInterviewLabel, formatShortDate, uid } from '@/src/utils/helpers';
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
@@ -66,10 +67,25 @@ export function AdminPage() {
     error?: string;
   } | null>(null);
   const [testingVoiceId, setTestingVoiceId] = useState<string | null>(null);
+  const [prewarmingVoices, setPrewarmingVoices] = useState(false);
+  const [prewarmResult, setPrewarmResult] = useState<{
+    ok: boolean;
+    generated: number;
+    cached: number;
+    failed: number;
+  } | null>(null);
+  const [portraitChecks, setPortraitChecks] = useState<
+    Record<string, 'checking' | 'ok' | 'missing'>
+  >({
+    ananya: 'checking',
+    rohan: 'checking',
+    nandhini: 'checking',
+    karthik: 'checking',
+  });
   const [voiceTestResults, setVoiceTestResults] = useState<
     Record<
       string,
-      { ok: boolean; status: number; elapsedMs: number; model: string; voiceVarName: string; error?: string }
+      { ok: boolean; status: number; elapsedMs: number; bytes?: number; model: string; voiceVarName: string; error?: string }
     >
   >({});
   const [loading, setLoading] = useState(true);
@@ -95,6 +111,20 @@ export function AdminPage() {
       setData(res);
       setCaps(capRes);
       setDraftSettings(res.settings);
+      // Probe public interviewer portrait PNGs in the browser so Admin sees missing files accurately on Vercel CDN
+      (['ananya', 'rohan', 'nandhini', 'karthik'] as const).forEach((slug) => {
+        const probe = new Image();
+        probe.onload = () => {
+          setPortraitChecks((prev) => ({
+            ...prev,
+            [slug]: probe.naturalWidth >= 16 ? 'ok' : 'missing',
+          }));
+        };
+        probe.onerror = () => {
+          setPortraitChecks((prev) => ({ ...prev, [slug]: 'missing' }));
+        };
+        probe.src = `/assets/interview/${slug}.png`;
+      });
       setSettings(res.settings);
     } catch {
       pushToast('Failed to load admin overview.', 'error');
@@ -283,6 +313,60 @@ export function AdminPage() {
                 </div>
               ))}
             </div>
+            {/* Admin-Only Diagnostics: Last Interview Reply (Gemini vs Scripted) & Portrait Check */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Last Interview Reply</p>
+                  <span
+                    className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                      data.lastAiTurn?.source === 'gemini'
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    }`}
+                  >
+                    {data.lastAiTurn
+                      ? data.lastAiTurn.source === 'gemini'
+                        ? 'Gemini'
+                        : 'Scripted'
+                      : 'No turns yet'}
+                  </span>
+                </div>
+                {data.lastAiTurn ? (
+                  <p className="text-xs text-slate-600 dark:text-slate-300 font-mono break-words">
+                    Reason: {data.lastAiTurn.reason} · Model: {data.lastAiTurn.model} · {data.lastAiTurn.elapsedMs}ms · {new Date(data.lastAiTurn.at).toLocaleString()}
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-500">Run an interview turn to record whether Gemini or scripted fallback answered and why.</p>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Interviewer Portraits (public/assets/interview/)</p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(['ananya', 'rohan', 'nandhini', 'karthik'] as const).map((slug) => {
+                    const st = portraitChecks[slug];
+                    return (
+                      <div
+                        key={slug}
+                        className={`rounded-xl border px-2.5 py-2 text-xs font-semibold flex items-center justify-between ${
+                          st === 'ok'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200'
+                            : st === 'missing'
+                              ? 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200'
+                              : 'bg-slate-50 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        <span className="truncate">{slug}.png</span>
+                        <span className="text-[10px] font-bold uppercase ml-1">{st === 'ok' ? 'OK' : st === 'missing' ? 'Missing' : '...'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-slate-500">Missing files show a clean initials avatar to learners automatically.</p>
+              </div>
+            </div>
+            <PortraitCalibrationPanel />
             {caps && (
               <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -382,7 +466,33 @@ export function AdminPage() {
 
                 {/* Per-character Voice Test Buttons (9 Interviewers + 20 Scenario NPCs) */}
                 <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-                  <h4 className="font-bold text-sm">Test character voices (Fish Audio)</h4>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-bold text-sm">Test character voices (Fish Audio)</h4>
+                    <button
+                      type="button"
+                      disabled={prewarmingVoices}
+                      onClick={async () => {
+                        setPrewarmingVoices(true);
+                        try {
+                          const r = await DataService.prewarmAdminVoices();
+                          setPrewarmResult(r);
+                          pushToast(`Pre-generated ${r.generated}, cached ${r.cached}, failed ${r.failed}.`, r.failed === 0 ? 'success' : 'warning');
+                        } catch {
+                          pushToast('Could not pre-generate voice lines.', 'warning');
+                        } finally {
+                          setPrewarmingVoices(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                    >
+                      {prewarmingVoices ? 'Pre-generating…' : 'Pre-generate common lines'}
+                    </button>
+                  </div>
+                  {prewarmResult && (
+                    <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                      Pre-warm: {prewarmResult.generated} generated · {prewarmResult.cached} already cached · {prewarmResult.failed} failed
+                    </p>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {[
                       ...Object.values(JUDGES).map((j) => ({
@@ -448,8 +558,8 @@ export function AdminPage() {
                               }`}
                             >
                               {res.ok
-                                ? `OK · HTTP ${res.status} · ${res.elapsedMs}ms · ${res.model}`
-                                : `ERR · ${res.error || `HTTP ${res.status}`}`}
+                                ? `OK · HTTP ${res.status} · ${res.elapsedMs}ms · ${((res.bytes || 0) / 1024).toFixed(1)} KB · ${res.model}`
+                                : `ERR · HTTP ${res.status || 0} · ${res.elapsedMs}ms · ${res.error || 'Failed'}`}
                             </p>
                           )}
                         </div>

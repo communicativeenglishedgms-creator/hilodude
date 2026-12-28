@@ -151,10 +151,12 @@ assert.ok(liveSrc.includes('IllustratedOffice'), 'InterviewLivePage must use 2D 
 assert.ok(liveSrc.includes('100dvh'), 'InterviewLivePage must use 100dvh for mobile bar stability');
 assert.ok(!liveSrc.includes('handleToggleAmbience'), 'InterviewLivePage must remove noisy ambience toggle');
 const officeSrc = readRel('src/components/InterviewRoom/IllustratedOffice.tsx');
-assert.ok(officeSrc.includes('viewBox="0 0 1280 720"'), 'Office must render pure layered SVG');
+assert.ok(officeSrc.includes('viewBox={officeViewBox}'), 'Office must render SVG office layers');
+assert.ok(officeSrc.includes('INTERVIEW_PORTRAIT_FILES'), 'Office must load single portrait images from /assets/interview/');
+assert.ok(officeSrc.includes('portraitBreathe'), 'Office must use whole-image breathing animation');
 assert.ok(!officeSrc.includes('Placeholder Artwork'), 'Office must NOT render a Placeholder Artwork box');
 assert.ok(officeSrc.includes('nowTime.getSeconds()'), 'Office must include a real-time analog wall clock');
-assert.ok(officeSrc.includes('aria-label={`Interviewer: ${firstName}`}'), 'Compact desk name plate must render first name');
+assert.ok(officeSrc.includes('aria-label={`Interviewer: ${firstName}, ${statusLabel}`}'), 'Compact desk name plate must render first name and status');
 const ambienceSrc = readRel('src/services/AmbienceService.ts');
 assert.ok(ambienceSrc.includes('Intentionally silent'), 'AmbienceService must be completely silenced');
 
@@ -163,11 +165,15 @@ assert.equal(STUDIO_FEATURES.length, 15, 'Must include all 15 Speaking Studio ac
 assert.ok(readRel('src/pages/PracticePage.tsx').includes('SpeakingStudioHub'), 'PracticePage must mount SpeakingStudioHub');
 assert.ok(readRel('src/components/Progress/SkillGarden.tsx').includes('getStudioGardenContribution'), 'SkillGarden must be fed by Speaking Studio');
 
-// 9. Under-18 consent + privacy policy checks
+// 9. 18+ adults only + updated privacy & terms disclosures
 const privacyHtml = readRel('public/privacy/index.html');
-assert.ok(privacyHtml.includes('zero Gemini'), 'Privacy policy must state zero Gemini usage');
-assert.ok(privacyHtml.includes('under 18'), 'Privacy policy must state under-18 parent/guardian consent');
+assert.ok(privacyHtml.includes('18+'), 'Privacy policy must state 18+ adults only');
+assert.ok(privacyHtml.includes('Google Gemini'), 'Privacy policy must disclose Google Gemini');
+assert.ok(privacyHtml.includes('free tier'), 'Privacy policy must disclose free-tier review/training');
 assert.ok(privacyHtml.includes('Fish Audio'), 'Privacy policy must disclose Fish Audio');
+assert.ok(privacyHtml.includes('communicativeenglishedgms@gmail.com'), 'Privacy policy must include deletion email');
+assert.ok(!privacyHtml.includes('zero Gemini'), 'Privacy policy must remove outdated zero Gemini claim');
+assert.ok(!/under[- ]18/i.test(privacyHtml), 'Privacy policy must remove under-18 wording');
 assert.ok(!privacyHtml.includes('HR reviewer'), 'Privacy policy must remove HR reviewer section');
 const loginSrc = readRel('src/pages/LoginPage.tsx');
 assert.ok(!loginSrc.includes('CONSENT_REQUIRED'), 'LoginPage must NOT require under-18 qualification checkbox');

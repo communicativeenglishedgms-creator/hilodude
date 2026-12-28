@@ -1,5 +1,7 @@
 import type { Viseme } from '@/src/types';
+import type { MouthShape } from '@/src/constants/portraitRig';
 
+export type { MouthShape };
 export type VoiceMode = 'neural' | 'browser';
 
 export interface VoiceProfile {
@@ -233,13 +235,28 @@ class SpeechServiceImpl {
   private neuralAvailable: boolean | null = null;
   private modeListeners = new Set<(mode: VoiceMode) => void>();
   private noticeListeners = new Set<(notice: { reason: string; message: string }) => void>();
+  private preparingListeners = new Set<(preparing: boolean) => void>();
+  private isPreparing = false;
   private lastFallbackNotice: { reason: string; message: string } | null = null;
   private audioBlobCache = new Map<string, string>();
   private readonly maxBlobCache = 80;
 
   private analyserCtx: AudioContext | null = null;
   private analyserNode: AnalyserNode | null = null;
-  private analyserData: Uint8Array<ArrayBuffer> | null = null;
+  private analyserTimeData: Uint8Array<ArrayBuffer> | null = null;
+  private audioSourceMap = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>();
+  private mouthListeners = new Set<(shape: MouthShape) => void>();
+  private levelListeners = new Set<(level: number) => void>();
+  private currentMouthShape: MouthShape = 'closed';
+  private currentAudioLevel = 0;
+  private lipSyncDelayMs = 0;
+  private smoothedLevel = 0;
+  private peakEnv = 0.14;
+  private lastShapeChangeMs = 0;
+  private silenceSinceMs = 0;
+  private roundPulseCounter = 0;
+  private pendingMouthTimers: number[] = [];
+  private activeSyncTestNodes: { stop: () => void } | null = null;
 
   public getVoiceMode(): VoiceMode {
     return this.voiceMode;
@@ -264,6 +281,156 @@ class SpeechServiceImpl {
   private emitFallbackNotice(reason: string, message: string): void {
     this.lastFallbackNotice = { reason, message };
     this.noticeListeners.forEach((cb) => cb({ reason, message }));
+  }
+
+  public getIsPreparing(): boolean {
+    return this.isPreparing;
+  }
+
+  public onPreparingChange(cb: (preparing: boolean) => void): () => void {
+    this.preparingListeners.add(cb);
+    cb(this.isPreparing);
+    return () => this.preparingListeners.delete(cb);
+  }
+
+  private setPreparing(next: boolean): void {
+    if (this.isPreparing !== next) {
+      this.isPreparing = next;
+      this.preparingListeners.forEach((cb) => cb(next));
+    }
+    if (next) {
+      this.emitMouthShape('closed', true);
+      this.emitAudioLevel(0);
+    }
+  }
+
+  public setLipSyncDelayMs(ms: number): void {
+    this.lipSyncDelayMs = Number.isFinite(ms) ? Math.max(-150, Math.min(250, Math.round(ms))) : 0;
+  }
+
+  public getCurrentMouthShape(): MouthShape {
+    return this.currentMouthShape;
+  }
+
+  public getCurrentAudioLevel(): number {
+    return this.currentAudioLevel;
+  }
+
+  public onMouthShape(cb: (shape: MouthShape) => void): () => void {
+    this.mouthListeners.add(cb);
+    cb(this.currentMouthShape);
+    return () => this.mouthListeners.delete(cb);
+  }
+
+  public onAudioLevel(cb: (level: number) => void): () => void {
+    this.levelListeners.add(cb);
+    cb(this.currentAudioLevel);
+    return () => this.levelListeners.delete(cb);
+  }
+
+  private emitAudioLevel(level: number): void {
+    this.currentAudioLevel = level;
+    this.levelListeners.forEach((cb) => cb(level));
+  }
+
+  private emitMouthShape(shape: MouthShape, immediate = false): void {
+    const apply = () => {
+      if (this.currentMouthShape !== shape) {
+        this.currentMouthShape = shape;
+        this.mouthListeners.forEach((cb) => cb(shape));
+      }
+    };
+    if (immediate || this.lipSyncDelayMs <= 0) {
+      if (immediate) {
+        for (const id of this.pendingMouthTimers) window.clearTimeout(id);
+        this.pendingMouthTimers = [];
+      }
+      apply();
+      return;
+    }
+    const id = window.setTimeout(() => {
+      this.pendingMouthTimers = this.pendingMouthTimers.filter((t) => t !== id);
+      apply();
+    }, this.lipSyncDelayMs);
+    this.pendingMouthTimers.push(id);
+  }
+
+  private mouthToViseme(shape: MouthShape): Viseme {
+    if (shape === 'open') return 'aa';
+    if (shape === 'round') return 'oo';
+    if (shape === 'mid') return 'ee';
+    return 'rest';
+  }
+
+  private resetLipEnvelope(): void {
+    this.smoothedLevel = 0;
+    this.peakEnv = 0.14;
+    this.lastShapeChangeMs = 0;
+    this.silenceSinceMs = 0;
+    this.roundPulseCounter = 0;
+  }
+
+  /**
+   * Maps real-time RMS audio level to a mouth shape using adaptive loudness scaling,
+   * fast attack / gentler release, >=80ms hold, and <=100ms close on silence.
+   */
+  private updateMouthFromRms(rms: number, nowMs: number): MouthShape {
+    // Adaptive peak envelope so quiet voices move naturally and loud voices don't peg wide open
+    if (rms > this.peakEnv) {
+      this.peakEnv = this.peakEnv * 0.72 + rms * 0.28;
+    } else if (rms > 0.015) {
+      this.peakEnv = Math.max(0.055, this.peakEnv * 0.992);
+    }
+    const clampedPeak = Math.max(0.055, Math.min(0.40, this.peakEnv));
+    const normalized = Math.min(1, rms / clampedPeak);
+
+    // Asymmetric smoothing: quick opening (0.54), slightly slower closing (0.26)
+    const alpha = normalized > this.smoothedLevel ? 0.54 : 0.26;
+    this.smoothedLevel = this.smoothedLevel + (normalized - this.smoothedLevel) * alpha;
+    this.emitAudioLevel(this.smoothedLevel);
+
+    // Negative delay subtly lowers the opening threshold so movement feels slightly earlier
+    const bias = this.lipSyncDelayMs < 0 ? Math.min(0.06, Math.abs(this.lipSyncDelayMs) / 2500) : 0;
+    const closedThr = Math.max(0.08, 0.16 - bias);
+    const midThr = Math.max(0.24, 0.42 - bias);
+    const openThr = Math.max(0.50, 0.68 - bias);
+
+    if (this.smoothedLevel < closedThr) {
+      if (this.silenceSinceMs === 0) this.silenceSinceMs = nowMs;
+      // Close crisply within <=100ms (85ms debounce prevents tiny mid-syllable snaps)
+      if (nowMs - this.silenceSinceMs >= 65 || this.currentMouthShape === 'closed') {
+        if (this.currentMouthShape !== 'closed') {
+          this.lastShapeChangeMs = nowMs;
+        }
+        return 'closed';
+      }
+      return this.currentMouthShape;
+    }
+
+    this.silenceSinceMs = 0;
+
+    let target: MouthShape = 'mid';
+    if (this.smoothedLevel >= openThr) {
+      if (this.currentMouthShape === 'closed' || this.currentMouthShape === 'mid') {
+        this.roundPulseCounter += 1;
+        target = this.roundPulseCounter % 4 === 0 ? 'round' : 'open';
+      } else {
+        target = this.currentMouthShape === 'round' ? 'round' : 'open';
+      }
+    } else if (this.smoothedLevel >= midThr) {
+      target = this.currentMouthShape === 'open' && this.smoothedLevel > midThr + 0.08 ? 'open' : 'mid';
+    } else {
+      target = 'mid';
+    }
+
+    // Hold each non-closed shape for at least 80ms to prevent jitter
+    if (target !== this.currentMouthShape && nowMs - this.lastShapeChangeMs < 80) {
+      return this.currentMouthShape;
+    }
+    if (target !== this.currentMouthShape) {
+      this.lastShapeChangeMs = nowMs;
+    }
+    return target;
   }
 
   public setNeuralAvailableHint(enabled: boolean): void {
@@ -309,28 +476,156 @@ class SpeechServiceImpl {
       if (ctx.state === 'suspended') {
         void ctx.resume().catch(() => {});
       }
-      const source = ctx.createMediaElementSource(el);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-      analyser.connect(ctx.destination);
+      let source = this.audioSourceMap.get(el);
+      if (!source) {
+        source = ctx.createMediaElementSource(el);
+        this.audioSourceMap.set(el, source);
+      }
+      const analyser = this.analyserNode || ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.08;
       this.analyserNode = analyser;
-      this.analyserData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+      this.analyserTimeData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+      try {
+        source.disconnect();
+      } catch {
+        // ignore if not connected yet
+      }
+      source.connect(analyser);
+      try {
+        analyser.disconnect();
+      } catch {
+        // ignore
+      }
+      // Single clean path to speakers — never muted, never doubled
+      analyser.connect(ctx.destination);
       return () => {
-        if (!this.analyserNode || !this.analyserData) return 0;
-        this.analyserNode.getByteFrequencyData(this.analyserData);
-        let sum = 0;
-        for (let i = 0; i < this.analyserData.length; i++) sum += this.analyserData[i];
-        return Math.min(1, sum / (this.analyserData.length * 140));
+        if (!this.analyserNode || !this.analyserTimeData) return 0;
+        this.analyserNode.getByteTimeDomainData(this.analyserTimeData);
+        let sq = 0;
+        for (let i = 0; i < this.analyserTimeData.length; i++) {
+          const v = (this.analyserTimeData[i] - 128) / 128;
+          sq += v * v;
+        }
+        return Math.sqrt(sq / this.analyserTimeData.length);
       };
     } catch {
       return () => 0;
     }
   }
 
+  /**
+   * Plays a short speech-cadence audio test through the exact same AnalyserNode
+   * so Admin can verify mouth-to-audio sync and delay without spending Fish Audio credits.
+   */
+  public playSyncTest(onDone?: () => void): void {
+    this.stopSpeaking();
+    this.unlockAudio();
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) {
+        onDone?.();
+        return;
+      }
+      const ctx = this.analyserCtx || new AudioCtx();
+      this.analyserCtx = ctx;
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+      const token = ++this.activeToken;
+      this.resetLipEnvelope();
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const analyser = this.analyserNode || ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.08;
+      this.analyserNode = analyser;
+      this.analyserTimeData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+
+      osc.type = 'triangle';
+      osc.frequency.value = 195;
+      const now = ctx.currentTime;
+      gain.gain.setValueAtTime(0.0001, now);
+
+      // 5 distinct voiced syllable pulses with crisp silent gaps
+      const pulses: Array<[number, number, number, number]> = [
+        [0.05, 0.14, 0.24, 210],
+        [0.36, 0.22, 0.20, 175],
+        [0.68, 0.26, 0.28, 225],
+        [1.12, 0.12, 0.16, 185],
+        [1.36, 0.28, 0.30, 200],
+      ];
+      for (const [start, dur, amp, freq] of pulses) {
+        osc.frequency.setValueAtTime(freq, now + start);
+        gain.gain.setValueAtTime(0.0001, now + start);
+        gain.gain.linearRampToValueAtTime(amp, now + start + 0.03);
+        gain.gain.setValueAtTime(amp, now + start + dur - 0.03);
+        gain.gain.linearRampToValueAtTime(0.0001, now + start + dur);
+      }
+      const totalSec = 1.85;
+
+      osc.connect(gain);
+      gain.connect(analyser);
+      try {
+        analyser.disconnect();
+      } catch {
+        // ignore
+      }
+      analyser.connect(ctx.destination);
+
+      let stopped = false;
+      const finish = () => {
+        if (stopped) return;
+        stopped = true;
+        try {
+          osc.stop();
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+        if (this.activeSyncTestNodes) this.activeSyncTestNodes = null;
+        if (this.lipRafId !== null) {
+          cancelAnimationFrame(this.lipRafId);
+          this.lipRafId = null;
+        }
+        this.emitAudioLevel(0);
+        this.emitMouthShape('closed', true);
+        onDone?.();
+      };
+      this.activeSyncTestNodes = { stop: finish };
+
+      osc.start(now);
+      osc.stop(now + totalSec);
+      osc.onended = finish;
+
+      const tick = () => {
+        if (stopped || token !== this.activeToken || !this.analyserNode || !this.analyserTimeData) return;
+        this.analyserNode.getByteTimeDomainData(this.analyserTimeData);
+        let sq = 0;
+        for (let i = 0; i < this.analyserTimeData.length; i++) {
+          const v = (this.analyserTimeData[i] - 128) / 128;
+          sq += v * v;
+        }
+        const rms = Math.sqrt(sq / this.analyserTimeData.length);
+        const shape = this.updateMouthFromRms(rms, performance.now());
+        this.emitMouthShape(shape);
+        this.lipRafId = requestAnimationFrame(tick);
+      };
+      this.lipRafId = requestAnimationFrame(tick);
+    } catch {
+      onDone?.();
+    }
+  }
+
   private clearVisemeTimers() {
     for (const id of this.visemeTimers) window.clearTimeout(id);
     this.visemeTimers = [];
+    for (const id of this.pendingMouthTimers) window.clearTimeout(id);
+    this.pendingMouthTimers = [];
     if (this.lipRafId !== null) {
       cancelAnimationFrame(this.lipRafId);
       this.lipRafId = null;
@@ -338,14 +633,20 @@ class SpeechServiceImpl {
   }
 
   private scheduleWordVisemes(word: string, onViseme?: (v: Viseme) => void) {
-    if (!onViseme) return;
     this.clearVisemeTimers();
     const seq = wordToVisemes(word);
     seq.forEach((v, idx) => {
-      const id = window.setTimeout(() => onViseme(v), idx * 78);
+      const id = window.setTimeout(() => {
+        onViseme?.(v);
+        const shape: MouthShape = v === 'aa' ? 'open' : v === 'oo' || v === 'uu' ? 'round' : v === 'rest' || v === 'mbp' ? 'closed' : 'mid';
+        this.emitMouthShape(shape, true);
+      }, idx * 85);
       this.visemeTimers.push(id);
     });
-    const endId = window.setTimeout(() => onViseme('rest'), seq.length * 78 + 45);
+    const endId = window.setTimeout(() => {
+      onViseme?.('rest');
+      this.emitMouthShape('closed', true);
+    }, seq.length * 85 + 50);
     this.visemeTimers.push(endId);
   }
 
@@ -448,38 +749,67 @@ class SpeechServiceImpl {
       this.neuralAvailable = true;
       this.setVoiceMode('neural');
       const audio = new Audio(url);
+      audio.setAttribute('playsinline', '');
+      (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+      audio.preload = 'auto';
       // Adjust playback speed locally so Slow (0.78x) never burns extra Fish Audio credits!
       audio.playbackRate = Math.max(0.65, Math.min(1.4, opts.rate || 1.0));
       this.currentAudio = audio;
       this.currentAudioUrl = fromCache ? null : url;
+      this.resetLipEnvelope();
+      this.emitMouthShape('closed', true);
+      opts.onViseme?.('rest');
 
-      const getLevel = this.attachAudioElement(audio);
-      let tick = 0;
+      const getRms = this.attachAudioElement(audio);
       const stepLip = () => {
-        if (token !== this.activeToken || audio.paused || audio.ended) return;
-        const level = getLevel();
-        if (opts.onViseme) {
-          if (level > 0.28) opts.onViseme(tick % 2 === 0 ? 'aa' : 'oo');
-          else if (level > 0.12) opts.onViseme('ee');
-          else opts.onViseme('rest');
+        if (token !== this.activeToken || audio.paused || audio.ended) {
+          this.emitAudioLevel(0);
+          this.emitMouthShape('closed', true);
+          opts.onViseme?.('rest');
+          return;
         }
-        tick += 1;
+        // Only open mouth once sound is genuinely playing past start buffer
+        if (audio.readyState >= 2 && audio.currentTime > 0) {
+          const rms = getRms();
+          const shape = this.updateMouthFromRms(rms, performance.now());
+          this.emitMouthShape(shape);
+          opts.onViseme?.(this.mouthToViseme(shape));
+        } else {
+          this.emitAudioLevel(0);
+          this.emitMouthShape('closed', true);
+          opts.onViseme?.('rest');
+        }
         this.lipRafId = requestAnimationFrame(stepLip);
       };
 
       const finish = () => {
         if (token !== this.activeToken) return;
         this.clearVisemeTimers();
+        this.emitAudioLevel(0);
+        this.emitMouthShape('closed', true);
         opts.onViseme?.('rest');
         this.cleanupAudio();
         opts.onEnd?.();
       };
 
       audio.onplay = () => {
+        if (this.lipRafId !== null) cancelAnimationFrame(this.lipRafId);
         this.lipRafId = requestAnimationFrame(stepLip);
+      };
+      audio.onpause = () => {
+        if (this.lipRafId !== null) {
+          cancelAnimationFrame(this.lipRafId);
+          this.lipRafId = null;
+        }
+        this.emitAudioLevel(0);
+        this.emitMouthShape('closed', true);
+        opts.onViseme?.('rest');
       };
       audio.onended = finish;
       audio.onerror = () => {
+        this.emitAudioLevel(0);
+        this.emitMouthShape('closed', true);
+        opts.onViseme?.('rest');
         this.cleanupAudio();
         this.setVoiceMode('browser');
         this.speakWithBrowserBackup(token, text, opts);
@@ -488,6 +818,9 @@ class SpeechServiceImpl {
         await this.analyserCtx.resume().catch(() => {});
       }
       await audio.play().catch(() => {
+        this.emitAudioLevel(0);
+        this.emitMouthShape('closed', true);
+        opts.onViseme?.('rest');
         this.cleanupAudio();
         this.setVoiceMode('browser');
         this.speakWithBrowserBackup(token, text, opts);
@@ -503,10 +836,11 @@ class SpeechServiceImpl {
     const controller = new AbortController();
     this.activeFetchAbort = controller;
     let timedOut = false;
+    this.setPreparing(true);
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, 4000);
+    }, 26000);
     try {
       const res = await fetch('/api/voice/tts', {
         method: 'POST',
@@ -526,6 +860,7 @@ class SpeechServiceImpl {
       });
       window.clearTimeout(timeoutId);
       if (token !== this.activeToken) return;
+      this.setPreparing(false);
       const contentType = res.headers.get('content-type') || '';
       if (!res.ok || !contentType.startsWith('audio/')) {
         let reason = 'not_configured';
@@ -568,18 +903,22 @@ class SpeechServiceImpl {
     } catch (err) {
       window.clearTimeout(timeoutId);
       if (token !== this.activeToken) return;
+      this.setPreparing(false);
       if (!timedOut && (err as Error)?.name === 'AbortError') return;
       this.emitFallbackNotice(
         timedOut ? 'timeout' : 'error',
         timedOut
-          ? 'Backup voice active (1.0x) — natural voice took over 4s.'
+          ? 'Backup voice active (1.0x) — natural voice timed out after 26s.'
           : 'Backup voice active (1.0x) — natural voice could not connect right now.'
       );
       this.setVoiceMode('browser');
       this.speakWithBrowserBackup(token, text, { ...opts, rate: 1.0 });
     } finally {
       window.clearTimeout(timeoutId);
-      if (this.activeFetchAbort === controller) this.activeFetchAbort = null;
+      if (this.activeFetchAbort === controller) {
+        this.activeFetchAbort = null;
+        this.setPreparing(false);
+      }
     }
   }
 
@@ -664,6 +1003,8 @@ class SpeechServiceImpl {
       const onPhraseDone = () => {
         if (token !== this.activeToken) return;
         this.clearVisemeTimers();
+        this.emitAudioLevel(0);
+        this.emitMouthShape('closed', true);
         opts.onViseme?.('rest');
         if (phraseIdx >= phrases.length) {
           opts.onEnd?.();
@@ -709,6 +1050,8 @@ class SpeechServiceImpl {
         // ignore
       }
     }
+    this.emitAudioLevel(0);
+    this.emitMouthShape('closed', true);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.pause();
@@ -737,6 +1080,9 @@ class SpeechServiceImpl {
 
   stopSpeaking(): void {
     this.activeToken += 1;
+    if (this.activeSyncTestNodes) {
+      this.activeSyncTestNodes.stop();
+    }
     if (this.activeFetchAbort) {
       try {
         this.activeFetchAbort.abort();
@@ -747,6 +1093,9 @@ class SpeechServiceImpl {
     }
     this.cleanupAudio();
     this.clearVisemeTimers();
+    this.emitAudioLevel(0);
+    this.emitMouthShape('closed', true);
+    this.setPreparing(false);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();

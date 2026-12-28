@@ -544,6 +544,7 @@ export interface AppSettings {
   customBuddies: CustomBuddyAsset[];
   dailyAiInterviewLimit?: number;
   dailyFishSoftLimit?: number;
+  portraitCalibration?: Record<string, Record<string, number | boolean>>;
 }
 
 export interface BankQuestion {

@@ -157,6 +157,7 @@ export function InterviewLivePage() {
   const [scriptedTurnBadge, setScriptedTurnBadge] = useState(false);
 
   const [voiceMode, setVoiceMode] = useState<VoiceMode>(() => SpeechService.getVoiceMode());
+  const [voicePreparing, setVoicePreparing] = useState<boolean>(() => SpeechService.getIsPreparing());
   const [voiceNotice, setVoiceNotice] = useState<{ reason: string; message: string } | null>(() =>
     SpeechService.getLastFallbackNotice()
   );
@@ -205,10 +206,12 @@ export function InterviewLivePage() {
 
   useEffect(() => {
     const offVoice = SpeechService.onModeChange(setVoiceMode);
+    const offPrep = SpeechService.onPreparingChange(setVoicePreparing);
     const offNotice = SpeechService.onFallbackNotice(setVoiceNotice);
     const offAi = onAiSourceChange(setAiSource);
     return () => {
       offVoice();
+      offPrep();
       offNotice();
       offAi();
       SpeechService.stopSpeaking();
@@ -1119,10 +1122,16 @@ export function InterviewLivePage() {
           </div>
         )}
 
-        {/* Quiet bottom-left notices (Backup voice / Scripted) — never covers the interviewer's face */}
-        {((voiceNotice || voiceMode === 'browser') || scriptedTurnBadge) && (
+        {/* Quiet bottom-left notices (Preparing voice / Backup voice / Scripted) — never covers the interviewer's face */}
+        {(voicePreparing || voiceNotice || voiceMode === 'browser' || scriptedTurnBadge) && (
           <div className="absolute bottom-3 left-3 z-30 flex flex-wrap items-center gap-1.5 max-w-xs">
-            {(voiceNotice || voiceMode === 'browser') && (
+            {voicePreparing && (
+              <div className="rounded-xl bg-slate-950/90 border border-sky-400/50 px-3 py-1.5 text-[11px] text-sky-100 shadow-lg flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" aria-hidden="true" />
+                <span>Preparing voice...</span>
+              </div>
+            )}
+            {!voicePreparing && (voiceNotice || voiceMode === 'browser') && (
               <div className="rounded-xl bg-slate-950/90 border border-amber-400/40 px-3 py-1.5 text-[11px] text-amber-100 shadow-lg flex items-center gap-2">
                 <span>Backup voice</span>
                 {voiceNotice?.reason === 'error' && (

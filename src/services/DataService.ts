@@ -89,6 +89,14 @@ export interface UsageTodaySummary {
   aiInterviewsToday: number;
 }
 
+export interface LastAiTurnStatus {
+  source: 'gemini' | 'scripted';
+  reason: string;
+  model: string;
+  elapsedMs: number;
+  at: string;
+}
+
 export interface AdminOverviewResponse {
   users: User[];
   reports: Report[];
@@ -98,6 +106,7 @@ export interface AdminOverviewResponse {
   settings: AppSettings;
   missingVoiceVars?: string[];
   usageToday?: UsageTodaySummary;
+  lastAiTurn?: LastAiTurnStatus | null;
 }
 
 type SceneLevelsPayload = {
@@ -719,6 +728,7 @@ export const DataService = {
     configured: boolean;
     status: number;
     elapsedMs: number;
+    bytes?: number;
     model: string;
     voiceVarName: string;
     error?: string;
@@ -726,6 +736,19 @@ export const DataService = {
     return apiFetch('/api/admin/test-voice', {
       method: 'POST',
       body: JSON.stringify({ characterId }),
+    });
+  },
+
+  async prewarmAdminVoices(characterIds?: string[]): Promise<{
+    ok: boolean;
+    generated: number;
+    cached: number;
+    failed: number;
+    details: Array<{ characterId: string; line: string; status: string; elapsedMs: number; bytes: number }>;
+  }> {
+    return apiFetch('/api/admin/prewarm-voices', {
+      method: 'POST',
+      body: JSON.stringify({ characterIds }),
     });
   },
 

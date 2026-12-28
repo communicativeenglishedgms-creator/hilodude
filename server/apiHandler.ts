@@ -1553,6 +1553,7 @@ Return JSON only:
 - Never say goodbye until the final turn.
 - Ask ONE short follow-up or next question only.
 - Return JSON only.`;
+          const turnT0 = Date.now();
           const res = await callProviderAI(env, {
             system: sys,
             user: `Turn ${turnNum}/${totalLimit}. PrevQ: "${currentQ}". Recent: "${recentTurns}". UserSaid: "${String(payload?.studentAnswer || '').slice(0, 420)}". FallbackNextQ: "${String(payload?.nextBankQuestion || '').slice(0, 160)}".
@@ -1560,19 +1561,53 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
             jsonMode: true,
             maxTokens: 120,
           });
+          const turnElapsedMs = Date.now() - turnT0;
           const parsed = res.available ? extractJsonObject(res.text) : null;
           if (!parsed) {
+            const failReason = res.available ? 'invalid_json' : (res.fallbackReason || 'error');
+            await env.DB.prepare(
+              'INSERT OR REPLACE INTO app_settings (key, value_json, updated_at) VALUES (?, ?, ?)'
+            )
+              .bind(
+                'last_ai_turn_status',
+                JSON.stringify({
+                  source: 'scripted',
+                  reason: failReason,
+                  model: String(res.model || env.GEMINI_MODEL || 'unset'),
+                  elapsedMs: turnElapsedMs,
+                  at: new Date().toISOString(),
+                }),
+                new Date().toISOString()
+              )
+              .run()
+              .catch(() => {});
             return json(
               {
                 available: false,
-                error: res.fallbackReason === 'quota' ? 'AI_QUOTA_REACHED' : 'AI_UNAVAILABLE',
-                fallbackReason: res.fallbackReason || 'error',
+                error: failReason === 'quota' ? 'AI_QUOTA_REACHED' : 'AI_UNAVAILABLE',
+                fallbackReason: failReason,
                 gradeLater: true,
                 source: 'scripted',
               },
               200
             );
           }
+          await env.DB.prepare(
+            'INSERT OR REPLACE INTO app_settings (key, value_json, updated_at) VALUES (?, ?, ?)'
+          )
+            .bind(
+              'last_ai_turn_status',
+              JSON.stringify({
+                source: 'gemini',
+                reason: res.cached ? 'cached' : 'ok',
+                model: String(res.model || env.GEMINI_MODEL || 'gemini'),
+                elapsedMs: turnElapsedMs,
+                at: new Date().toISOString(),
+              }),
+              new Date().toISOString()
+            )
+            .run()
+            .catch(() => {});
           const validCats = new Set(['strong', 'partial', 'vague', 'off-topic', 'dont_know', 'clarification', 'silence', 'rude']);
           const category = validCats.has(String(parsed.category || '')) ? String(parsed.category) : 'partial';
           const score = Math.max(0, Math.min(10, Number(parsed.score ?? 5) || 5));
@@ -1830,6 +1865,7 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
         (sub === 'admin/settings' && method === 'PUT') ||
         (sub === 'admin/test-ai' && method === 'POST') ||
         (sub === 'admin/test-voice' && method === 'POST') ||
+        (sub === 'admin/prewarm-voices' && method === 'POST') ||
         (sub === 'admin/hr-users' && (method === 'GET' || method === 'POST')) ||
         (sub.startsWith('admin/hr-users/') && method === 'PUT') ||
         (sub === 'admin/safety-reports' && method === 'GET') ||
@@ -3533,6 +3569,17 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
         const { results: attemptRows } = await env.DB.prepare('SELECT * FROM quiz_attempts ORDER BY completed_at DESC LIMIT 500').all();
         const { results: quizRows } = await env.DB.prepare('SELECT * FROM quizzes ORDER BY updated_at DESC').all();
         const { results: cqRows } = await env.DB.prepare('SELECT * FROM custom_questions ORDER BY created_at DESC').all();
+        let lastAiTurn: { source: string; reason: string; model: string; elapsedMs: number; at: string } | null = null;
+        try {
+          const turnRow = await env.DB.prepare('SELECT value_json FROM app_settings WHERE key = ?')
+            .bind('last_ai_turn_status')
+            .first<{ value_json?: string }>();
+          if (turnRow?.value_json) {
+            lastAiTurn = JSON.parse(String(turnRow.value_json));
+          }
+        } catch {
+          lastAiTurn = null;
+        }
         return json({
           users,
           reports: reportRows.map(mapReportRow),
@@ -3542,6 +3589,7 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
           settings: await getSettingsMap(env),
           missingVoiceVars: getMissingFishVoiceEnvVars(env),
           usageToday: await getDailyUsageSummary(env.DB),
+          lastAiTurn,
         });
       }
 
@@ -3741,11 +3789,85 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
           const n = Number(sanitized.dailyFishSoftLimit);
           sanitized.dailyFishSoftLimit = Number.isFinite(n) ? Math.max(0, Math.min(2000, Math.floor(n))) : 60;
         }
+        if ('portraitCalibration' in sanitized && sanitized.portraitCalibration && typeof sanitized.portraitCalibration === 'object') {
+          const allowedSlugs = ['ananya', 'rohan', 'nandhini', 'karthik'];
+          const bounds: Record<string, [number, number]> = {
+            scale: [0.7, 1.4],
+            offsetX: [-180, 180],
+            offsetY: [-180, 180],
+            mouthCx: [20, 80],
+            mouthCy: [15, 92],
+            mouthRx: [2, 26],
+            mouthRy: [2, 22],
+            eyeCx: [20, 80],
+            eyeCy: [10, 85],
+            eyeRx: [4, 30],
+            eyeRy: [2, 20],
+            softCore: [25, 80],
+            delayMs: [-150, 250],
+          };
+          const cleanMap: Record<string, Record<string, number | boolean>> = {};
+          const rawCal = sanitized.portraitCalibration as Record<string, Record<string, unknown>>;
+          for (const slug of allowedSlugs) {
+            const entry = rawCal[slug];
+            if (!entry || typeof entry !== 'object') continue;
+            const out: Record<string, number | boolean> = {};
+            for (const [k, [lo, hi]] of Object.entries(bounds)) {
+              const v = Number(entry[k]);
+              if (Number.isFinite(v)) out[k] = Math.max(lo, Math.min(hi, v));
+            }
+            if (typeof entry.lipSyncEnabled === 'boolean') {
+              out.lipSyncEnabled = entry.lipSyncEnabled;
+            }
+            cleanMap[slug] = out;
+          }
+          sanitized.portraitCalibration = cleanMap;
+        }
         const next = { ...(await getSettingsMap(env)), ...sanitized };
         await env.DB.prepare('INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)')
           .bind('app_settings', JSON.stringify(next), new Date().toISOString())
           .run();
         return json({ settings: next });
+      }
+
+      if (sub === 'admin/prewarm-voices' && method === 'POST') {
+        const body = (await request.json().catch(() => ({}))) as { characterIds?: string[] };
+        const charIds = Array.isArray(body.characterIds) && body.characterIds.length > 0
+          ? body.characterIds.map((c) => String(c || '').trim()).filter(Boolean).slice(0, 4)
+          : ['judge_female', 'judge_male', 'judge_prof', 'judge_karthik'];
+        const commonLines = [
+          'Hello, welcome to your interview. Tell me a little about yourself.',
+          'Thanks for sharing that.',
+          'Could you tell me about a recent challenge you handled?',
+          'Thank you for speaking with me today. Goodbye.',
+        ];
+        let generated = 0;
+        let cached = 0;
+        let failed = 0;
+        const details: Array<{ characterId: string; line: string; status: string; elapsedMs: number; bytes: number }> = [];
+        for (const characterId of charIds) {
+          for (const line of commonLines) {
+            const tStart = Date.now();
+            const res = await synthesizeSpeechWithFallback(env, {
+              text: line,
+              characterId,
+              isFixedLine: true,
+              dailySoftLimit: 200,
+            });
+            const elapsedMs = Date.now() - tStart;
+            if (!res.response) {
+              failed += 1;
+              details.push({ characterId, line: line.slice(0, 32), status: res.reason || 'error', elapsedMs, bytes: 0 });
+              continue;
+            }
+            const cacheHdr = res.response.headers.get('X-TTS-Cache') || '';
+            const arr = await res.response.arrayBuffer();
+            if (cacheHdr.includes('HIT')) cached += 1;
+            else generated += 1;
+            details.push({ characterId, line: line.slice(0, 32), status: cacheHdr || 'OK', elapsedMs, bytes: arr.byteLength });
+          }
+        }
+        return json({ ok: failed === 0, generated, cached, failed, details });
       }
 
       if (sub === 'admin/test-voice' && method === 'POST') {
