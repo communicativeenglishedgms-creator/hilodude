@@ -24,12 +24,14 @@ export interface Ananya3DConfig {
 export const ANANYA_3D_ASSETS = {
   officeBg: '/assets/interview/office3d.png',
   modelUrl: '/assets/interview/mpfb.glb',
+  modelFallbackUrl: 'https://raw.githubusercontent.com/met4citizen/TalkingHead/main/avatars/mpfb.glb',
   fallbackImage: '/assets/interview/ananya_idle_v3_poster.jpg',
   headWorkletUrl: '/assets/headaudio/headworklet.min.mjs',
   headModelUrl: '/assets/headaudio/model-en-mixed.bin',
   kokoroModelId: 'onnx-community/Kokoro-82M-v1.0-ONNX',
   kokoroVoice: 'af_heart',
   kokoroDtype: 'q8' as const,
+  kokoroEstimatedMb: 85,
 } as const;
 
 export const DEFAULT_ANANYA_3D_CONFIG: Ananya3DConfig = {

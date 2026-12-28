@@ -3,6 +3,7 @@ import express, { type Request, type Response } from 'express';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { handleApiRequest } from './server/apiHandler.ts';
 import { getLibsqlDb } from './server/libsqlAdapter.ts';
 import type { ApiEnv } from './server/dbTypes.ts';
@@ -16,8 +17,8 @@ if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
 
 const TURSO_DATABASE_URL = process.env.TURSO_DATABASE_URL || 'file:./data/dev.db';
 const TURSO_AUTH_TOKEN = process.env.TURSO_AUTH_TOKEN || '';
-const AUTH_SECRET = process.env.AUTH_SECRET || 'local-dev-hilodude-hmac-secret-change-in-prod';
-const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || 'Prithiv1705';
+const AUTH_SECRET = process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
+const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || '';
 
 const serverEnv: ApiEnv = {
   DB: undefined,

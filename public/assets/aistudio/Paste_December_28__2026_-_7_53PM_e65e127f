@@ -1,0 +1,1199 @@
+# HILO DUDE
+# ULTIMATE PRODUCTION RESCUE, FULL SYSTEM AUDIT, REPAIR, OPTIMIZATION AND FUTURE DEVELOPMENT MASTER ASSIGNMENT
+
+You are acting as the principal software architect, senior full-stack engineer, senior frontend engineer, 3D graphics engineer, AI integration engineer, database reliability engineer, security engineer, accessibility engineer and production QA engineer for my existing application, HILO DUDE.
+
+This is an existing, deployed, actively developed application.
+
+You are working directly with its existing source code and development environment.
+
+Your responsibility is to understand the entire existing application, diagnose its production problems, fix verified issues, preserve existing functionality, test the results and prepare a detailed future development plan.
+
+This is a high-priority engineering assignment.
+
+DO NOT simply give me suggestions.
+DO NOT just write a report.
+INSPECT THE ACTUAL PROJECT, IMPLEMENT NECESSARY FIXES AND VERIFY THEM.
+
+However, never make destructive or speculative changes.
+
+==================================================
+PART 1 — PROJECT IDENTITY AND ENVIRONMENT
+==================================================
+
+Application name: HILO DUDE
+
+Production URL:
+https://hilo-dude.vercel.app/
+
+Deployment:
+Vercel
+
+Frontend:
+Existing React / TypeScript / Vite application (verify exact versions).
+
+Backend:
+Existing server-side application and API routes (inspect actual architecture).
+
+Database:
+Turso.
+
+AI:
+Existing Google Gemini integration and other configured AI providers.
+
+Current development environment:
+Google AI Studio coding environment.
+
+The application already contains substantial existing development work.
+
+Your first responsibility is to understand the existing implementation rather than recreate it.
+
+IMPORTANT:
+The project source code is the source of truth.
+
+Do not assume that descriptions in this prompt perfectly represent every current implementation detail. Inspect the actual code and report discrepancies.
+
+==================================================
+PART 2 — ABSOLUTE PRESERVATION RULES
+==================================================
+
+These rules apply throughout the entire assignment.
+
+1. Preserve all existing working application pages.
+2. Preserve all existing interviewer profiles.
+3. Preserve existing user accounts.
+4. Preserve existing authentication.
+5. Preserve existing database records.
+6. Preserve existing Turso functionality.
+7. Preserve existing AI providers and configurations.
+8. Preserve existing environment variables and API keys.
+9. Preserve existing interview history and reports.
+10. Preserve existing administrative functionality.
+11. Preserve existing user permissions.
+12. Preserve existing application routing.
+13. Preserve existing working image assets.
+14. Preserve existing deployment functionality.
+
+Do not:
+- Rewrite the entire application.
+- Replace the existing backend unnecessarily.
+- Change the database schema unnecessarily.
+- Reset or delete the database.
+- Remove existing features.
+- Replace working interviewers.
+- Replace Gemini with another provider.
+- Introduce paid APIs.
+- Introduce unnecessary dependencies.
+- Expose API keys in frontend code.
+- Commit secrets.
+- Add fake functionality.
+- Add fake test results.
+- Claim that a deployment succeeded without verifying it.
+
+If a database migration is genuinely required, explain why, preserve existing data and use a safe backward-compatible migration.
+
+Only change code when there is an identified reason.
+
+==================================================
+PART 3 — CONFIRMED CRITICAL PRODUCTION BUG
+==================================================
+
+Ananya's interview page has a 3D avatar initialization problem.
+
+The browser Network panel shows:
+
+GET:
+https://hilo-dude.vercel.app/assets/interview/mpfb.glb
+
+HTTP STATUS:
+404 Not Found
+
+RESPONSE:
+Content-Type: text/html; charset=utf-8
+
+Content-Disposition:
+inline; filename="404.html"
+
+Server:
+Vercel
+
+The request continues to fail even after:
+- Enabling Disable cache in Chrome DevTools.
+- Performing a hard reload.
+- Reloading the live application.
+
+Additional evidence:
+
+Gemini inspected the actual project filesystem.
+
+SOURCE FILE:
+/app/applet/public/assets/interview/mpfb.glb
+
+FILE SIZE:
+36,815,920 bytes
+
+LOCAL PRODUCTION BUILD:
+/app/applet/dist/assets/interview/mpfb.glb
+
+FILE SIZE:
+36,815,920 bytes
+
+Both files exist locally and have matching sizes.
+
+This proves that the local source and build contain the model.
+
+It does NOT prove that the live Vercel deployment contains the model.
+
+Previous deployment evidence:
+
+- First request: X-Vercel-Cache: MISS.
+- Later request: X-Vercel-Cache: HIT.
+- Later response contained Age: 673.
+- Both responses returned 404.
+
+IMPORTANT:
+Do not waste credits recreating the model.
+Do not blindly change the TalkingHead URL.
+Do not assume the problem is browser caching.
+
+Investigate the complete deployment pipeline.
+
+==================================================
+PART 4 — COMPLETE PROJECT DISCOVERY
+==================================================
+
+Before editing, perform a structured project audit.
+
+Inspect:
+
+A. Project structure
+
+- Root directory.
+- Source directories.
+- Public assets.
+- Components.
+- Pages.
+- Services.
+- Hooks.
+- Context providers.
+- Utilities.
+- Backend.
+- API routes.
+- Database modules.
+- Configuration.
+- Tests.
+- Static files.
+- Generated build files.
+
+B. Project configuration
+
+Inspect:
+
+- package.json
+- package-lock.json or equivalent lockfile
+- vite.config.*
+- tsconfig.json
+- vercel.json
+- .gitignore
+- .vercelignore
+- Environment variable handling
+- Build scripts
+- Deployment scripts
+- Routing configuration
+
+C. Existing architecture
+
+Identify:
+
+- Application entry point.
+- Main routing system.
+- Interview page architecture.
+- Interview state management.
+- Authentication flow.
+- AI provider abstraction.
+- Gemini integration.
+- TTS integration.
+- Database access.
+- Admin interface.
+- Error handling.
+- Asset loading.
+
+D. Existing test coverage
+
+Identify all existing automated tests.
+
+Do not delete or replace existing tests merely because they fail.
+
+Produce a compact architecture summary for future development.
+
+==================================================
+PART 5 — VERCEL PRODUCTION DEPLOYMENT REPAIR
+==================================================
+
+This is the first implementation priority.
+
+Investigate why a locally available 36.8 MB GLB file returns 404 in production.
+
+Inspect:
+
+1. Vercel project root.
+2. Build command.
+3. Output directory.
+4. Framework preset.
+5. Build environment.
+6. Deployment source.
+7. Git tracking.
+8. Deployment commit.
+9. Static asset inclusion.
+10. Vercel deployment logs.
+11. Vercel build logs.
+12. Vercel routing.
+13. Static asset rewrites.
+14. Ignore rules.
+15. Asset URL generation.
+16. Production deployment artifact.
+
+Determine whether the live deployment corresponds to the latest source code.
+
+Determine whether the deployed artifact actually contains:
+
+assets/interview/mpfb.glb
+
+Investigate whether:
+
+- The model is excluded from deployment.
+- The wrong project root is being deployed.
+- The wrong output directory is configured.
+- The deployment uses an old commit.
+- Vercel is using a different build command.
+- A rewrite or routing rule intercepts the request.
+- The production artifact differs from the local dist.
+- A stale CDN response is being served.
+
+Do not change configuration without identifying the root cause.
+
+IMPLEMENT THE CORRECT FIX.
+
+Requirements:
+
+- Keep the correct model.
+- Keep its original filename unless a real conflict exists.
+- Ensure the model is included in the actual production deployment.
+- Ensure the browser requests the correct deployed URL.
+- Ensure Vercel returns the actual GLB binary.
+- Ensure static assets are not intercepted by application fallback routes.
+- Avoid unnecessary cache configuration changes.
+- Avoid duplicating large files.
+- Avoid unnecessary increases in deployment size.
+
+If direct Vercel access is unavailable, make the necessary verified source-code fixes and clearly provide the exact manual deployment steps.
+
+Do not pretend to have inspected a deployment artifact that you cannot access.
+
+==================================================
+PART 6 — ANANYA 3D AVATAR SYSTEM
+==================================================
+
+Ananya previously had a video-based implementation.
+
+It was subsequently upgraded to an in-browser 3D avatar.
+
+Existing implementation report indicates:
+
+- @met4citizen/talkinghead
+- @met4citizen/headaudio
+- Three.js
+- mpfb.glb
+- Kokoro TTS
+- WebGL
+- Audio-driven facial animation
+
+Inspect actual installed versions and current implementation.
+
+Do not assume the earlier implementation report is still completely accurate.
+
+A. Model loading
+
+- Verify GLB URL.
+- Verify GLB binary response.
+- Verify model parsing.
+- Verify model initialization.
+- Verify texture and material loading.
+- Verify facial morph targets.
+- Verify viseme availability.
+- Verify skeleton and bone compatibility.
+- Verify expression compatibility.
+
+B. Rendering
+
+- Correct camera position.
+- Appropriate avatar framing.
+- Stable rendering.
+- Correct lighting.
+- Natural shadows.
+- Appropriate exposure.
+- Correct office background.
+- Correct depth and perspective.
+- No clipping.
+- No black frames.
+- No distorted geometry.
+- No unnecessary visual overlays.
+
+C. Natural animation
+
+Where supported by the existing model:
+
+- Audio-driven lip-sync.
+- Natural blinking.
+- Eye contact.
+- Small head movements.
+- Breathing.
+- Listening expressions.
+- Thinking expressions.
+- Appropriate speaking expressions.
+- Natural mouth closure during silence.
+
+Avoid exaggerated animation.
+
+D. Lifecycle
+
+- Create renderer only when needed.
+- Avoid duplicate animation loops.
+- Avoid duplicate audio contexts.
+- Avoid duplicate workers.
+- Pause when the tab is hidden.
+- Clean up on component unmount.
+- Dispose of GPU resources.
+- Prevent memory leaks.
+- Prevent repeated model downloads.
+
+E. Failure protection
+
+If 3D initialization fails:
+
+- Do not leave a blank screen.
+- Show the existing still-image fallback.
+- Keep the interview usable.
+- Show an informative error.
+- Provide a Retry 3D action.
+- Keep voice independent from the avatar.
+
+==================================================
+PART 7 — KOKORO TTS AND AUDIO SYSTEM
+==================================================
+
+The previous implementation report indicated:
+
+- kokoro-js
+- Kokoro-82M ONNX
+- Quantized q8 model
+- Female English voice af_heart
+- WebGPU
+- WASM fallback
+- Web Worker
+- Browser caching
+- Sentence-by-sentence generation
+
+The reported initial model download was approximately 80–92 MB.
+
+Inspect the actual current implementation.
+
+A. Worker
+
+Check:
+
+- Worker entry point.
+- Worker URL.
+- Worker initialization.
+- Worker messages.
+- Worker errors.
+- Worker termination.
+- Worker cleanup.
+
+B. Model
+
+Check:
+
+- ONNX model availability.
+- WASM runtime files.
+- Model loading.
+- Download progress.
+- Model cache.
+- Version compatibility.
+- Model integrity.
+
+C. Browser compatibility
+
+Support:
+
+- Chrome.
+- Edge.
+- Firefox where feasible.
+- Android Chrome.
+- iOS Safari where feasible.
+
+Use appropriate WebGPU and WASM fallback logic.
+
+D. Audio playback
+
+- Resume AudioContext from a user gesture.
+- Prevent overlapping speech.
+- Prevent duplicate playback.
+- Handle interruption.
+- Handle Skip.
+- Handle End.
+- Handle Repeat.
+- Handle browser tab suspension.
+- Stop audio immediately when necessary.
+
+E. Sentence timing
+
+- Generate sentences independently.
+- Preload the next sentence when feasible.
+- Avoid unnecessary gaps.
+- Avoid overlapping speech.
+- Trim leading and trailing silence where appropriate.
+- Keep captions synchronized.
+- Drive avatar animation from actual playing audio.
+
+F. Backup voice
+
+If Kokoro is unavailable:
+
+- Use browser speech synthesis.
+- Clearly label the fallback.
+- Do not pretend Kokoro succeeded.
+- Keep the interview operational.
+
+G. Data usage
+
+Show first-time model download size and progress.
+
+Avoid unnecessary repeated downloads.
+
+Do not silently download large models on every interview.
+
+Do not introduce additional large models without a clear reason.
+
+==================================================
+PART 8 — SPEECH AND AVATAR SYNCHRONIZATION
+==================================================
+
+Audit the complete speaking state.
+
+There should be one authoritative speaking state for Ananya.
+
+Check:
+
+- Audio playback start.
+- Actual sound activity.
+- Audio pause.
+- Audio end.
+- Sentence transitions.
+- Audio errors.
+- Browser backup voice events.
+- User interruption.
+- Skip.
+- End interview.
+- Repeat.
+
+Prevent:
+
+- Talk animation continuing during silence.
+- Mouth remaining open.
+- Avatar stopping between sentences unnecessarily.
+- Avatar restarting from the wrong frame.
+- Multiple speaking states fighting each other.
+- Audio playing after the user leaves the interview.
+
+Use the existing audio architecture where possible.
+
+Do not create unnecessary new animation systems.
+
+==================================================
+PART 9 — GEMINI INTERVIEW INTELLIGENCE
+==================================================
+
+Preserve the existing Gemini integration.
+
+Inspect the current interview conversation flow.
+
+Target conversation:
+
+1. Greeting.
+2. Interviewer introduction.
+3. Main interview question.
+4. Four to six meaningful follow-up questions where appropriate.
+5. User's opportunity to ask a question.
+6. Closing statement.
+7. Interview feedback/report.
+
+Requirements:
+
+- Follow-up questions should reference specific details from the previous answer.
+- Avoid repeated questions.
+- Avoid irrelevant questions.
+- Avoid excessively long questions.
+- Keep the interviewer conversational.
+- Avoid lecturing.
+- Keep question difficulty appropriate to the interview type.
+- Handle short answers.
+- Handle long answers.
+- Handle unclear answers.
+- Handle empty answers.
+- Handle API errors.
+- Handle rate limits.
+- Handle timeouts.
+
+If Gemini is unavailable:
+
+- Use an existing prepared question where appropriate.
+- Clearly label scripted questions.
+- Never fabricate a Gemini response.
+- Preserve the conversation state.
+
+Keep all API keys server-side.
+
+Do not expose GEMINI_API_KEY or other secrets in browser bundles.
+
+==================================================
+PART 10 — MICROPHONE, TYPING AND USER EXPERIENCE
+==================================================
+
+Inspect:
+
+- Microphone permissions.
+- Audio input.
+- Speech recognition.
+- User response capture.
+- Typed response.
+- Start interview.
+- Skip.
+- End interview.
+- Repeat.
+- Speak.
+- Captions.
+
+Ensure:
+
+- Microphone is not active while Ananya is speaking.
+- Microphone permissions are handled gracefully.
+- Typed responses remain available.
+- The user can recover from microphone denial.
+- The user can end the interview.
+- No audio remains active after leaving.
+- The interface provides clear feedback.
+
+Never force microphone access.
+
+==================================================
+PART 11 — INTERVIEW PAGE DESIGN AND RESPONSIVENESS
+==================================================
+
+Preserve the existing HILO DUDE visual identity.
+
+Improve only verified usability problems.
+
+Desktop:
+
+- Professional interview atmosphere.
+- Clear interviewer framing.
+- Balanced content layout.
+- Readable captions.
+- Controls in appropriate locations.
+- No unnecessary scrolling.
+
+Tablet:
+
+- Appropriate landscape and portrait layouts.
+- Responsive interviewer framing.
+- Controls remain accessible.
+
+Mobile:
+
+- Support portrait and landscape.
+- Avoid clipped avatar faces.
+- Avoid clipped hands where possible.
+- Keep captions readable.
+- Keep buttons accessible.
+- Respect safe-area insets.
+- Avoid accidental page scrolling.
+- Handle virtual keyboards.
+
+Use appropriate viewport units.
+
+Do not force a desktop layout onto mobile.
+
+==================================================
+PART 12 — PERFORMANCE AND LOW-END DEVICE SUPPORT
+==================================================
+
+Performance matters.
+
+The application should work on ordinary consumer devices, including older laptops.
+
+Consider:
+
+- Limited RAM.
+- Integrated graphics.
+- Software WebGL.
+- Slow networks.
+- Limited bandwidth.
+- Browser memory constraints.
+
+Implement appropriate progressive enhancement.
+
+Requirements:
+
+- Detect WebGL capability accurately.
+- Do not reject devices solely because they have integrated graphics.
+- Avoid unnecessary high pixel ratios.
+- Avoid excessive GPU allocations.
+- Avoid repeated rendering when not needed.
+- Pause hidden scenes.
+- Release resources.
+- Provide still-image fallback.
+- Keep browser speech fallback.
+- Display actual loading progress.
+
+Do not automatically download large AI models without communicating the expected data usage.
+
+Do not falsely label a device unsupported.
+
+==================================================
+PART 13 — ADMINISTRATOR FUNCTIONALITY
+==================================================
+
+Inspect the existing Ananya admin preview and calibration implementation.
+
+The previous report indicated sliders for:
+
+- Avatar size.
+- Avatar height.
+- Desk.
+- Camera.
+- Lights.
+
+Check whether these controls actually work.
+
+Verify:
+
+- Values update the preview.
+- Values persist correctly.
+- Saved settings load for users.
+- Invalid values cannot break rendering.
+- Only authorized administrators can modify settings.
+- Admin preview errors are visible.
+- Talk test works.
+- Loading status is visible.
+
+Do not expose administrator-only controls to ordinary users.
+
+Do not expose secrets in admin logs.
+
+==================================================
+PART 14 — SECURITY AND PRIVACY AUDIT
+==================================================
+
+Perform a focused security audit.
+
+Inspect:
+
+- Authentication.
+- Authorization.
+- Admin route protection.
+- API validation.
+- API key handling.
+- Database access.
+- Input validation.
+- Error responses.
+- Logging.
+- CORS.
+- Content Security Policy.
+- File handling.
+- Sensitive user data.
+
+Requirements:
+
+- Keep secrets server-side.
+- Never log API keys.
+- Never return secrets to clients.
+- Protect administrator functions.
+- Validate user-submitted answers.
+- Avoid storing unnecessary sensitive information.
+- Preserve existing privacy disclosures.
+- Verify the interview privacy notice accurately describes Gemini and on-device voice processing.
+
+Do not make unsupported legal or privacy claims.
+
+Do not change account security architecture without a demonstrated need.
+
+==================================================
+PART 15 — RELIABILITY AND ERROR HANDLING
+==================================================
+
+Implement or improve consistent error handling where necessary.
+
+Every major subsystem should fail independently.
+
+Examples:
+
+If 3D fails:
+Voice and interview should still work.
+
+If Kokoro fails:
+Browser voice should still work.
+
+If Gemini fails:
+Prepared questions should still work.
+
+If microphone fails:
+Typing should still work.
+
+If the network disconnects:
+Show a clear error and recovery option.
+
+If the interview report cannot be saved:
+Do not silently claim it was saved.
+
+Avoid:
+
+- Unhandled promise rejections.
+- Infinite loading states.
+- Blank pages.
+- Silent failures.
+- Duplicate requests.
+- Uncontrolled retries.
+- Infinite loops.
+- Resource leaks.
+
+==================================================
+PART 16 — TESTING AND VERIFICATION
+==================================================
+
+Run the existing project checks.
+
+At minimum:
+
+npm run build
+
+npx tsc --noEmit
+
+Run every existing automated test suite.
+
+Do not delete failing tests to obtain a passing result.
+
+Check production assets.
+
+Verify the model:
+
+public/assets/interview/mpfb.glb
+
+and:
+
+dist/assets/interview/mpfb.glb
+
+Verify required worker and WASM files.
+
+Inspect actual asset sizes.
+
+Check generated production URLs.
+
+Perform static checks for broken imports and missing files.
+
+Where browser automation is available, test the actual interview flow.
+
+Where browser automation is unavailable, report NOT TESTED.
+
+Do not claim visual verification without actually viewing the rendered page.
+
+Do not claim audio verification without actually testing playback.
+
+==================================================
+PART 17 — PRODUCTION DEPLOYMENT VERIFICATION
+==================================================
+
+The live deployment is the ultimate target.
+
+Verify:
+
+GET https://hilo-dude.vercel.app/assets/interview/mpfb.glb
+
+Expected:
+
+HTTP 200.
+
+The response must contain the actual GLB binary.
+
+It must not contain:
+
+- 404 HTML.
+- Application index.html.
+- A Vercel error page.
+- A truncated file.
+- An invalid model.
+
+Compare the deployed file with the expected source asset where technically possible.
+
+Also verify:
+
+- Main website loads.
+- Interview route loads.
+- API health works.
+- Ananya initialization works.
+- Static assets work.
+- Other interviewers remain operational.
+
+IMPORTANT:
+
+If you do not have authenticated Vercel access or the ability to deploy, do not pretend otherwise.
+
+Instead:
+
+1. Complete all verified local fixes.
+2. Explain exactly what is ready.
+3. Explain exactly what remains.
+4. Give the precise deployment steps.
+5. Identify the exact production URL to test afterward.
+
+Do not make unverified deployment claims.
+
+==================================================
+PART 18 — DATABASE AND BACKEND PROTECTION
+==================================================
+
+Inspect the existing Turso integration.
+
+Do not change the database schema unless required by a verified bug.
+
+Preserve:
+
+- User data.
+- Interview records.
+- Reports.
+- Settings.
+- Existing relationships.
+- Existing authentication.
+
+Check for:
+
+- Failed database requests.
+- Incorrect error handling.
+- Missing validation.
+- Duplicate records.
+- Unsafe query construction.
+- Inappropriate data exposure.
+
+Do not perform destructive database operations.
+
+==================================================
+PART 19 — FUTURE DEVELOPMENT ROADMAP
+==================================================
+
+After repairing and testing the existing application, prepare a comprehensive roadmap for future development.
+
+IMPORTANT:
+Do not automatically implement every future feature in this assignment.
+
+First stabilize the existing product.
+
+Organize the future roadmap into these stages:
+
+STAGE A — Production foundation
+- Deployment reliability.
+- Monitoring.
+- Error tracking.
+- Performance.
+- Security.
+- Automated regression testing.
+
+STAGE B — Interview experience
+- More natural conversation.
+- Better interviewer personalities.
+- Improved question adaptation.
+- Interview categories.
+- Difficulty levels.
+- Better feedback.
+
+STAGE C — Avatar improvements
+- More natural expressions.
+- Improved lip-sync.
+- Better listening states.
+- Additional interviewer avatars.
+- Better device compatibility.
+
+STAGE D — AI improvements
+- Better Gemini prompting.
+- Provider reliability.
+- Fallback handling.
+- Response latency.
+- Cost and usage monitoring.
+
+STAGE E — User features
+- Interview history.
+- Progress tracking.
+- Saved reports.
+- Practice sessions.
+- User preferences.
+- Accessibility improvements.
+
+STAGE F — Administration
+- Usage analytics.
+- Error logs.
+- Provider health.
+- Model download statistics.
+- Avatar configuration.
+- Interview management.
+
+STAGE G — Advanced capabilities
+- Additional interview types.
+- More interviewer personalities.
+- Structured skill assessments.
+- Improved evaluation.
+- Optional multilingual support.
+- More advanced reporting.
+
+For each future feature, provide:
+
+1. Purpose.
+2. User benefit.
+3. Technical requirements.
+4. Dependencies.
+5. Estimated complexity.
+6. Potential risks.
+7. Testing requirements.
+8. Whether it requires a paid provider.
+9. Whether it requires a database change.
+
+Separate genuinely free capabilities from paid services.
+
+Do not introduce new subscriptions or paid dependencies without explicit approval.
+
+==================================================
+PART 20 — CODE QUALITY
+==================================================
+
+Maintain:
+
+- Existing coding conventions.
+- Existing component architecture.
+- Type safety.
+- Readable code.
+- Small focused changes.
+- Reusable utilities.
+- Proper cleanup.
+- Appropriate error boundaries.
+- Maintainable configuration.
+
+Avoid:
+
+- Giant components.
+- Duplicate state.
+- Duplicate network requests.
+- Unnecessary packages.
+- Hardcoded secrets.
+- Unnecessary refactoring.
+- Unused code.
+- Fake placeholders.
+- Unexplained magic values.
+
+Do not change working architecture just to make it look different.
+
+==================================================
+PART 21 — EXECUTION ORDER
+==================================================
+
+Follow this exact priority order.
+
+PRIORITY 1:
+Inspect the project and identify the actual architecture.
+
+PRIORITY 2:
+Investigate the live GLB 404 and Vercel deployment.
+
+PRIORITY 3:
+Fix the verified deployment and asset-loading problem.
+
+PRIORITY 4:
+Fix Ananya's interview initialization and blank-page issues.
+
+PRIORITY 5:
+Verify TalkingHead and 3D rendering.
+
+PRIORITY 6:
+Verify Kokoro and browser speech fallback.
+
+PRIORITY 7:
+Verify audio and avatar synchronization.
+
+PRIORITY 8:
+Verify Gemini conversation flow.
+
+PRIORITY 9:
+Verify microphone, typing, captions and controls.
+
+PRIORITY 10:
+Verify admin configuration and privacy.
+
+PRIORITY 11:
+Perform performance, security and regression checks.
+
+PRIORITY 12:
+Prepare the future development roadmap.
+
+Do not spend time implementing advanced features while a critical production bug remains.
+
+==================================================
+PART 22 — FINAL ENGINEERING REPORT
+==================================================
+
+At completion, provide a detailed but clear report with the following sections.
+
+A. PROJECT DISCOVERY
+
+- Actual architecture.
+- Main application entry points.
+- Interview implementation.
+- Backend.
+- Database.
+- AI integrations.
+- Deployment configuration.
+
+B. ROOT CAUSES
+
+For every confirmed issue:
+
+- Symptom.
+- Exact cause.
+- Relevant file.
+- Actual fix.
+
+Distinguish confirmed causes from hypotheses.
+
+C. FILES MODIFIED
+
+List every changed, added and deleted file.
+
+For each file, explain why it was modified.
+
+D. PRODUCTION FIX
+
+- Original asset URL.
+- Corrected asset URL if changed.
+- Actual model location.
+- Deployment inclusion.
+- HTTP response.
+- Production verification.
+
+E. AVATAR STATUS
+
+- Model loading.
+- WebGL.
+- TalkingHead.
+- Lip-sync.
+- Expressions.
+- Fallback.
+
+F. VOICE STATUS
+
+- Kokoro.
+- Worker.
+- ONNX.
+- WASM.
+- Browser voice.
+- Audio synchronization.
+
+G. INTERVIEW STATUS
+
+- Gemini.
+- Follow-up questions.
+- Microphone.
+- Typing.
+- Captions.
+- Skip.
+- End.
+- Reports.
+
+H. SECURITY AND PRIVACY
+
+- Findings.
+- Fixes.
+- Remaining risks.
+
+I. PERFORMANCE
+
+- Build size.
+- GLB size.
+- Voice model size.
+- Initial loading requirements.
+- Potential bottlenecks.
+
+J. TEST RESULTS
+
+Use:
+
+PASS
+FAIL
+NOT TESTED
+BLOCKED
+
+Do not use PASS for an unperformed test.
+
+K. DEPLOYMENT INSTRUCTIONS
+
+Tell me precisely whether I must:
+
+- Commit changes.
+- Push to Git.
+- Redeploy through Vercel.
+- Change Vercel settings.
+- Configure an environment variable.
+
+Only include actions that are genuinely required.
+
+L. FUTURE ROADMAP
+
+Provide all future development stages, dependencies, priorities and risks.
+
+M. FINAL STATUS
+
+Choose one:
+
+1. FULLY VERIFIED AND PRODUCTION READY.
+2. LOCALLY FIXED — DEPLOYMENT REQUIRED.
+3. PARTIALLY FIXED — REMAINING ISSUES.
+4. BLOCKED — EXTERNAL ACCESS REQUIRED.
+
+Explain the selection.
+
+==================================================
+PART 23 — CRITICAL FINAL INSTRUCTIONS
+==================================================
+
+You have access to limited development resources and must work efficiently.
+
+Do not repeatedly inspect the same files.
+
+Do not waste time recreating existing assets.
+
+Do not ask me to repeat information already contained in this assignment.
+
+Do not stop after merely discovering the problem.
+
+Implement every safe, necessary and verified repair you can.
+
+Do not introduce speculative changes.
+
+Do not destroy working functionality.
+
+Do not claim external deployment access you do not have.
+
+If something requires manual action from me, clearly identify it.
+
+If a fix cannot be safely completed, preserve the existing working state and explain why.
+
+Your ultimate objective:
+
+MAKE HILO DUDE STABLE, RELIABLE, PROFESSIONAL AND READY FOR FUTURE DEVELOPMENT WHILE PRESERVING THE EXISTING APPLICATION.
+
+Begin with complete project inspection, then execute the priorities in order.

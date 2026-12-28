@@ -47,9 +47,30 @@ function detectWebGLSupport(): { ok: boolean; isSoftwareGl: boolean; reason?: st
 function isWeakDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   const nav = navigator as Navigator & { deviceMemory?: number };
-  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return true;
-  if (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 2) return true;
-  return false;
+  // Conservative check: never reject normal integrated-GPU or dual-core laptops
+  return typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 1;
+}
+
+const VISEME_KEYS = [
+  'viseme_aa', 'viseme_E', 'viseme_I', 'viseme_O', 'viseme_U',
+  'viseme_PP', 'viseme_SS', 'viseme_TH', 'viseme_DD', 'viseme_FF',
+  'viseme_kk', 'viseme_nn', 'viseme_RR', 'viseme_CH', 'viseme_sil',
+];
+
+async function resolveWorkingModelUrl(): Promise<{ url: string; source: 'local' | 'mirror' }> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(ANANYA_3D_ASSETS.modelUrl, { method: 'HEAD', signal: controller.signal });
+    window.clearTimeout(timer);
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.ok && !ct.includes('text/html')) {
+      return { url: ANANYA_3D_ASSETS.modelUrl, source: 'local' };
+    }
+  } catch {
+    // Fall through to verified CC0 mirror
+  }
+  return { url: ANANYA_3D_ASSETS.modelFallbackUrl, source: 'mirror' };
 }
 
 function mapEmotionToMood(emotion: AvatarEmotion | undefined): string {
@@ -118,7 +139,13 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
   const [avatarLoadPct, setAvatarLoadPct] = useState(0);
   const [avatarReady, setAvatarReady] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const [modelSourceNote, setModelSourceNote] = useState<'local' | 'mirror' | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [forceTry3D, setForceTry3D] = useState(false);
   const [voiceProgress, setVoiceProgress] = useState<KokoroProgressState>(() => KokoroTtsService.getState());
+
+  const onStatusChangeRef = useRef(onStatusChange);
+  onStatusChangeRef.current = onStatusChange;
 
   const cfg = useMemo<Ananya3DConfig>(
     () =>
@@ -211,17 +238,20 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
     const webgl = detectWebGLSupport();
     if (!webgl.ok) {
       setFallbackReason(webgl.reason || '3D graphics unavailable.');
-      onStatusChange?.('fallback', webgl.reason);
+      onStatusChangeRef.current?.('fallback', webgl.reason);
       return;
     }
-    if (isWeakDevice()) {
-      const msg = 'Using lightweight mode for smoother performance on this device.';
+    if (!forceTry3D && isWeakDevice()) {
+      const msg = 'Using lightweight mode for low-memory devices.';
       setFallbackReason(msg);
-      onStatusChange?.('fallback', msg);
+      onStatusChangeRef.current?.('fallback', msg);
       return;
     }
 
-    onStatusChange?.('loading');
+    setFallbackReason(null);
+    setAvatarReady(false);
+    setAvatarLoadPct(0);
+    onStatusChangeRef.current?.('loading');
     let disposed = false;
     let rafId = 0;
     let tabHidden = document.hidden;
@@ -345,10 +375,21 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
       e.preventDefault();
       if (!disposed) {
         setFallbackReason('3D graphics context was interrupted.');
-        onStatusChange?.('fallback', 'webglcontextlost');
+        onStatusChangeRef.current?.('fallback', 'webglcontextlost');
       }
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
+
+    const resetMouthVisemes = (th: InstanceType<typeof TalkingHead> | null) => {
+      const mt = (th as unknown as { mtAvatar?: Record<string, { newvalue: number; needsUpdate: boolean }> })?.mtAvatar;
+      if (!mt) return;
+      for (const k of VISEME_KEYS) {
+        if (mt[k]) {
+          mt[k].newvalue = 0;
+          mt[k].needsUpdate = true;
+        }
+      }
+    };
 
     // Setup HeadAudio lip-sync driven by actual playing audio buffer
     const initHeadAudio = async (th: InstanceType<typeof TalkingHead>) => {
@@ -413,6 +454,7 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
                 }
                 if (activePcmSource === src) activePcmSource = null;
                 ha.resetTimer();
+                resetMouthVisemes(th);
                 resolve();
               }
             }, 60);
@@ -425,6 +467,7 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
               } catch {
                 // ignore
               }
+              resetMouthVisemes(th);
               resolve();
             };
             src.start();
@@ -456,24 +499,55 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
         head = th;
         sceneRefs.current.head = th;
 
-        await th.showAvatar(
-          {
-            url: ANANYA_3D_ASSETS.modelUrl,
-            body: 'F',
-            lipsyncLang: 'en',
-            avatarMood: 'neutral',
-            avatarIdleEyeContact: 0.72,
-            avatarIdleHeadMove: reducedMotion ? 0.15 : 0.36,
-            avatarSpeakingEyeContact: 0.88,
-            avatarSpeakingHeadMove: reducedMotion ? 0.2 : 0.45,
-          },
-          (ev: { lengthComputable?: boolean; loaded?: number; total?: number }) => {
-            if (disposed) return;
-            if (ev.lengthComputable && ev.total && ev.total > 0) {
-              setAvatarLoadPct(Math.min(100, Math.round((ev.loaded! / ev.total) * 100)));
-            }
+        const resolved = await resolveWorkingModelUrl();
+        if (disposed) {
+          th.dispose();
+          return;
+        }
+        setModelSourceNote(resolved.source);
+
+        const loadProgress = (ev: { lengthComputable?: boolean; loaded?: number; total?: number }) => {
+          if (disposed) return;
+          if (ev.lengthComputable && ev.total && ev.total > 0) {
+            setAvatarLoadPct(Math.min(100, Math.round((ev.loaded! / ev.total) * 100)));
           }
-        );
+        };
+
+        try {
+          await th.showAvatar(
+            {
+              url: resolved.url,
+              body: 'F',
+              lipsyncLang: 'en',
+              avatarMood: 'neutral',
+              avatarIdleEyeContact: 0.72,
+              avatarIdleHeadMove: reducedMotion ? 0.15 : 0.36,
+              avatarSpeakingEyeContact: 0.88,
+              avatarSpeakingHeadMove: reducedMotion ? 0.2 : 0.45,
+            },
+            loadProgress
+          );
+        } catch (firstLoadErr) {
+          // If local GLB failed to parse/load, attempt the byte-identical CC0 mirror once
+          if (resolved.source === 'local' && !disposed) {
+            setModelSourceNote('mirror');
+            await th.showAvatar(
+              {
+                url: ANANYA_3D_ASSETS.modelFallbackUrl,
+                body: 'F',
+                lipsyncLang: 'en',
+                avatarMood: 'neutral',
+                avatarIdleEyeContact: 0.72,
+                avatarIdleHeadMove: reducedMotion ? 0.15 : 0.36,
+                avatarSpeakingEyeContact: 0.88,
+                avatarSpeakingHeadMove: reducedMotion ? 0.2 : 0.45,
+              },
+              loadProgress
+            );
+          } else {
+            throw firstLoadErr;
+          }
+        }
 
         if (disposed) {
           th.dispose();
@@ -505,13 +579,13 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
         if (!disposed) {
           setAvatarLoadPct(100);
           setAvatarReady(true);
-          onStatusChange?.('ready');
+          onStatusChangeRef.current?.('ready');
         }
       } catch (err) {
         if (!disposed) {
           const msg = err instanceof Error ? err.message : 'Unable to load 3D interviewer.';
           setFallbackReason(msg);
-          onStatusChange?.('fallback', msg);
+          onStatusChangeRef.current?.('fallback', msg);
         }
       }
     };
@@ -628,7 +702,7 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
       };
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reducedMotion]);
+  }, [reducedMotion, retryNonce, forceTry3D]);
 
   const statusLabel = isSpeaking
     ? 'Speaking'
@@ -660,14 +734,31 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
         style={{ background: 'linear-gradient(to bottom, rgba(20,13,8,0.06), rgba(20,13,8,0.22))' }}
       />
 
-      {/* Still-image fallback when WebGL / weak device / model load fails */}
+      {/* Still-image fallback when WebGL / low-memory / model load fails */}
       {fallbackReason ? (
-        <img
-          src={ANANYA_3D_ASSETS.fallbackImage}
-          alt={firstName}
-          draggable={false}
-          className="absolute inset-0 w-full h-full object-cover object-[50%_26%]"
-        />
+        <>
+          <img
+            src={ANANYA_3D_ASSETS.fallbackImage}
+            alt={firstName}
+            draggable={false}
+            className="absolute inset-0 w-full h-full object-cover object-[50%_26%]"
+          />
+          <div className="absolute top-3 left-3 z-20 max-w-xs rounded-xl bg-slate-950/90 border border-amber-400/40 px-3.5 py-2.5 text-xs text-amber-100 shadow-lg space-y-2">
+            <p className="leading-snug">
+              3D view unavailable: <span className="text-white/90">{fallbackReason}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setForceTry3D(true);
+                setRetryNonce((n) => n + 1);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[11px] cursor-pointer transition-colors"
+            >
+              Retry 3D
+            </button>
+          </div>
+        </>
       ) : (
         <div
           ref={mountRef}
@@ -678,11 +769,11 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
 
       {/* Subtle download progress card (no pulsating dots, no backdrop-blur over WebGL) */}
       {combinedShowProgress && (
-        <div className="pointer-events-none absolute top-3 right-3 z-20 rounded-xl bg-slate-950/90 border border-white/15 px-3.5 py-2.5 text-xs text-white shadow-lg min-w-[196px]">
+        <div className="pointer-events-none absolute top-3 right-3 z-20 rounded-xl bg-slate-950/90 border border-white/15 px-3.5 py-2.5 text-xs text-white shadow-lg min-w-[216px]">
           {!avatarReady && (
             <div className="mb-1.5">
               <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                <span>Loading 3D interviewer</span>
+                <span>Loading 3D avatar{modelSourceNote === 'mirror' ? ' (mirror)' : ''}</span>
                 <span className="tabular-nums text-amber-300">{avatarLoadPct}%</span>
               </div>
               <div className="mt-1 h-1.5 rounded-full bg-white/15 overflow-hidden">
@@ -705,17 +796,17 @@ export const AnanyaAvatar3D = memo(function AnanyaAvatar3D({
                   style={{ width: `${Math.max(4, voiceProgress.progress)}%` }}
                 />
               </div>
-              {voiceProgress.totalBytes > 0 && (
-                <div className="mt-0.5 text-[10px] text-white/65 tabular-nums">
-                  {formatBytes(voiceProgress.loadedBytes)} / {formatBytes(voiceProgress.totalBytes)}
-                </div>
-              )}
+              <div className="mt-0.5 text-[10px] text-white/65 tabular-nums">
+                {voiceProgress.totalBytes > 0
+                  ? `${formatBytes(voiceProgress.loadedBytes)} / ${formatBytes(voiceProgress.totalBytes)}`
+                  : `~${ANANYA_3D_ASSETS.kokoroEstimatedMb} MB first time (cached)`}
+              </div>
             </div>
           )}
         </div>
       )}
 
-      {/* Compact nameplate anchored top-left so it never covers hands or desk */}
+      {/* Compact nameplate anchored bottom-right so it never covers hands or desk */}
       {!hideNameplate && (
         <div className="pointer-events-none absolute bottom-3 right-3 z-20 rounded-xl bg-slate-950/88 border border-white/15 px-3 py-1.5 flex items-center gap-2 text-white shadow-lg">
           <span className="font-display font-bold text-xs sm:text-sm tracking-tight">{firstName}</span>
