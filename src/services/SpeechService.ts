@@ -229,6 +229,7 @@ class SpeechServiceImpl {
   private activeToken = 0;
   private currentAudio: HTMLAudioElement | null = null;
   private currentAudioUrl: string | null = null;
+  private currentBufferSource: AudioBufferSourceNode | null = null;
   private activeFetchAbort: AbortController | null = null;
   private lipRafId: number | null = null;
   private voiceMode: VoiceMode = 'browser';
@@ -237,8 +238,18 @@ class SpeechServiceImpl {
   private noticeListeners = new Set<(notice: { reason: string; message: string }) => void>();
   private preparingListeners = new Set<(preparing: boolean) => void>();
   private isPreparing = false;
+  // ONE unified speaking state (mirrored by onVoicePlayingChange for backwards compatibility)
+  private isSpeaking = false;
+  private speakingListeners = new Set<(speaking: boolean) => void>();
+  private speakingSilenceTimer: number | null = null;
+  private speakingSilenceSinceMs = 0;
+  private readonly silenceHoldMs = 500;
+  private readonly soundOnThreshold = 0.012;
+  private readonly trimSampleThreshold = 0.008;
   private lastFallbackNotice: { reason: string; message: string } | null = null;
   private audioBlobCache = new Map<string, string>();
+  private audioBytesCache = new Map<string, ArrayBuffer>();
+  private decodedBufferCache = new Map<string, { buffer: AudioBuffer; startSec: number; endSec: number }>();
   private readonly maxBlobCache = 80;
 
   private analyserCtx: AudioContext | null = null;
@@ -258,6 +269,7 @@ class SpeechServiceImpl {
   private roundPulseCounter = 0;
   private pendingMouthTimers: number[] = [];
   private activeSyncTestNodes: { stop: () => void } | null = null;
+  private lastSpeakIsBackup = false;
 
   public getVoiceMode(): VoiceMode {
     return this.voiceMode;
@@ -299,10 +311,195 @@ class SpeechServiceImpl {
       this.isPreparing = next;
       this.preparingListeners.forEach((cb) => cb(next));
     }
-    if (next) {
+    if (next && !this.isSpeaking) {
       this.emitMouthShape('closed', true);
       this.emitAudioLevel(0);
     }
+  }
+
+  public getIsSpeaking(): boolean {
+    return this.isSpeaking;
+  }
+
+  public onSpeakingChange(cb: (speaking: boolean) => void): () => void {
+    this.speakingListeners.add(cb);
+    cb(this.isSpeaking);
+    return () => this.speakingListeners.delete(cb);
+  }
+
+  public getIsVoicePlaying(): boolean {
+    return this.isSpeaking;
+  }
+
+  public onVoicePlayingChange(cb: (playing: boolean) => void): () => void {
+    return this.onSpeakingChange(cb);
+  }
+
+  public isUsingBackupVoice(): boolean {
+    return this.lastSpeakIsBackup || this.voiceMode === 'browser';
+  }
+
+  private clearSpeakingSilenceTimer(): void {
+    if (this.speakingSilenceTimer !== null) {
+      window.clearTimeout(this.speakingSilenceTimer);
+      this.speakingSilenceTimer = null;
+    }
+    this.speakingSilenceSinceMs = 0;
+  }
+
+  private setSpeaking(next: boolean): void {
+    if (next) {
+      this.clearSpeakingSilenceTimer();
+    } else {
+      this.clearSpeakingSilenceTimer();
+    }
+    if (this.isSpeaking !== next) {
+      this.isSpeaking = next;
+      this.speakingListeners.forEach((cb) => cb(next));
+    }
+  }
+
+  /**
+   * Feeds a live RMS reading into the unified speaking state:
+   * - Turns ON only when actual sound is heard (rms >= soundOnThreshold).
+   * - Holds ON across pauses shorter than 500ms.
+   * - Turns OFF after 500ms of continuous silence.
+   */
+  private updateSpeakingFromRms(rms: number, nowMs: number): void {
+    if (rms >= this.soundOnThreshold) {
+      this.speakingSilenceSinceMs = 0;
+      if (this.speakingSilenceTimer !== null) {
+        window.clearTimeout(this.speakingSilenceTimer);
+        this.speakingSilenceTimer = null;
+      }
+      if (!this.isSpeaking) {
+        this.isSpeaking = true;
+        this.speakingListeners.forEach((cb) => cb(true));
+      }
+      return;
+    }
+    if (!this.isSpeaking) return;
+    if (this.speakingSilenceSinceMs === 0) {
+      this.speakingSilenceSinceMs = nowMs;
+      return;
+    }
+    if (nowMs - this.speakingSilenceSinceMs >= this.silenceHoldMs) {
+      this.setSpeaking(false);
+    }
+  }
+
+  /** Finds non-silent [startSec, endSec] bounds in a decoded AudioBuffer with 25ms padding. */
+  private computeTrimBounds(buffer: AudioBuffer): { startSec: number; endSec: number } {
+    const chCount = buffer.numberOfChannels;
+    const len = buffer.length;
+    const sr = buffer.sampleRate;
+    if (chCount === 0 || len === 0 || sr <= 0) {
+      return { startSec: 0, endSec: Math.max(0, buffer.duration) };
+    }
+    const thr = this.trimSampleThreshold;
+    let first = -1;
+    let last = -1;
+    // Scan in 1ms steps first for fast trimming on long clips, then refine
+    const stride = Math.max(1, Math.floor(sr / 1000));
+    for (let i = 0; i < len; i += stride) {
+      let loud = false;
+      for (let c = 0; c < chCount; c++) {
+        if (Math.abs(buffer.getChannelData(c)[i]) >= thr) {
+          loud = true;
+          break;
+        }
+      }
+      if (loud) {
+        first = i;
+        break;
+      }
+    }
+    for (let i = len - 1; i >= 0; i -= stride) {
+      let loud = false;
+      for (let c = 0; c < chCount; c++) {
+        if (Math.abs(buffer.getChannelData(c)[i]) >= thr) {
+          loud = true;
+          break;
+        }
+      }
+      if (loud) {
+        last = i;
+        break;
+      }
+    }
+    if (first === -1 || last === -1 || last <= first) {
+      return { startSec: 0, endSec: buffer.duration };
+    }
+    const padSamples = Math.floor(sr * 0.025);
+    const startSample = Math.max(0, first - padSamples);
+    const endSample = Math.min(len, last + padSamples);
+    return {
+      startSec: startSample / sr,
+      endSec: endSample / sr,
+    };
+  }
+
+  private ensurePersistentAnalyser(): { ctx: AudioContext; analyser: AnalyserNode } | null {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      const ctx = this.analyserCtx || new AudioCtx();
+      this.analyserCtx = ctx;
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+      const analyser = this.analyserNode || ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.08;
+      this.analyserNode = analyser;
+      if (!this.analyserTimeData) {
+        this.analyserTimeData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+      }
+      if (!this.analyserConnected) {
+        analyser.connect(ctx.destination);
+        this.analyserConnected = true;
+      }
+      return { ctx, analyser };
+    } catch {
+      return null;
+    }
+  }
+
+  private sampleCurrentRms(): number {
+    if (!this.analyserNode || !this.analyserTimeData) return 0;
+    this.analyserNode.getByteTimeDomainData(this.analyserTimeData);
+    let sq = 0;
+    for (let i = 0; i < this.analyserTimeData.length; i++) {
+      const v = (this.analyserTimeData[i] - 128) / 128;
+      sq += v * v;
+    }
+    return Math.sqrt(sq / this.analyserTimeData.length);
+  }
+
+  private async decodeAndCacheBuffer(cacheKey: string, bytes: ArrayBuffer): Promise<{ buffer: AudioBuffer; startSec: number; endSec: number } | null> {
+    const existing = this.decodedBufferCache.get(cacheKey);
+    if (existing) return existing;
+    const audio = this.ensurePersistentAnalyser();
+    if (!audio) return null;
+    try {
+      const decoded = await audio.ctx.decodeAudioData(bytes.slice(0));
+      const bounds = this.computeTrimBounds(decoded);
+      const entry = { buffer: decoded, startSec: bounds.startSec, endSec: bounds.endSec };
+      if (this.decodedBufferCache.size >= this.maxBlobCache) {
+        const oldestKey = this.decodedBufferCache.keys().next().value;
+        if (oldestKey) this.decodedBufferCache.delete(oldestKey);
+      }
+      this.decodedBufferCache.set(cacheKey, entry);
+      return entry;
+    } catch {
+      return null;
+    }
+  }
+
+  private setVoicePlaying(next: boolean): void {
+    this.setSpeaking(next);
   }
 
   public setLipSyncDelayMs(ms: number): void {
@@ -448,16 +645,7 @@ class SpeechServiceImpl {
 
   public unlockAudio(): void {
     try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = this.analyserCtx || new AudioCtx();
-        this.analyserCtx = ctx;
-        if (ctx.state === 'suspended') {
-          void ctx.resume().catch(() => {});
-        }
-      }
+      this.ensurePersistentAnalyser();
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.getVoices();
       }
@@ -593,6 +781,7 @@ class SpeechServiceImpl {
           cancelAnimationFrame(this.lipRafId);
           this.lipRafId = null;
         }
+        this.setVoicePlaying(false);
         this.emitAudioLevel(0);
         this.emitMouthShape('closed', true);
         onDone?.();
@@ -602,17 +791,14 @@ class SpeechServiceImpl {
       osc.start(now);
       osc.stop(now + totalSec);
       osc.onended = finish;
+      this.setVoicePlaying(true);
 
       const tick = () => {
         if (stopped || token !== this.activeToken || !this.analyserNode || !this.analyserTimeData) return;
-        this.analyserNode.getByteTimeDomainData(this.analyserTimeData);
-        let sq = 0;
-        for (let i = 0; i < this.analyserTimeData.length; i++) {
-          const v = (this.analyserTimeData[i] - 128) / 128;
-          sq += v * v;
-        }
-        const rms = Math.sqrt(sq / this.analyserTimeData.length);
-        const shape = this.updateMouthFromRms(rms, performance.now());
+        const rms = this.sampleCurrentRms();
+        const nowMs = performance.now();
+        this.updateSpeakingFromRms(rms, nowMs);
+        const shape = this.updateMouthFromRms(rms, nowMs);
         this.emitMouthShape(shape);
         this.lipRafId = requestAnimationFrame(tick);
       };
@@ -651,13 +837,13 @@ class SpeechServiceImpl {
     this.visemeTimers.push(endId);
   }
 
-  /** Silently pre-fetch and cache fixed greetings/common lines for instant (<100ms) playback. */
+  /** Silently pre-fetch, decode, and trim fixed greetings/common lines for gapless playback. */
   prefetchLines(lines: string[], voiceProfileId: string): void {
     if (typeof window === 'undefined' || this.neuralAvailable === false) return;
     const unique = Array.from(new Set(lines.map((l) => String(l || '').trim()).filter((l) => l.length > 0 && l.length <= 240))).slice(0, 6);
     for (const line of unique) {
       const cacheKey = `${voiceProfileId}|${line.toLowerCase()}`;
-      if (this.audioBlobCache.has(cacheKey)) continue;
+      if (this.decodedBufferCache.has(cacheKey) || this.audioBlobCache.has(cacheKey)) continue;
       void fetch('/api/voice/tts', {
         method: 'POST',
         credentials: 'include',
@@ -673,11 +859,15 @@ class SpeechServiceImpl {
         .then(async (res) => {
           const ct = (res.headers.get('content-type') || '').toLowerCase();
           if (!res.ok || !ct.startsWith('audio/')) return;
-          const blob = await res.blob();
-          if (blob.size < 512) return;
-          if (!this.audioBlobCache.has(cacheKey) && this.audioBlobCache.size < this.maxBlobCache) {
-            this.audioBlobCache.set(cacheKey, URL.createObjectURL(blob));
+          const bytes = await res.arrayBuffer();
+          if (bytes.byteLength < 512) return;
+          if (!this.audioBytesCache.has(cacheKey) && this.audioBytesCache.size < this.maxBlobCache) {
+            this.audioBytesCache.set(cacheKey, bytes);
           }
+          if (!this.audioBlobCache.has(cacheKey) && this.audioBlobCache.size < this.maxBlobCache) {
+            this.audioBlobCache.set(cacheKey, URL.createObjectURL(new Blob([bytes], { type: ct || 'audio/mpeg' })));
+          }
+          void this.decodeAndCacheBuffer(cacheKey, bytes);
         })
         .catch(() => {});
     }
@@ -707,16 +897,26 @@ class SpeechServiceImpl {
         .filter(Boolean);
       if (sentences.length > 1) {
         const charId = opts.voiceProfileId || voiceId || 'judge_female';
-        // Start prefetching remaining sentences immediately while sentence 1 plays
+        // Preload & decode remaining sentences ahead of time so transitions stay gapless (<500ms)
         this.prefetchLines(sentences.slice(1), charId);
         let idx = 0;
         const playNextSentence = () => {
           if (token !== this.activeToken) return;
           if (idx >= sentences.length) {
+            // Final sentence finished: turn speaking OFF immediately
+            this.setSpeaking(false);
+            this.emitAudioLevel(0);
+            this.emitMouthShape('closed', true);
+            opts.onViseme?.('rest');
             opts.onEnd?.();
             return;
           }
           const part = sentences[idx++];
+          const isLastSentence = idx >= sentences.length;
+          // Preload the next sentence as soon as current one begins
+          if (idx < sentences.length) {
+            this.prefetchLines([sentences[idx]], charId);
+          }
           void this.tryNeuralSpeak(token, part, {
             ...opts,
             rate,
@@ -725,13 +925,14 @@ class SpeechServiceImpl {
             preferFemale,
             voiceId,
             emotion,
+            isLastSentence,
             onEnd: playNextSentence,
           });
         };
         playNextSentence();
         return;
       }
-      void this.tryNeuralSpeak(token, cleanText, { ...opts, rate, pitch, lang, preferFemale, voiceId, emotion });
+      void this.tryNeuralSpeak(token, cleanText, { ...opts, rate, pitch, lang, preferFemale, voiceId, emotion, isLastSentence: true });
       return;
     }
 
@@ -741,19 +942,108 @@ class SpeechServiceImpl {
   private async tryNeuralSpeak(
     token: number,
     text: string,
-    opts: SpeakOptions & { rate: number; pitch: number; lang: string; preferFemale: boolean }
+    opts: SpeakOptions & { rate: number; pitch: number; lang: string; preferFemale: boolean; isLastSentence?: boolean }
   ): Promise<void> {
     const characterId = opts.voiceProfileId || opts.voiceId || 'judge_female';
     const cacheKey = `${characterId}|${text.trim().toLowerCase()}`;
-    const playBlobUrl = async (url: string, fromCache: boolean) => {
+    const isLast = opts.isLastSentence !== false;
+
+    const finishClip = () => {
       if (token !== this.activeToken) return;
+      this.clearVisemeTimers();
+      this.cleanupAudio();
+      this.emitAudioLevel(0);
+      this.emitMouthShape('closed', true);
+      opts.onViseme?.('rest');
+      if (isLast) {
+        // Turn OFF immediately when the last sentence finishes
+        this.setSpeaking(false);
+      } else if (this.isSpeaking && this.speakingSilenceTimer === null) {
+        // Keep talk alive during a short gap to the next sentence, capped at 500ms
+        this.speakingSilenceSinceMs = performance.now();
+        this.speakingSilenceTimer = window.setTimeout(() => {
+          this.speakingSilenceTimer = null;
+          if (token === this.activeToken) {
+            this.setSpeaking(false);
+          }
+        }, this.silenceHoldMs);
+      }
+      opts.onEnd?.();
+    };
+
+    const playDecodedTrimmed = async (entry: { buffer: AudioBuffer; startSec: number; endSec: number }): Promise<boolean> => {
+      const rig = this.ensurePersistentAnalyser();
+      if (!rig || token !== this.activeToken) return false;
+      const dur = Math.max(0.05, entry.endSec - entry.startSec);
+      this.lastSpeakIsBackup = false;
+      this.neuralAvailable = true;
+      this.setVoiceMode('neural');
+      this.cleanupAudio();
+      this.resetLipEnvelope();
+      this.emitMouthShape('closed', true);
+      opts.onViseme?.('rest');
+
+      if (rig.ctx.state === 'suspended') {
+        await rig.ctx.resume().catch(() => {});
+      }
+      if (token !== this.activeToken) return true;
+
+      const source = rig.ctx.createBufferSource();
+      source.buffer = entry.buffer;
+      source.playbackRate.value = Math.max(0.65, Math.min(1.4, opts.rate || 1.0));
+      source.connect(rig.analyser);
+      this.currentBufferSource = source;
+
+      let ended = false;
+      const onEnd = () => {
+        if (ended) return;
+        ended = true;
+        if (this.currentBufferSource === source) {
+          this.currentBufferSource = null;
+        }
+        try {
+          source.disconnect();
+        } catch {
+          // ignore
+        }
+        finishClip();
+      };
+      source.onended = onEnd;
+
+      const stepLip = () => {
+        if (ended || token !== this.activeToken || !this.currentBufferSource) {
+          this.emitAudioLevel(0);
+          return;
+        }
+        const rms = this.sampleCurrentRms();
+        const nowMs = performance.now();
+        this.updateSpeakingFromRms(rms, nowMs);
+        const shape = this.updateMouthFromRms(rms, nowMs);
+        this.emitMouthShape(shape);
+        opts.onViseme?.(this.mouthToViseme(shape));
+        this.lipRafId = requestAnimationFrame(stepLip);
+      };
+
+      try {
+        source.start(0, entry.startSec, dur);
+        if (this.lipRafId !== null) cancelAnimationFrame(this.lipRafId);
+        this.lipRafId = requestAnimationFrame(stepLip);
+        return true;
+      } catch {
+        this.currentBufferSource = null;
+        return false;
+      }
+    };
+
+    const playBlobUrlFallback = async (url: string, fromCache: boolean) => {
+      if (token !== this.activeToken) return;
+      this.lastSpeakIsBackup = false;
       this.neuralAvailable = true;
       this.setVoiceMode('neural');
       const audio = new Audio(url);
       audio.setAttribute('playsinline', '');
       (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
       audio.preload = 'auto';
-      // Adjust playback speed locally so Slow (0.78x) never burns extra Fish Audio credits!
       audio.playbackRate = Math.max(0.65, Math.min(1.4, opts.rate || 1.0));
       this.currentAudio = audio;
       this.currentAudioUrl = fromCache ? null : url;
@@ -769,35 +1059,24 @@ class SpeechServiceImpl {
           opts.onViseme?.('rest');
           return;
         }
-        // Only open mouth once sound is genuinely playing past start buffer
         if (audio.readyState >= 2 && audio.currentTime > 0) {
           const rms = getRms();
-          const shape = this.updateMouthFromRms(rms, performance.now());
+          const nowMs = performance.now();
+          this.updateSpeakingFromRms(rms, nowMs);
+          const shape = this.updateMouthFromRms(rms, nowMs);
           this.emitMouthShape(shape);
           opts.onViseme?.(this.mouthToViseme(shape));
-        } else {
-          this.emitAudioLevel(0);
-          this.emitMouthShape('closed', true);
-          opts.onViseme?.('rest');
         }
         this.lipRafId = requestAnimationFrame(stepLip);
       };
 
-      const finish = () => {
+      audio.onplaying = () => {
         if (token !== this.activeToken) return;
-        this.clearVisemeTimers();
-        this.emitAudioLevel(0);
-        this.emitMouthShape('closed', true);
-        opts.onViseme?.('rest');
-        this.cleanupAudio();
-        opts.onEnd?.();
-      };
-
-      audio.onplay = () => {
         if (this.lipRafId !== null) cancelAnimationFrame(this.lipRafId);
         this.lipRafId = requestAnimationFrame(stepLip);
       };
       audio.onpause = () => {
+        if (token === this.activeToken) this.setSpeaking(false);
         if (this.lipRafId !== null) {
           cancelAnimationFrame(this.lipRafId);
           this.lipRafId = null;
@@ -806,8 +1085,9 @@ class SpeechServiceImpl {
         this.emitMouthShape('closed', true);
         opts.onViseme?.('rest');
       };
-      audio.onended = finish;
+      audio.onended = finishClip;
       audio.onerror = () => {
+        if (token === this.activeToken) this.setSpeaking(false);
         this.emitAudioLevel(0);
         this.emitMouthShape('closed', true);
         opts.onViseme?.('rest');
@@ -819,6 +1099,7 @@ class SpeechServiceImpl {
         await this.analyserCtx.resume().catch(() => {});
       }
       await audio.play().catch(() => {
+        if (token === this.activeToken) this.setSpeaking(false);
         this.emitAudioLevel(0);
         this.emitMouthShape('closed', true);
         opts.onViseme?.('rest');
@@ -828,9 +1109,24 @@ class SpeechServiceImpl {
       });
     };
 
+    const cachedDecoded = this.decodedBufferCache.get(cacheKey);
+    if (cachedDecoded) {
+      const ok = await playDecodedTrimmed(cachedDecoded);
+      if (ok) return;
+    }
+
+    const cachedBytes = this.audioBytesCache.get(cacheKey);
+    if (cachedBytes) {
+      const decoded = await this.decodeAndCacheBuffer(cacheKey, cachedBytes);
+      if (decoded && token === this.activeToken) {
+        const ok = await playDecodedTrimmed(decoded);
+        if (ok) return;
+      }
+    }
+
     const cachedUrl = this.audioBlobCache.get(cacheKey);
     if (cachedUrl) {
-      await playBlobUrl(cachedUrl, true);
+      await playBlobUrlFallback(cachedUrl, true);
       return;
     }
 
@@ -841,7 +1137,7 @@ class SpeechServiceImpl {
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, 15000);
+    }, 24000);
     try {
       const res = await fetch('/api/voice/tts', {
         method: 'POST',
@@ -865,7 +1161,7 @@ class SpeechServiceImpl {
       const contentType = res.headers.get('content-type') || '';
       if (!res.ok || !contentType.startsWith('audio/')) {
         let reason = 'not_configured';
-        let message = 'Backup voice active — natural voice is not ready yet.';
+        let message = 'Backup voice';
         try {
           const payload = (await res.json()) as { reason?: string; message?: string };
           if (payload?.reason) reason = payload.reason;
@@ -882,15 +1178,22 @@ class SpeechServiceImpl {
         return;
       }
 
-      const blob = await res.blob();
+      const bytes = await res.arrayBuffer();
       if (token !== this.activeToken) return;
-      if (blob.size < 512) {
-        this.emitFallbackNotice('error', 'Backup voice active — empty audio received.');
+      if (bytes.byteLength < 512) {
+        this.emitFallbackNotice('error', 'Backup voice — empty audio received.');
         this.setVoiceMode('browser');
         this.speakWithBrowserBackup(token, text, { ...opts, rate: 1.0 });
         return;
       }
-      const url = URL.createObjectURL(blob);
+
+      if (this.audioBytesCache.size >= this.maxBlobCache) {
+        const oldestKey = this.audioBytesCache.keys().next().value;
+        if (oldestKey) this.audioBytesCache.delete(oldestKey);
+      }
+      this.audioBytesCache.set(cacheKey, bytes);
+
+      const url = URL.createObjectURL(new Blob([bytes], { type: contentType || 'audio/mpeg' }));
       if (this.audioBlobCache.size >= this.maxBlobCache) {
         const oldestKey = this.audioBlobCache.keys().next().value;
         if (oldestKey) {
@@ -900,7 +1203,15 @@ class SpeechServiceImpl {
         }
       }
       this.audioBlobCache.set(cacheKey, url);
-      await playBlobUrl(url, true);
+
+      // Prefer trimmed Web Audio AudioBufferSourceNode through persistent AnalyserNode
+      const decoded = await this.decodeAndCacheBuffer(cacheKey, bytes);
+      if (token !== this.activeToken) return;
+      if (decoded) {
+        const ok = await playDecodedTrimmed(decoded);
+        if (ok) return;
+      }
+      await playBlobUrlFallback(url, true);
     } catch (err) {
       window.clearTimeout(timeoutId);
       if (token !== this.activeToken) return;
@@ -909,8 +1220,8 @@ class SpeechServiceImpl {
       this.emitFallbackNotice(
         timedOut ? 'timeout' : 'error',
         timedOut
-          ? 'Backup voice active (1.0x) — natural voice timed out after 15s.'
-          : 'Backup voice active (1.0x) — natural voice could not connect right now.'
+          ? 'Backup voice — natural voice timed out after 24s.'
+          : 'Backup voice — natural voice could not connect.'
       );
       this.setVoiceMode('browser');
       this.speakWithBrowserBackup(token, text, { ...opts, rate: 1.0 });
@@ -928,8 +1239,10 @@ class SpeechServiceImpl {
     text: string,
     opts: SpeakOptions & { rate: number; pitch: number; lang: string; preferFemale: boolean }
   ): void {
+    this.lastSpeakIsBackup = true;
     this.setVoiceMode('browser');
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      this.setSpeaking(false);
       opts.onEnd?.();
       return;
     }
@@ -996,10 +1309,21 @@ class SpeechServiceImpl {
 
       utter.onstart = () => {
         if (token !== this.activeToken) return;
+        this.setVoicePlaying(true);
         const t = window.setTimeout(() => {
           if (!sawBoundary) startTimedPattern();
         }, 90);
         this.visemeTimers.push(t);
+      };
+
+      utter.onpause = () => {
+        if (token !== this.activeToken) return;
+        this.setVoicePlaying(false);
+      };
+
+      utter.onresume = () => {
+        if (token !== this.activeToken) return;
+        this.setVoicePlaying(true);
       };
 
       utter.onboundary = (ev) => {
@@ -1013,6 +1337,7 @@ class SpeechServiceImpl {
       const onPhraseDone = () => {
         if (token !== this.activeToken) return;
         this.clearVisemeTimers();
+        this.setVoicePlaying(false);
         this.emitAudioLevel(0);
         this.emitMouthShape('closed', true);
         opts.onViseme?.('rest');
@@ -1033,6 +1358,16 @@ class SpeechServiceImpl {
   }
 
   private cleanupAudio(): void {
+    if (this.currentBufferSource) {
+      try {
+        this.currentBufferSource.onended = null;
+        this.currentBufferSource.stop();
+        this.currentBufferSource.disconnect();
+      } catch {
+        // ignore if already stopped
+      }
+      this.currentBufferSource = null;
+    }
     if (this.currentAudio) {
       try {
         this.currentAudio.pause();
@@ -1060,6 +1395,7 @@ class SpeechServiceImpl {
         // ignore
       }
     }
+    this.setVoicePlaying(false);
     this.emitAudioLevel(0);
     this.emitMouthShape('closed', true);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -1090,6 +1426,7 @@ class SpeechServiceImpl {
 
   stopSpeaking(): void {
     this.activeToken += 1;
+    this.clearSpeakingSilenceTimer();
     if (this.activeSyncTestNodes) {
       this.activeSyncTestNodes.stop();
     }
@@ -1103,6 +1440,7 @@ class SpeechServiceImpl {
     }
     this.cleanupAudio();
     this.clearVisemeTimers();
+    this.setSpeaking(false);
     this.emitAudioLevel(0);
     this.emitMouthShape('closed', true);
     this.setPreparing(false);

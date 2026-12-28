@@ -545,6 +545,7 @@ export interface AppSettings {
   dailyAiInterviewLimit?: number;
   dailyFishSoftLimit?: number;
   portraitCalibration?: Record<string, Record<string, number | boolean>>;
+  ananya3dConfig?: Record<string, number>;
 }
 
 export interface BankQuestion {

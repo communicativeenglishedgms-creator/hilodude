@@ -1037,6 +1037,23 @@ export const DataService = {
     return apiFetch('/api/admin/audit-log');
   },
 
+  async getAdminFishLogs(): Promise<{
+    logs: Array<{
+      id: string;
+      createdAt: string;
+      characterId: string;
+      voiceVarName: string;
+      model: string;
+      status: number;
+      elapsedMs: number;
+      bytes: number;
+      cache: string;
+      error: string;
+    }>;
+  }> {
+    return apiFetch('/api/admin/fish-logs');
+  },
+
   async testAdminAI(): Promise<{
     ok: boolean;
     configured: boolean;

@@ -57,6 +57,7 @@ import {
 } from '@/src/services/AIService';
 import { AmbienceService } from '@/src/services/AmbienceService';
 import { SpeechService, isSpeechRecognitionSupported, type VoiceMode } from '@/src/services/SpeechService';
+import { KokoroTtsService } from '@/src/services/KokoroTtsService';
 import {
   MicVolumeMonitor,
   requestMediaWithFallback,
@@ -156,8 +157,10 @@ export function InterviewLivePage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [scriptedTurnBadge, setScriptedTurnBadge] = useState(false);
 
+  const isAnanya = judgeId === 'judge_female';
   const [voiceMode, setVoiceMode] = useState<VoiceMode>(() => SpeechService.getVoiceMode());
   const [voicePreparing, setVoicePreparing] = useState<boolean>(() => SpeechService.getIsPreparing());
+  const [ananyaSpeaking, setAnanyaSpeaking] = useState<boolean>(() => KokoroTtsService.getIsSpeaking());
   const [voiceNotice, setVoiceNotice] = useState<{ reason: string; message: string } | null>(() =>
     SpeechService.getLastFallbackNotice()
   );
@@ -208,16 +211,25 @@ export function InterviewLivePage() {
     const offVoice = SpeechService.onModeChange(setVoiceMode);
     const offPrep = SpeechService.onPreparingChange(setVoicePreparing);
     const offNotice = SpeechService.onFallbackNotice(setVoiceNotice);
+    const offKokoro = KokoroTtsService.onSpeakingChange((speaking) => {
+      setAnanyaSpeaking(speaking);
+      if (speaking && judgeId === 'judge_female') {
+        SpeechService.stopListening();
+        setMicActive(false);
+      }
+    });
     const offAi = onAiSourceChange(setAiSource);
     return () => {
       offVoice();
       offPrep();
       offNotice();
+      offKokoro();
       offAi();
+      KokoroTtsService.stop();
       SpeechService.stopSpeaking();
       SpeechService.stopListening();
     };
-  }, []);
+  }, [judgeId]);
 
   // Pause CSS animations when tab hidden
   useEffect(() => {
@@ -310,29 +322,55 @@ export function InterviewLivePage() {
           }
         }, msPerWord);
       }
-      SpeechService.speak(text, {
-        voiceProfileId: judgeId,
-        pitch: judge.voicePitch,
-        rate: slow ? 0.78 : judge.voiceRate || 1.0,
-        isFixedLine: true,
-        preferFemale:
-          judgeId === 'judge_female' ||
-          judgeId === 'judge_prof' ||
-          judgeId === 'judge_meera' ||
-          judgeId === 'judge_priya' ||
-          judgeId === 'judge_lakshmi',
-        onViseme: setViseme,
-        onEnd: () => {
-          if (subtitleTimerRef.current) {
-            window.clearInterval(subtitleTimerRef.current);
-            subtitleTimerRef.current = null;
-          }
-          setRevealedWordCount(words.length);
-          setViseme('closed');
-          setActivity('idle');
-          onDone?.();
-        },
-      });
+      const finishSpeakingUi = () => {
+        if (subtitleTimerRef.current) {
+          window.clearInterval(subtitleTimerRef.current);
+          subtitleTimerRef.current = null;
+        }
+        setRevealedWordCount(words.length);
+        setViseme('closed');
+        setActivity('idle');
+        onDone?.();
+      };
+
+      const speakWithBrowserOrFish = () => {
+        SpeechService.speak(text, {
+          voiceProfileId: judgeId,
+          pitch: judge.voicePitch,
+          rate: slow ? 0.78 : judge.voiceRate || 1.0,
+          isFixedLine: true,
+          preferFemale:
+            judgeId === 'judge_female' ||
+            judgeId === 'judge_prof' ||
+            judgeId === 'judge_meera' ||
+            judgeId === 'judge_priya' ||
+            judgeId === 'judge_lakshmi',
+          onViseme: setViseme,
+          onEnd: finishSpeakingUi,
+        });
+      };
+
+      if (judgeId === 'judge_female') {
+        SpeechService.stopListening();
+        setMicActive(false);
+        SpeechService.stopSpeaking();
+        KokoroTtsService.unlockAudio();
+        void KokoroTtsService.speak(text, {
+          speed: slow ? 0.85 : 1.0,
+          onStart: () => {
+            setVoiceNotice(null);
+            setActivity('speaking');
+          },
+          onEnd: finishSpeakingUi,
+          onFallback: () => {
+            // Fall back cleanly to browser backup voice when Kokoro fails/unavailable
+            speakWithBrowserOrFish();
+          },
+        });
+        return;
+      }
+
+      speakWithBrowserOrFish();
     },
     [judge.voicePitch, judge.voiceRate, judgeId, reducedMotion]
   );
@@ -419,16 +457,18 @@ export function InterviewLivePage() {
       setActivity('writing');
       const greeting = buildResumeOpeningGreeting(candidateResume, user.displayName);
       const opening = `${greeting} ${openingQ}`;
-      // Pre-fetch opening & common transition lines so first speech starts fast
-      SpeechService.prefetchLines(
-        [
-          opening,
-          'Thanks for sharing that.',
-          'Got it. Tell me a little more about that.',
-          'Thank you for your time today. Goodbye.',
-        ],
-        judgeId
-      );
+      // Pre-fetch opening & common transition lines for Fish Audio interviewers (Ananya runs locally via Kokoro TTS)
+      if (judgeId !== 'judge_female') {
+        SpeechService.prefetchLines(
+          [
+            opening,
+            'Thanks for sharing that.',
+            'Got it. Tell me a little more about that.',
+            'Thank you for your time today. Goodbye.',
+          ],
+          judgeId
+        );
+      }
       window.setTimeout(() => {
         setLookingAtFile(false);
         speakLine(opening, 'pleased');
@@ -453,8 +493,12 @@ export function InterviewLivePage() {
   }
 
   function startMic() {
+    if (isAnanya && (ananyaSpeaking || activity === 'speaking')) {
+      return;
+    }
     clearAutoSubmitTimer();
     SpeechService.unlockAudio();
+    KokoroTtsService.stop();
     SpeechService.stopSpeaking();
     AmbienceService.start();
     setMoreOpen(false);
@@ -941,11 +985,13 @@ export function InterviewLivePage() {
       setThinkSecLeft(0);
       return;
     }
+    KokoroTtsService.stop();
     SpeechService.stopSpeaking();
     setThinkSecLeft(thinkDuration);
   }
 
   function handleSkipQuestion() {
+    KokoroTtsService.stop();
     SpeechService.stopSpeaking();
     SpeechService.stopListening();
     setMicActive(false);
@@ -1286,16 +1332,21 @@ export function InterviewLivePage() {
           <div className="iv-speak-slot">
             <button
               onClick={() => (micActive ? stopMicAndSubmit() : startMic())}
+              disabled={isAnanya && !micActive && (ananyaSpeaking || activity === 'speaking')}
               aria-label={micActive ? 'Done speaking' : 'Speak answer'}
-              title="Speak / Stop (Space)"
-              className={`iv-speak-btn relative flex items-center justify-center gap-2 rounded-xl font-bold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              title={
+                isAnanya && (ananyaSpeaking || activity === 'speaking')
+                  ? 'Please wait while Ananya finishes speaking'
+                  : 'Speak / Stop (Space)'
+              }
+              className={`iv-speak-btn relative flex items-center justify-center gap-2 rounded-xl font-bold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                 micActive
                   ? 'bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-lg shadow-emerald-500/35'
                   : 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg'
               }`}
             >
               {micActive ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-              <span>{micActive ? 'Done' : 'Speak'}</span>
+              <span>{micActive ? 'Done' : isAnanya && (ananyaSpeaking || activity === 'speaking') ? 'Speaking…' : 'Speak'}</span>
               {micActive && (
                 <span className="w-8 h-1.5 rounded-full bg-slate-950/25 overflow-hidden ml-0.5" aria-hidden="true">
                   <span

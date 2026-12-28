@@ -97,6 +97,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS tts_cache (cache_key TEXT PRIMARY KEY, model TEXT NOT NULL, voice_var TEXT NOT NULL, character_id TEXT NOT NULL DEFAULT '', audio_b64 TEXT NOT NULL, content_type TEXT NOT NULL DEFAULT 'audio/mpeg', hit_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS api_usage_daily (date_key TEXT NOT NULL, user_id TEXT NOT NULL DEFAULT '__global__', metric TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (date_key, user_id, metric))`,
+  `CREATE TABLE IF NOT EXISTS fish_tts_logs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, character_id TEXT NOT NULL DEFAULT '', voice_var TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', status INTEGER NOT NULL DEFAULT 0, elapsed_ms INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, cache_status TEXT NOT NULL DEFAULT '', error_reason TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS idx_interviews_user ON interviews(user_id, started_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_turns_interview ON turns(interview_id, turn_index ASC)`,
   `CREATE INDEX IF NOT EXISTS idx_reports_user ON reports(user_id, created_at DESC)`,

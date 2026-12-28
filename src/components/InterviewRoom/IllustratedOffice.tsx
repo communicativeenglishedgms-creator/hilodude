@@ -19,6 +19,9 @@ import {
   type PortraitFrameKey,
 } from '@/src/constants/portraitRig';
 import { SpeechService } from '@/src/services/SpeechService';
+import { KokoroTtsService } from '@/src/services/KokoroTtsService';
+import type { Ananya3DConfig } from '@/src/constants/ananya3d';
+import { AnanyaAvatar3D } from './AnanyaAvatar3D';
 
 export type { CharacterSlug };
 export { INTERVIEW_PORTRAIT_FILES };
@@ -134,6 +137,9 @@ export function IllustratedOffice({
   const savedCalibration = useAppStore((s) => s.settings.portraitCalibration) as
     | Record<string, Partial<PortraitCalibration>>
     | undefined;
+  const savedAnanya3d = useAppStore((s) => s.settings.ananya3dConfig) as
+    | Partial<Ananya3DConfig>
+    | undefined;
 
   const cal = useMemo(
     () => getPortraitCalibration(slug, savedCalibration, calibrationOverride),
@@ -159,8 +165,11 @@ export function IllustratedOffice({
   const [overlaysAligned, setOverlaysAligned] = useState(false);
 
   const [liveMouth, setLiveMouth] = useState<MouthShape>('closed');
+  const [unifiedSpeaking, setUnifiedSpeaking] = useState<boolean>(() => SpeechService.getIsSpeaking());
+  const [kokoroSpeaking, setKokoroSpeaking] = useState<boolean>(() => KokoroTtsService.getIsSpeaking());
   const [isBlinking, setIsBlinking] = useState(false);
   const [nowTime, setNowTime] = useState(() => new Date());
+  const isAnanya3D = slug === 'ananya';
 
   useEffect(() => {
     const t = window.setInterval(() => setNowTime(new Date()), 1000);
@@ -190,8 +199,31 @@ export function IllustratedOffice({
     return () => ro.disconnect();
   }, []);
 
-  // Preload & decode office.png + ALL 5 untouched transparent portrait frames
+  // Preload & decode office.png + ALL 5 untouched transparent portrait frames (skipped for Ananya's 3D avatar)
   useEffect(() => {
+    if (isAnanya3D) {
+      setOfficeReady(true);
+      setBaseMissing(false);
+      setOverlaysAligned(true);
+      setReadySlug(slug);
+      onFrameDiagnostics?.({
+        slug,
+        loaded: { base: true, mid: true, open: true, round: true, blink: true },
+        sizes: {
+          base: { w: 1280, h: 720 },
+          mid: { w: 1280, h: 720 },
+          open: { w: 1280, h: 720 },
+          round: { w: 1280, h: 720 },
+          blink: { w: 1280, h: 720 },
+        },
+        aligned: true,
+        officeLoaded: true,
+        naturalScale: 1,
+        wasCapped: false,
+      });
+      return;
+    }
+
     let alive = true;
     const urls = INTERVIEW_FRAME_URLS[slug];
     setReadySlug(null);
@@ -259,13 +291,33 @@ export function IllustratedOffice({
     return () => {
       alive = false;
     };
-  }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slug, isAnanya3D]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep live mouth synced strictly to Web Audio AnalyserNode output
   useEffect(() => {
     const unsub = SpeechService.onMouthShape(setLiveMouth);
     return unsub;
   }, []);
+
+  // Subscribe to ONE unified speaking state driven strictly by heard sound (plus 500ms silence hold)
+  useEffect(() => {
+    return SpeechService.onSpeakingChange(setUnifiedSpeaking);
+  }, []);
+
+  useEffect(() => {
+    return KokoroTtsService.onSpeakingChange(setKokoroSpeaking);
+  }, []);
+
+  const showAnanyaTalk =
+    isAnanya3D &&
+    Boolean(
+      forceSpeaking ||
+        kokoroSpeaking ||
+        unifiedSpeaking ||
+        forceFrame === 'mid' ||
+        forceFrame === 'open' ||
+        forceFrame === 'round'
+    );
 
   // Natural blink: 120ms closed every 3–6s (paused in hidden tabs or reduced motion)
   useEffect(() => {
@@ -403,6 +455,21 @@ export function IllustratedOffice({
   const chairCenterX = STAGE_W / 2 + cal.offsetX * 0.4;
   const chairTopY = Math.max(250, Math.min(395, deskTopY - 308));
   const frameUrls = INTERVIEW_FRAME_URLS[slug];
+
+  if (isAnanya3D) {
+    return (
+      <AnanyaAvatar3D
+        firstName={firstName}
+        activity={activity}
+        emotion={_emotion}
+        reducedMotion={reducedMotion}
+        hideNameplate={hideNameplate}
+        isSpeaking={showAnanyaTalk}
+        savedConfig={savedAnanya3d}
+        className={className}
+      />
+    );
+  }
 
   return (
     <div
@@ -709,17 +776,6 @@ export function IllustratedOffice({
           <path d={`M0 ${deskTopY + 12} Q400 ${deskTopY + 9} 800 ${deskTopY + 14} T1600 ${deskTopY + 11}`} fill="none" stroke="rgba(42,19,8,0.28)" strokeWidth="1.8" />
           <path d={`M0 ${deskTopY + 25} Q360 ${deskTopY + 28} 760 ${deskTopY + 22} T1600 ${deskTopY + 26}`} fill="none" stroke="rgba(255,214,170,0.14)" strokeWidth="1.3" />
           <path d={`M0 ${deskTopY + 38} Q480 ${deskTopY + 35} 960 ${deskTopY + 39} T1600 ${deskTopY + 37}`} fill="none" stroke="rgba(36,15,6,0.24)" strokeWidth="1.4" />
-
-          {/* Ananya's hands contact shadow resting just at the desk edge */}
-          {slug === 'ananya' && (
-            <ellipse
-              cx={STAGE_W / 2 + cal.offsetX}
-              cy={deskTopY + 3}
-              rx="66"
-              ry="7"
-              fill={`url(#handsContact-${uid})`}
-            />
-          )}
 
           {/* Crisp beveled front lip catching warm room daylight */}
           <line x1="0" y1={deskTopY + 48} x2={STAGE_W} y2={deskTopY + 48} stroke="rgba(255,220,178,0.34)" strokeWidth="2.4" />

@@ -774,6 +774,116 @@ export function resolveFishVoiceId(env: ApiEnv, characterId?: string, explicitVo
   return resolveFishVoiceDetails(env, characterId, explicitVoiceId).id;
 }
 
+export interface FishTtsLogEntry {
+  id: string;
+  createdAt: string;
+  characterId: string;
+  voiceVarName: string;
+  model: string;
+  status: number;
+  elapsedMs: number;
+  bytes: number;
+  cache: string;
+  error: string;
+}
+
+const FISH_LOG_MAX = 60;
+const fishLogBuffer: FishTtsLogEntry[] = [];
+
+function sanitizeFishError(raw: string): string {
+  return String(raw || '')
+    .replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]')
+    .replace(/api[_-]?key\s*[:=]\s*\S+/gi, 'api_key=[REDACTED]')
+    .slice(0, 200);
+}
+
+function recordFishTtsLog(
+  db: ApiEnv['DB'] | undefined,
+  entry: Omit<FishTtsLogEntry, 'id' | 'createdAt'>
+): void {
+  const full: FishTtsLogEntry = {
+    id: `flog_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    createdAt: new Date().toISOString(),
+    characterId: String(entry.characterId || '').slice(0, 64),
+    voiceVarName: String(entry.voiceVarName || '').slice(0, 64),
+    model: String(entry.model || '').slice(0, 64),
+    status: Number.isFinite(entry.status) ? Math.round(entry.status) : 0,
+    elapsedMs: Number.isFinite(entry.elapsedMs) ? Math.max(0, Math.round(entry.elapsedMs)) : 0,
+    bytes: Number.isFinite(entry.bytes) ? Math.max(0, Math.round(entry.bytes)) : 0,
+    cache: String(entry.cache || '').slice(0, 32),
+    error: sanitizeFishError(entry.error),
+  };
+  fishLogBuffer.unshift(full);
+  if (fishLogBuffer.length > FISH_LOG_MAX) {
+    fishLogBuffer.length = FISH_LOG_MAX;
+  }
+  if (db) {
+    void db
+      .prepare(
+        `INSERT INTO fish_tts_logs (id, created_at, character_id, voice_var, model, status, elapsed_ms, bytes, cache_status, error_reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        full.id,
+        full.createdAt,
+        full.characterId,
+        full.voiceVarName,
+        full.model,
+        full.status,
+        full.elapsedMs,
+        full.bytes,
+        full.cache,
+        full.error
+      )
+      .run()
+      .catch(() => {});
+  }
+}
+
+export async function getRecentFishTtsLogs(db: ApiEnv['DB'] | undefined, limit = 40): Promise<FishTtsLogEntry[]> {
+  const safeLimit = Math.max(1, Math.min(FISH_LOG_MAX, Math.floor(limit)));
+  if (db) {
+    try {
+      const res = await db
+        .prepare(
+          `SELECT id, created_at, character_id, voice_var, model, status, elapsed_ms, bytes, cache_status, error_reason
+           FROM fish_tts_logs
+           ORDER BY created_at DESC
+           LIMIT ?`
+        )
+        .bind(safeLimit)
+        .all<{
+          id: string;
+          created_at: string;
+          character_id: string;
+          voice_var: string;
+          model: string;
+          status: number;
+          elapsed_ms: number;
+          bytes: number;
+          cache_status: string;
+          error_reason: string;
+        }>();
+      const rows = (res.results || []).map((r) => ({
+        id: r.id,
+        createdAt: r.created_at,
+        characterId: r.character_id,
+        voiceVarName: r.voice_var,
+        model: r.model,
+        status: Number(r.status || 0),
+        elapsedMs: Number(r.elapsed_ms || 0),
+        bytes: Number(r.bytes || 0),
+        cache: r.cache_status,
+        error: r.error_reason,
+      }));
+      if (rows.length > 0) return rows;
+    } catch {
+      // Fallback to in-memory ring buffer if table is missing on cold DB
+    }
+  }
+  return fishLogBuffer.slice(0, safeLimit);
+}
+
 async function sha256CacheKey(input: string): Promise<string> {
   const data = new TextEncoder().encode(input);
   const digest = await crypto.subtle.digest('SHA-256', data);
@@ -803,6 +913,8 @@ export async function testFishVoiceCharacter(
   const expectedVarName =
     resolved.varName || `FISH_VOICE_${String(characterId || '').replace(/[^a-z0-9]/gi, '_').toUpperCase()}`;
   if (!fishKey) {
+    const err = 'FISH_AUDIO_API_KEY is not set on the server.';
+    recordFishTtsLog(env.DB, { characterId, voiceVarName: expectedVarName, model: fishModel || 'unset', status: 0, elapsedMs: Date.now() - t0, bytes: 0, cache: 'admin_test', error: err });
     return {
       ok: false,
       configured: false,
@@ -810,10 +922,12 @@ export async function testFishVoiceCharacter(
       elapsedMs: Date.now() - t0,
       model: fishModel || 'unset',
       voiceVarName: expectedVarName,
-      error: 'FISH_AUDIO_API_KEY is not set on the server.',
+      error: err,
     };
   }
   if (!resolved.id) {
+    const err = `${expectedVarName} is not set on the server.`;
+    recordFishTtsLog(env.DB, { characterId, voiceVarName: expectedVarName, model: fishModel, status: 0, elapsedMs: Date.now() - t0, bytes: 0, cache: 'admin_test', error: err });
     return {
       ok: false,
       configured: false,
@@ -821,7 +935,7 @@ export async function testFishVoiceCharacter(
       elapsedMs: Date.now() - t0,
       model: fishModel,
       voiceVarName: expectedVarName,
-      error: `${expectedVarName} is not set on the server.`,
+      error: err,
     };
   }
 
@@ -840,7 +954,6 @@ export async function testFishVoiceCharacter(
         text: 'Hello, voice check.',
         reference_id: resolved.id,
         format: 'mp3',
-        latency: 'balanced',
       }),
     });
     const elapsedMs = Date.now() - t0;
@@ -853,10 +966,12 @@ export async function testFishVoiceCharacter(
     if (!res.ok) {
       let detail = '';
       try {
-        detail = (await res.text()).replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]').slice(0, 180);
+        detail = sanitizeFishError(await res.text());
       } catch {
         detail = '';
       }
+      const errMsg = `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}${detail ? ` — ${detail}` : ''}`;
+      recordFishTtsLog(env.DB, { characterId, voiceVarName: resolved.varName, model: fishModel, status: res.status, elapsedMs, bytes: 0, cache: 'admin_test', error: errMsg });
       return {
         ok: false,
         configured: true,
@@ -864,34 +979,38 @@ export async function testFishVoiceCharacter(
         elapsedMs,
         model: fishModel,
         voiceVarName: resolved.varName,
-        error: `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}${detail ? ` — ${detail}` : ''}`,
+        error: errMsg,
       };
     }
     const buf = await res.arrayBuffer();
+    const totalMs = Date.now() - t0;
     console.info('[fish-tts][admin-test][done]', {
       status: res.status,
-      elapsedMs,
+      elapsedMs: totalMs,
       bytes: buf.byteLength,
       model: fishModel,
       voiceVarName: resolved.varName,
     });
     if (buf.byteLength < 512) {
+      const errMsg = `Fish Audio returned tiny/empty audio (${buf.byteLength} bytes).`;
+      recordFishTtsLog(env.DB, { characterId, voiceVarName: resolved.varName, model: fishModel, status: res.status, elapsedMs: totalMs, bytes: buf.byteLength, cache: 'admin_test', error: errMsg });
       return {
         ok: false,
         configured: true,
         status: res.status,
-        elapsedMs,
+        elapsedMs: totalMs,
         bytes: buf.byteLength,
         model: fishModel,
         voiceVarName: resolved.varName,
-        error: `Fish Audio returned tiny/empty audio (${buf.byteLength} bytes).`,
+        error: errMsg,
       };
     }
+    recordFishTtsLog(env.DB, { characterId, voiceVarName: resolved.varName, model: fishModel, status: res.status, elapsedMs: totalMs, bytes: buf.byteLength, cache: 'admin_test', error: '' });
     return {
       ok: true,
       configured: true,
       status: res.status,
-      elapsedMs,
+      elapsedMs: totalMs,
       bytes: buf.byteLength,
       model: fishModel,
       voiceVarName: resolved.varName,
@@ -899,6 +1018,8 @@ export async function testFishVoiceCharacter(
   } catch (err) {
     const elapsedMs = Date.now() - t0;
     const isAbort = (err as { name?: string })?.name === 'AbortError';
+    const errMsg = isAbort ? 'Timed out after 24 seconds waiting for Fish Audio.' : 'Network error reaching Fish Audio.';
+    recordFishTtsLog(env.DB, { characterId, voiceVarName: resolved.varName, model: fishModel, status: isAbort ? 504 : 0, elapsedMs, bytes: 0, cache: 'admin_test', error: errMsg });
     console.warn('[fish-tts][admin-test]', {
       status: isAbort ? 504 : 0,
       elapsedMs,
@@ -914,7 +1035,7 @@ export async function testFishVoiceCharacter(
       bytes: 0,
       model: fishModel,
       voiceVarName: resolved.varName,
-      error: isAbort ? 'Timed out after 24 seconds waiting for Fish Audio.' : 'Network error reaching Fish Audio.',
+      error: errMsg,
     };
   } finally {
     clearTimeout(timer);
@@ -950,6 +1071,8 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
       const referenceId = resolvedVoice.id;
       const voiceVarName = resolvedVoice.varName || 'FISH_VOICE_UNSET';
       if (!fishKey || !referenceId) {
+        const errMsg = !fishKey ? 'FISH_AUDIO_API_KEY missing' : `${voiceVarName} missing`;
+        recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: 0, elapsedMs: Date.now() - t0, bytes: 0, cache: 'not_configured', error: errMsg });
         console.warn('[fish-tts] Not configured:', {
           hasApiKey: Boolean(fishKey),
           model: fishModel,
@@ -969,8 +1092,10 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
       // 1. Fast in-memory cache check
       const memHit = getCachedTts(cacheKey);
       if (memHit) {
+        const hitMs = Date.now() - t0;
         void incrementDailyUsage(env.DB, '__global__', 'fish_cache_hits', 1);
-        console.info('[fish-tts]', { status: 200, elapsedMs: Date.now() - t0, model: fishModel, voiceVarName, cache: 'mem_hit' });
+        recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: 200, elapsedMs: hitMs, bytes: memHit.byteLength, cache: 'mem_hit', error: '' });
+        console.info('[fish-tts]', { status: 200, elapsedMs: hitMs, bytes: memHit.byteLength, model: fishModel, voiceVarName, cache: 'mem_hit' });
         return {
           response: new Response(memHit.slice(0), {
             status: 200,
@@ -980,6 +1105,9 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
               'X-Voice-Mode': 'neural',
               'X-Voice-Provider': 'fish_audio',
               'X-TTS-Cache': 'MEM_HIT',
+              'X-TTS-Model': fishModel,
+              'X-TTS-Voice-Var': voiceVarName,
+              'X-TTS-Elapsed-Ms': String(hitMs),
             },
           }),
         };
@@ -993,13 +1121,15 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
             .first<{ audio_b64?: string; content_type?: string }>();
           if (row?.audio_b64) {
             const buf = base64ToArrayBuffer(String(row.audio_b64));
+            const hitMs = Date.now() - t0;
             setCachedTts(cacheKey, buf);
             void env.DB.prepare('UPDATE tts_cache SET hit_count = hit_count + 1 WHERE cache_key = ?')
               .bind(cacheKey)
               .run()
               .catch(() => {});
             void incrementDailyUsage(env.DB, '__global__', 'fish_cache_hits', 1);
-            console.info('[fish-tts]', { status: 200, elapsedMs: Date.now() - t0, model: fishModel, voiceVarName, cache: 'db_hit' });
+            recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: 200, elapsedMs: hitMs, bytes: buf.byteLength, cache: 'db_hit', error: '' });
+            console.info('[fish-tts]', { status: 200, elapsedMs: hitMs, bytes: buf.byteLength, model: fishModel, voiceVarName, cache: 'db_hit' });
             return {
               response: new Response(buf.slice(0), {
                 status: 200,
@@ -1009,6 +1139,9 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
                   'X-Voice-Mode': 'neural',
                   'X-Voice-Provider': 'fish_audio',
                   'X-TTS-Cache': 'DB_HIT',
+                  'X-TTS-Model': fishModel,
+                  'X-TTS-Voice-Var': voiceVarName,
+                  'X-TTS-Elapsed-Ms': String(hitMs),
                 },
               }),
             };
@@ -1023,6 +1156,7 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
       if (softLimit > 0 && env.DB && !input.isFixedLine) {
         const usedToday = await getDailyUsageCount(env.DB, '__global__', 'fish_calls');
         if (usedToday >= softLimit) {
+          recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: 429, elapsedMs: Date.now() - t0, bytes: 0, cache: 'soft_limit', error: `Daily soft limit (${softLimit}) reached` });
           console.info('[fish-tts]', { status: 0, elapsedMs: Date.now() - t0, model: fishModel, voiceVarName, cache: 'soft_limit' });
           return {
             response: null,
@@ -1044,7 +1178,6 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
           text: safeText,
           reference_id: referenceId,
           format: 'mp3',
-          latency: 'balanced',
         }),
       });
       const elapsedMs = Date.now() - t0;
@@ -1056,6 +1189,14 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
         cache: 'miss',
       });
       if (!res.ok) {
+        let detail = '';
+        try {
+          detail = sanitizeFishError(await res.text());
+        } catch {
+          detail = '';
+        }
+        const errMsg = `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}${detail ? ` — ${detail}` : ''}`;
+        recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: res.status, elapsedMs, bytes: 0, cache: 'error', error: errMsg });
         return {
           response: null,
           reason: res.status === 402 ? 'quota' : res.status === 429 ? 'rate_limited' : 'error',
@@ -1072,10 +1213,11 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
       if (upstreamCt && !upstreamCt.startsWith('audio/') && !upstreamCt.includes('octet-stream')) {
         let detail = '';
         try {
-          detail = (await res.text()).replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]').slice(0, 140);
+          detail = sanitizeFishError(await res.text());
         } catch {
           detail = '';
         }
+        recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: res.status, elapsedMs, bytes: 0, cache: 'bad_ct', error: `${upstreamCt || 'non-audio'}${detail ? `: ${detail}` : ''}` });
         console.warn('[fish-tts]', { status: res.status, elapsedMs, model: fishModel, voiceVarName, cache: 'bad_content_type', contentType: upstreamCt });
         return {
           response: null,
@@ -1094,11 +1236,16 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
         void new Response(cacheStream)
           .arrayBuffer()
           .then(async (buf) => {
-            if (buf.byteLength < 512) return;
+            const totalMs = Date.now() - t0;
+            if (buf.byteLength < 512) {
+              recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: res.status, elapsedMs: totalMs, bytes: buf.byteLength, cache: 'empty_audio', error: `Tiny/empty audio (${buf.byteLength} bytes)` });
+              return;
+            }
             setCachedTts(cacheKey, buf);
+            recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: res.status, elapsedMs: totalMs, bytes: buf.byteLength, cache: 'miss_stream', error: '' });
             console.info('[fish-tts][stored]', {
               status: res.status,
-              elapsedMs: Date.now() - t0,
+              elapsedMs: totalMs,
               bytes: buf.byteLength,
               model: fishModel,
               voiceVarName,
@@ -1124,6 +1271,8 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
               'X-Voice-Mode': 'neural',
               'X-Voice-Provider': 'fish_audio',
               'X-TTS-Cache': 'MISS_STREAM_STORE',
+              'X-TTS-Model': fishModel,
+              'X-TTS-Voice-Var': voiceVarName,
               'X-TTS-Elapsed-Ms': String(elapsedMs),
             },
           }),
@@ -1132,8 +1281,10 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
 
       if (shouldPersist || !res.body) {
         const buf = await res.arrayBuffer();
+        const totalMs = Date.now() - t0;
         if (buf.byteLength < 512) {
-          console.warn('[fish-tts]', { status: res.status, elapsedMs, bytes: buf.byteLength, model: fishModel, voiceVarName, cache: 'empty_audio' });
+          recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: res.status, elapsedMs: totalMs, bytes: buf.byteLength, cache: 'empty_audio', error: `Tiny/empty audio (${buf.byteLength} bytes)` });
+          console.warn('[fish-tts]', { status: res.status, elapsedMs: totalMs, bytes: buf.byteLength, model: fishModel, voiceVarName, cache: 'empty_audio' });
           return {
             response: null,
             reason: 'error',
@@ -1141,6 +1292,7 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
           };
         }
         setCachedTts(cacheKey, buf);
+        recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: res.status, elapsedMs: totalMs, bytes: buf.byteLength, cache: 'miss_stored', error: '' });
         if (env.DB && buf.byteLength <= 650_000) {
           const b64 = arrayBufferToBase64(buf);
           await env.DB.prepare(
@@ -1161,15 +1313,24 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
               'X-Voice-Mode': 'neural',
               'X-Voice-Provider': 'fish_audio',
               'X-TTS-Cache': 'MISS_STORED',
-              'X-TTS-Elapsed-Ms': String(elapsedMs),
+              'X-TTS-Model': fishModel,
+              'X-TTS-Voice-Var': voiceVarName,
+              'X-TTS-Elapsed-Ms': String(totalMs),
             },
           }),
         };
       }
 
-      // Stream uncached audio directly to minimize time-to-first-audio
+      // Stream uncached audio directly to minimize time-to-first-audio (also log streamed byte count)
+      const [outStream, measureStream] = res.body.tee();
+      void new Response(measureStream)
+        .arrayBuffer()
+        .then((buf) => {
+          recordFishTtsLog(env.DB, { characterId: String(input.characterId || ''), voiceVarName, model: fishModel, status: res.status, elapsedMs: Date.now() - t0, bytes: buf.byteLength, cache: 'miss_stream', error: '' });
+        })
+        .catch(() => {});
       return {
-        response: new Response(res.body, {
+        response: new Response(outStream, {
           status: 200,
           headers: {
             'Content-Type': 'audio/mpeg',
@@ -1177,6 +1338,8 @@ export async function synthesizeSpeechWithFallback(env: ApiEnv, input: TtsInput)
             'X-Voice-Mode': 'neural',
             'X-Voice-Provider': 'fish_audio',
             'X-TTS-Cache': 'MISS_STREAM',
+            'X-TTS-Model': fishModel,
+            'X-TTS-Voice-Var': voiceVarName,
             'X-TTS-Elapsed-Ms': String(elapsedMs),
           },
         }),

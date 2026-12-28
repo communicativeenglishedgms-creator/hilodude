@@ -27,6 +27,7 @@ import {
   getDailyUsageCount,
   getDailyUsageSummary,
   getMissingFishVoiceEnvVars,
+  getRecentFishTtsLogs,
   incrementDailyUsage,
   resolveGeminiModel,
   sanitizeChildSafeReply,
@@ -1544,19 +1545,26 @@ Return JSON only:
                 .map((t: { q?: string; a?: string }) => `Q: ${String(t?.q || '').slice(0, 90)} | A: ${String(t?.a || '').slice(0, 120)}`)
                 .join(' || ')
             : String(payload?.summary || '').slice(-220);
+          const askedList = Array.isArray(payload?.askedQuestions)
+            ? payload.askedQuestions
+                .slice(-8)
+                .map((q: unknown) => String(q || '').slice(0, 120))
+                .filter(Boolean)
+                .join(' | ')
+            : '';
           const turnNum = Number(payload?.questionIndex || 1);
           const totalLimit = Number(payload?.limit || 6);
           const sys = `You are a warm, realistic human interviewer running a ${modeLabel} round. Rules:
 - Reply strictly UNDER 25 words total, in natural spoken English.
-- Start with a brief acknowledgement referencing one real detail the candidate said.
+- Acknowledge ONE specific detail from the candidate's last answer, then ask ONE follow-up or next question.
+- Never repeat any previously asked question.
 - NO lecturing, NO coaching, NO grammar feedback, NO scores during the interview.
 - Never say goodbye until the final turn.
-- Ask ONE short follow-up or next question only.
 - Return JSON only.`;
           const turnT0 = Date.now();
           const res = await callProviderAI(env, {
             system: sys,
-            user: `Turn ${turnNum}/${totalLimit}. PrevQ: "${currentQ}". Recent: "${recentTurns}". UserSaid: "${String(payload?.studentAnswer || '').slice(0, 420)}". FallbackNextQ: "${String(payload?.nextBankQuestion || '').slice(0, 160)}".
+            user: `Turn ${turnNum}/${totalLimit}. PrevQ: "${currentQ}". AlreadyAsked: "${askedList}". Recent: "${recentTurns}". UserSaid: "${String(payload?.studentAnswer || '').slice(0, 420)}". FallbackNextQ: "${String(payload?.nextBankQuestion || '').slice(0, 160)}".
 Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"|"clarification"|"silence"|"rude","score":0,"next_action":"followup"|"next","spokenText":"","questionOnly":"","emotion":"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned","evidence_from_answer":"","summaryUpdate":""}`,
             jsonMode: true,
             maxTokens: 120,
@@ -3824,6 +3832,27 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
           }
           sanitized.portraitCalibration = cleanMap;
         }
+        if ('ananya3dConfig' in sanitized && sanitized.ananya3dConfig && typeof sanitized.ananya3dConfig === 'object') {
+          const bounds3d: Record<string, [number, number]> = {
+            avatarScale: [0.75, 1.35],
+            avatarY: [-0.25, 0.25],
+            deskY: [0.9, 1.28],
+            deskZ: [0.28, 0.68],
+            cameraY: [1.28, 1.65],
+            cameraZ: [1.55, 3.1],
+            cameraFov: [24, 46],
+            keyLightIntensity: [0.4, 4.0],
+            fillLightIntensity: [0.2, 2.5],
+            rimLightIntensity: [0.0, 2.5],
+          };
+          const raw3d = sanitized.ananya3dConfig as Record<string, unknown>;
+          const clean3d: Record<string, number> = {};
+          for (const [k, [lo, hi]] of Object.entries(bounds3d)) {
+            const v = Number(raw3d[k]);
+            if (Number.isFinite(v)) clean3d[k] = Math.max(lo, Math.min(hi, v));
+          }
+          sanitized.ananya3dConfig = clean3d;
+        }
         const next = { ...(await getSettingsMap(env)), ...sanitized };
         await env.DB.prepare('INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)')
           .bind('app_settings', JSON.stringify(next), new Date().toISOString())
@@ -3869,6 +3898,11 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
           }
         }
         return json({ ok: failed === 0, generated, cached, failed, details });
+      }
+
+      if (sub === 'admin/fish-logs' && method === 'GET') {
+        const logs = await getRecentFishTtsLogs(env.DB, 40);
+        return json({ logs });
       }
 
       if (sub === 'admin/test-voice' && method === 'POST') {

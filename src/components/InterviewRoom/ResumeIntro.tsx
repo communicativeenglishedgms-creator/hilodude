@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, FileText, SkipForward, Sparkles } from 'lucide-r
 import type { InterviewTrack, JudgeId } from '@/src/types';
 import { JUDGES } from '@/src/constants/config';
 import { SpeechService } from '@/src/services/SpeechService';
+import { KokoroTtsService } from '@/src/services/KokoroTtsService';
 
 export interface CandidateResume {
   firstName: string;
@@ -161,6 +162,10 @@ export function ResumeIntro({
     doneRef.current = true;
     SpeechService.unlockAudio();
     SpeechService.stopSpeaking();
+    if (judgeId === 'judge_female') {
+      KokoroTtsService.unlockAudio();
+      void KokoroTtsService.ensureLoaded();
+    }
     onComplete(payload);
   };
 

@@ -33,6 +33,7 @@ import { AdminTestingLab } from '@/src/components/Admin/AdminTestingLab';
 import { AdminSafetyReportsTab } from '@/src/components/Admin/AdminHrAndSafetyTabs';
 import { AdminStudentsTab } from '@/src/components/AdminPanel/AdminStudentsTab';
 import { PortraitCalibrationPanel } from '@/src/components/Admin/PortraitCalibrationPanel';
+import { Ananya3DAdminPanel } from '@/src/components/Admin/Ananya3DAdminPanel';
 import { downloadCsv, downloadJson, formatInterviewLabel, formatShortDate, uid } from '@/src/utils/helpers';
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
@@ -366,6 +367,7 @@ export function AdminPage() {
                 <p className="text-[11px] text-slate-500">Missing files show a clean initials avatar to learners automatically.</p>
               </div>
             </div>
+            <Ananya3DAdminPanel />
             <PortraitCalibrationPanel />
             {caps && (
               <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-3">
