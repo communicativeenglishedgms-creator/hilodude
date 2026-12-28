@@ -243,6 +243,7 @@ class SpeechServiceImpl {
 
   private analyserCtx: AudioContext | null = null;
   private analyserNode: AnalyserNode | null = null;
+  private analyserConnected = false;
   private analyserTimeData: Uint8Array<ArrayBuffer> | null = null;
   private audioSourceMap = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>();
   private mouthListeners = new Set<(shape: MouthShape) => void>();
@@ -251,7 +252,7 @@ class SpeechServiceImpl {
   private currentAudioLevel = 0;
   private lipSyncDelayMs = 0;
   private smoothedLevel = 0;
-  private peakEnv = 0.14;
+  private peakEnv = 0.065;
   private lastShapeChangeMs = 0;
   private silenceSinceMs = 0;
   private roundPulseCounter = 0;
@@ -364,7 +365,7 @@ class SpeechServiceImpl {
 
   private resetLipEnvelope(): void {
     this.smoothedLevel = 0;
-    this.peakEnv = 0.14;
+    this.peakEnv = 0.065;
     this.lastShapeChangeMs = 0;
     this.silenceSinceMs = 0;
     this.roundPulseCounter = 0;
@@ -375,29 +376,29 @@ class SpeechServiceImpl {
    * fast attack / gentler release, >=80ms hold, and <=100ms close on silence.
    */
   private updateMouthFromRms(rms: number, nowMs: number): MouthShape {
-    // Adaptive peak envelope so quiet voices move naturally and loud voices don't peg wide open
+    // Adaptive peak envelope calibrated for quiet neural MP3 speech (0.02..0.08 RMS) as well as louder tones
     if (rms > this.peakEnv) {
-      this.peakEnv = this.peakEnv * 0.72 + rms * 0.28;
-    } else if (rms > 0.015) {
-      this.peakEnv = Math.max(0.055, this.peakEnv * 0.992);
+      this.peakEnv = this.peakEnv * 0.68 + rms * 0.32;
+    } else if (rms > 0.008) {
+      this.peakEnv = Math.max(0.028, this.peakEnv * 0.992);
     }
-    const clampedPeak = Math.max(0.055, Math.min(0.40, this.peakEnv));
+    const clampedPeak = Math.max(0.028, Math.min(0.35, this.peakEnv));
     const normalized = Math.min(1, rms / clampedPeak);
 
-    // Asymmetric smoothing: quick opening (0.54), slightly slower closing (0.26)
-    const alpha = normalized > this.smoothedLevel ? 0.54 : 0.26;
+    // Asymmetric smoothing: quick opening (0.58), slightly gentler closing (0.28)
+    const alpha = normalized > this.smoothedLevel ? 0.58 : 0.28;
     this.smoothedLevel = this.smoothedLevel + (normalized - this.smoothedLevel) * alpha;
     this.emitAudioLevel(this.smoothedLevel);
 
     // Negative delay subtly lowers the opening threshold so movement feels slightly earlier
-    const bias = this.lipSyncDelayMs < 0 ? Math.min(0.06, Math.abs(this.lipSyncDelayMs) / 2500) : 0;
-    const closedThr = Math.max(0.08, 0.16 - bias);
-    const midThr = Math.max(0.24, 0.42 - bias);
-    const openThr = Math.max(0.50, 0.68 - bias);
+    const bias = this.lipSyncDelayMs < 0 ? Math.min(0.05, Math.abs(this.lipSyncDelayMs) / 2800) : 0;
+    const closedThr = Math.max(0.05, 0.09 - bias);
+    const midThr = Math.max(0.18, 0.28 - bias);
+    const openThr = Math.max(0.42, 0.55 - bias);
 
     if (this.smoothedLevel < closedThr) {
       if (this.silenceSinceMs === 0) this.silenceSinceMs = nowMs;
-      // Close crisply within <=100ms (85ms debounce prevents tiny mid-syllable snaps)
+      // Close crisply within <=100ms (65ms debounce prevents tiny mid-syllable snaps)
       if (nowMs - this.silenceSinceMs >= 65 || this.currentMouthShape === 'closed') {
         if (this.currentMouthShape !== 'closed') {
           this.lastShapeChangeMs = nowMs;
@@ -485,20 +486,20 @@ class SpeechServiceImpl {
       analyser.fftSize = 512;
       analyser.smoothingTimeConstant = 0.08;
       this.analyserNode = analyser;
-      this.analyserTimeData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+      if (!this.analyserTimeData) {
+        this.analyserTimeData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+      }
+      // Keep ONE persistent analyser -> destination connection to avoid Safari/Chrome sentence-switch glitches
+      if (!this.analyserConnected) {
+        analyser.connect(ctx.destination);
+        this.analyserConnected = true;
+      }
       try {
         source.disconnect();
       } catch {
         // ignore if not connected yet
       }
       source.connect(analyser);
-      try {
-        analyser.disconnect();
-      } catch {
-        // ignore
-      }
-      // Single clean path to speakers — never muted, never doubled
-      analyser.connect(ctx.destination);
       return () => {
         if (!this.analyserNode || !this.analyserTimeData) return 0;
         this.analyserNode.getByteTimeDomainData(this.analyserTimeData);
@@ -515,7 +516,7 @@ class SpeechServiceImpl {
   }
 
   /**
-   * Plays a short speech-cadence audio test through the exact same AnalyserNode
+   * Plays a short speech-cadence local audio test through the exact same AnalyserNode
    * so Admin can verify mouth-to-audio sync and delay without spending Fish Audio credits.
    */
   public playSyncTest(onDone?: () => void): void {
@@ -543,7 +544,13 @@ class SpeechServiceImpl {
       analyser.fftSize = 512;
       analyser.smoothingTimeConstant = 0.08;
       this.analyserNode = analyser;
-      this.analyserTimeData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+      if (!this.analyserTimeData) {
+        this.analyserTimeData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+      }
+      if (!this.analyserConnected) {
+        analyser.connect(ctx.destination);
+        this.analyserConnected = true;
+      }
 
       osc.type = 'triangle';
       osc.frequency.value = 195;
@@ -569,12 +576,6 @@ class SpeechServiceImpl {
 
       osc.connect(gain);
       gain.connect(analyser);
-      try {
-        analyser.disconnect();
-      } catch {
-        // ignore
-      }
-      analyser.connect(ctx.destination);
 
       let stopped = false;
       const finish = () => {
@@ -840,7 +841,7 @@ class SpeechServiceImpl {
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, 26000);
+    }, 15000);
     try {
       const res = await fetch('/api/voice/tts', {
         method: 'POST',
@@ -908,7 +909,7 @@ class SpeechServiceImpl {
       this.emitFallbackNotice(
         timedOut ? 'timeout' : 'error',
         timedOut
-          ? 'Backup voice active (1.0x) — natural voice timed out after 26s.'
+          ? 'Backup voice active (1.0x) — natural voice timed out after 15s.'
           : 'Backup voice active (1.0x) — natural voice could not connect right now.'
       );
       this.setVoiceMode('browser');
@@ -970,17 +971,11 @@ class SpeechServiceImpl {
       if (chosen) utter.voice = chosen;
 
       let sawBoundary = false;
-      utter.onboundary = (ev) => {
-        if (token !== this.activeToken) return;
-        sawBoundary = true;
-        const slice = phrase.text.slice(ev.charIndex).split(/\s+/)[0] || '';
-        opts.onWord?.(slice, phraseStart + ev.charIndex);
-        this.scheduleWordVisemes(slice, opts.onViseme);
-      };
-
-      const words = phrase.text.split(/\s+/).filter(Boolean);
-      const fallbackTimer = window.setTimeout(() => {
-        if (token !== this.activeToken || sawBoundary) return;
+      let started = false;
+      const startTimedPattern = () => {
+        if (token !== this.activeToken || started) return;
+        started = true;
+        const words = phrase.text.split(/\s+/).filter(Boolean);
         let delay = 0;
         let localPos = 0;
         words.forEach((w) => {
@@ -995,10 +990,25 @@ class SpeechServiceImpl {
           }, delay);
           this.visemeTimers.push(tid);
           const rateScale = Math.max(0.65, Math.min(1.6, opts.rate));
-          delay += Math.max(150, Math.min(400, (w.length * 52) / rateScale));
+          delay += Math.max(150, Math.min(380, (w.length * 52) / rateScale));
         });
-      }, 120);
-      this.visemeTimers.push(fallbackTimer);
+      };
+
+      utter.onstart = () => {
+        if (token !== this.activeToken) return;
+        const t = window.setTimeout(() => {
+          if (!sawBoundary) startTimedPattern();
+        }, 90);
+        this.visemeTimers.push(t);
+      };
+
+      utter.onboundary = (ev) => {
+        if (token !== this.activeToken) return;
+        sawBoundary = true;
+        const slice = phrase.text.slice(ev.charIndex).split(/\s+/)[0] || '';
+        opts.onWord?.(slice, phraseStart + ev.charIndex);
+        this.scheduleWordVisemes(slice, opts.onViseme);
+      };
 
       const onPhraseDone = () => {
         if (token !== this.activeToken) return;

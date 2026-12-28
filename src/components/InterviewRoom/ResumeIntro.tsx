@@ -159,6 +159,7 @@ export function ResumeIntro({
   const finishWith = (payload: CandidateResume | null) => {
     if (doneRef.current) return;
     doneRef.current = true;
+    SpeechService.unlockAudio();
     SpeechService.stopSpeaking();
     onComplete(payload);
   };

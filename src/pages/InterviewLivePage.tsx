@@ -454,6 +454,7 @@ export function InterviewLivePage() {
 
   function startMic() {
     clearAutoSubmitTimer();
+    SpeechService.unlockAudio();
     SpeechService.stopSpeaking();
     AmbienceService.start();
     setMoreOpen(false);
@@ -710,7 +711,10 @@ export function InterviewLivePage() {
     setHintText('');
     setTypedDraft('');
     if (!setup.typedMode) setTypedOpen(false);
-    setActivity('thinking');
+    setActivity('writing');
+    window.setTimeout(() => {
+      setActivity((cur) => (cur === 'writing' ? 'thinking' : cur));
+    }, reducedMotion ? 150 : 950);
 
     if (interviewId) {
       void DataService.saveTurn(interviewId, { ...newTurn, totalElapsedSec: elapsedSec }).catch(() => {});
@@ -1134,16 +1138,17 @@ export function InterviewLivePage() {
             {!voicePreparing && (voiceNotice || voiceMode === 'browser') && (
               <div className="rounded-xl bg-slate-950/90 border border-amber-400/40 px-3 py-1.5 text-[11px] text-amber-100 shadow-lg flex items-center gap-2">
                 <span>Backup voice</span>
-                {voiceNotice?.reason === 'error' && (
+                {(voiceNotice?.reason === 'error' || voiceNotice?.reason === 'timeout') && (
                   <button
                     type="button"
                     onClick={() => {
+                      SpeechService.unlockAudio();
                       setVoiceNotice(null);
                       speakLine(currentQuestion, 'neutral');
                     }}
                     className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 font-bold cursor-pointer shrink-0"
                   >
-                    Replay
+                    Retry
                   </button>
                 )}
               </div>
@@ -1318,6 +1323,7 @@ export function InterviewLivePage() {
 
             <button
               onClick={() => {
+                SpeechService.unlockAudio();
                 setMoreOpen(false);
                 speakLine(currentQuestion, 'neutral');
               }}

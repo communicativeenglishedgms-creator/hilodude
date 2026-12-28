@@ -4,9 +4,13 @@ export type CharacterSlug = 'ananya' | 'rohan' | 'nandhini' | 'karthik';
 export type PortraitFrameKey = 'base' | 'mid' | 'open' | 'round' | 'blink';
 export type MouthShape = 'closed' | 'mid' | 'open' | 'round';
 
-export const STAGE_W = 1280;
-export const STAGE_H = 720;
-export const DESK_TOP_Y = 616; // 85.6% of stage height — hides flat bottoms while keeping Ananya's hands visible
+/** Fixed 16:9 unified stage coordinate system (1600×900). */
+export const STAGE_W = 1600;
+export const STAGE_H = 900;
+/** Default desk top edge: ~72% of stage height (y = 648px). */
+export const DESK_TOP_Y = 648;
+/** Strict cap: never enlarge any portrait beyond 1.5× its natural pixel size. */
+export const MAX_NATURAL_ENLARGEMENT = 1.5;
 export const OFFICE_BG_URL = '/assets/interview/office.png';
 
 export const CHARACTER_SLUGS: CharacterSlug[] = ['ananya', 'rohan', 'nandhini', 'karthik'];
@@ -71,12 +75,14 @@ export function mapJudgeToSlug(judgeId: JudgeId): CharacterSlug {
 }
 
 export interface PortraitCalibration {
-  /** Multiplier applied on top of baseline stage framing (0.7..1.4) */
+  /** Multiplier applied on top of baseline stage framing (0.7..1.5, hard-capped to <=1.5× natural pixels) */
   scale: number;
-  /** Horizontal nudge in stage pixels (-180..180) */
+  /** Horizontal nudge in stage pixels (-220..220) */
   offsetX: number;
-  /** Vertical nudge in stage pixels (-180..180) */
+  /** Vertical nudge in stage pixels (-220..220) */
   offsetY: number;
+  /** Desk top surface Y coordinate on the 1600×900 stage (540..720, default 648 = 72%) */
+  deskTopY: number;
   /** Soft-edged mouth mask center X (% of frame width) */
   mouthCx: number;
   /** Soft-edged mouth mask center Y (% of frame height) */
@@ -102,19 +108,22 @@ export interface PortraitCalibration {
 }
 
 /**
- * Pixel-measured defaults from the 21 aligned transparent PNGs in public/assets/interview/.
- * Baseline frame placement keeps eye height around ~35% from stage top, faces centered,
- * bottom flat edge hidden behind the desk (y=616), and Ananya's clasped hands visible above it.
+ * Pixel-measured baseline framing on the 1600×900 stage (desk top = 648px / 72%):
+ * - Every character stays strictly <= 1.5× their natural pixels.
+ * - Flat cropped bottom edge sits >= 12px behind the desk (bottom >= 660px).
+ * - Ananya's clasped hands (91.5%..99.8%) rest just above y=648px (~30px visible).
+ * - Note: karthik.png (399×374) has only 140px below the eyes; at the strict 1.5× cap (598×561),
+ *   seating his bottom 12px behind y=648 puts his eyes at y=450px (50%). Admin can adjust deskTopY per character.
  */
-export const BASE_FRAME_PLACEMENT: Record<CharacterSlug, { w: number; h: number; top: number; eyeY: number }> = {
-  // ananya: 600x647, hands visible y=592..646 (91.5%..99.8%) -> ~46px visible above desk y=616
-  ananya: { w: 630, h: 680, top: -52, eyeY: 0.399 },
-  // rohan: 480x313 -> eye at 252px (35.0%), bottom 628px hidden 12px behind desk
-  rohan: { w: 793, h: 517, top: 111, eyeY: 0.273 },
-  // nandhini: 477x474 -> eye at 263px (36.5%), bottom 628px hidden 12px behind desk
-  nandhini: { w: 801, h: 796, top: -168, eyeY: 0.541 },
-  // karthik: 399x374 -> eye at 284px (39.5%), bottom 628px hidden 12px behind desk
-  karthik: { w: 980, h: 919, top: -291, eyeY: 0.626 },
+export const BASE_FRAME_PLACEMENT: Record<CharacterSlug, { w: number; h: number; top: number; eyeY: number; naturalScale: number }> = {
+  // ananya: 600×647 * 0.98 = 588×634, top=38 -> eye=291px (32.3%), handsStart=618px (30px above desk 648), bottom=672px (24px behind desk)
+  ananya: { w: 588, h: 634, top: 38, eyeY: 0.399, naturalScale: 0.98 },
+  // rohan: 480×313 * 1.50 = 720×470, top=190 -> eye=318px (35.3%), bottom=660px (12px behind desk)
+  rohan: { w: 720, h: 470, top: 190, eyeY: 0.273, naturalScale: 1.5 },
+  // nandhini: 477×474 * 1.46 = 696×692, top=-28 -> eye=346px (38.5%), bottom=664px (16px behind desk)
+  nandhini: { w: 696, h: 692, top: -28, eyeY: 0.541, naturalScale: 1.46 },
+  // karthik: 399×374 * 1.50 = 598×561, top=99 -> eye=450px (50.0%), bottom=660px (12px behind desk)
+  karthik: { w: 598, h: 561, top: 99, eyeY: 0.626, naturalScale: 1.5 },
 };
 
 export const DEFAULT_PORTRAIT_CALIBRATION: Record<CharacterSlug, PortraitCalibration> = {
@@ -122,15 +131,16 @@ export const DEFAULT_PORTRAIT_CALIBRATION: Record<CharacterSlug, PortraitCalibra
     scale: 1,
     offsetX: -6,
     offsetY: 0,
+    deskTopY: DESK_TOP_Y,
     mouthCx: 51.1,
     mouthCy: 50.4,
-    mouthRx: 8.4,
-    mouthRy: 5.0,
+    mouthRx: 9.0,
+    mouthRy: 5.8,
     eyeCx: 51.0,
     eyeCy: 39.9,
-    eyeRx: 14.5,
-    eyeRy: 4.5,
-    softCore: 52,
+    eyeRx: 14.8,
+    eyeRy: 4.8,
+    softCore: 54,
     delayMs: 0,
     lipSyncEnabled: true,
   },
@@ -138,15 +148,16 @@ export const DEFAULT_PORTRAIT_CALIBRATION: Record<CharacterSlug, PortraitCalibra
     scale: 1,
     offsetX: 0,
     offsetY: 0,
+    deskTopY: DESK_TOP_Y,
     mouthCx: 50.3,
     mouthCy: 43.3,
-    mouthRx: 8.2,
-    mouthRy: 7.4,
+    mouthRx: 9.0,
+    mouthRy: 8.2,
     eyeCx: 50.2,
     eyeCy: 27.3,
-    eyeRx: 14.2,
-    eyeRy: 7.2,
-    softCore: 52,
+    eyeRx: 14.6,
+    eyeRy: 7.4,
+    softCore: 54,
     delayMs: 0,
     lipSyncEnabled: true,
   },
@@ -154,15 +165,16 @@ export const DEFAULT_PORTRAIT_CALIBRATION: Record<CharacterSlug, PortraitCalibra
     scale: 1,
     offsetX: -6,
     offsetY: 0,
+    deskTopY: DESK_TOP_Y,
     mouthCx: 50.6,
     mouthCy: 65.4,
-    mouthRx: 7.2,
-    mouthRy: 5.5,
+    mouthRx: 8.0,
+    mouthRy: 6.2,
     eyeCx: 51.6,
     eyeCy: 54.1,
-    eyeRx: 13.8,
-    eyeRy: 4.9,
-    softCore: 52,
+    eyeRx: 14.2,
+    eyeRy: 5.2,
+    softCore: 54,
     delayMs: 0,
     lipSyncEnabled: true,
   },
@@ -170,15 +182,16 @@ export const DEFAULT_PORTRAIT_CALIBRATION: Record<CharacterSlug, PortraitCalibra
     scale: 1,
     offsetX: -8,
     offsetY: 0,
+    deskTopY: DESK_TOP_Y,
     mouthCx: 51.7,
     mouthCy: 72.3,
-    mouthRx: 7.6,
-    mouthRy: 5.8,
+    mouthRx: 8.4,
+    mouthRy: 6.4,
     eyeCx: 50.8,
     eyeCy: 62.6,
-    eyeRx: 12.6,
-    eyeRy: 4.4,
-    softCore: 52,
+    eyeRx: 13.0,
+    eyeRy: 4.8,
+    softCore: 54,
     delayMs: 0,
     lipSyncEnabled: true,
   },
@@ -190,16 +203,24 @@ function clampNum(v: unknown, fallback: number, min: number, max: number): numbe
   return Math.max(min, Math.min(max, n));
 }
 
+export function getMaxAllowedCalScale(slug: CharacterSlug): number {
+  const nat = CHARACTER_NATURAL_SIZE[slug];
+  const base = BASE_FRAME_PLACEMENT[slug];
+  return Number(((nat.w * MAX_NATURAL_ENLARGEMENT) / base.w).toFixed(2));
+}
+
 export function sanitizePortraitCalibrationEntry(
   slug: CharacterSlug,
   raw: Partial<PortraitCalibration> | undefined
 ): PortraitCalibration {
   const d = DEFAULT_PORTRAIT_CALIBRATION[slug];
   if (!raw || typeof raw !== 'object') return { ...d };
+  const maxScale = Math.max(1, getMaxAllowedCalScale(slug));
   return {
-    scale: clampNum(raw.scale, d.scale, 0.7, 1.4),
-    offsetX: clampNum(raw.offsetX, d.offsetX, -180, 180),
-    offsetY: clampNum(raw.offsetY, d.offsetY, -180, 180),
+    scale: clampNum(raw.scale, d.scale, 0.7, maxScale),
+    offsetX: clampNum(raw.offsetX, d.offsetX, -220, 220),
+    offsetY: clampNum(raw.offsetY, d.offsetY, -220, 220),
+    deskTopY: clampNum(raw.deskTopY, d.deskTopY, 540, 720),
     mouthCx: clampNum(raw.mouthCx, d.mouthCx, 20, 80),
     mouthCy: clampNum(raw.mouthCy, d.mouthCy, 15, 92),
     mouthRx: clampNum(raw.mouthRx, d.mouthRx, 2, 26),
@@ -229,15 +250,22 @@ export function computePortraitRect(slug: CharacterSlug, cal: PortraitCalibratio
   top: number;
   width: number;
   height: number;
+  naturalScale: number;
+  wasCapped: boolean;
 } {
+  const nat = CHARACTER_NATURAL_SIZE[slug];
   const base = BASE_FRAME_PLACEMENT[slug];
-  const width = base.w * cal.scale;
-  const height = base.h * cal.scale;
-  // Scale around bottom-center so bottom edge stays tucked behind the desk when zooming slightly
+  const maxW = nat.w * MAX_NATURAL_ENLARGEMENT;
+  const rawW = base.w * cal.scale;
+  const wasCapped = rawW > maxW + 0.5;
+  const width = Math.min(rawW, maxW);
+  const scaleFactor = width / base.w;
+  const height = base.h * scaleFactor;
+  // Scale around bottom-center so bottom edge stays tucked behind the desk
   const baseBottom = base.top + base.h;
   const top = baseBottom - height + cal.offsetY;
   const left = STAGE_W / 2 - width / 2 + cal.offsetX;
-  return { left, top, width, height };
+  return { left, top, width, height, naturalScale: width / nat.w, wasCapped };
 }
 
 export function buildSoftEllipseMask(cx: number, cy: number, rx: number, ry: number, corePct: number): string {

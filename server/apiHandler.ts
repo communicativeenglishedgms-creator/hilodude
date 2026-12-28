@@ -3792,9 +3792,10 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
         if ('portraitCalibration' in sanitized && sanitized.portraitCalibration && typeof sanitized.portraitCalibration === 'object') {
           const allowedSlugs = ['ananya', 'rohan', 'nandhini', 'karthik'];
           const bounds: Record<string, [number, number]> = {
-            scale: [0.7, 1.4],
-            offsetX: [-180, 180],
-            offsetY: [-180, 180],
+            scale: [0.7, 1.5],
+            offsetX: [-220, 220],
+            offsetY: [-220, 220],
+            deskTopY: [540, 720],
             mouthCx: [20, 80],
             mouthCy: [15, 92],
             mouthRx: [2, 26],

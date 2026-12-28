@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, Play, RotateCcw, Save, Square, Volume2, Waves } from 'lucide-react';
 import {
   CHARACTER_SLUGS,
   CHARACTER_TO_JUDGE_ID,
   DEFAULT_PORTRAIT_CALIBRATION,
+  getMaxAllowedCalScale,
   getPortraitCalibration,
   type CharacterSlug,
   type MouthShape,
@@ -43,7 +44,9 @@ export function PortraitCalibrationPanel() {
   const [showGuides, setShowGuides] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
-  const [testingMode, setTestingMode] = useState<'none' | 'talk' | 'sync'>('none');
+  const [testingMode, setTestingMode] = useState<'none' | 'tone' | 'voice'>('none');
+  const [blinkPulse, setBlinkPulse] = useState(false);
+  const blinkTimerRef = useRef<number | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
   const [mouthShape, setMouthShape] = useState<MouthShape>('closed');
   const [diag, setDiag] = useState<FrameLoadDiagnostics | null>(null);
@@ -58,7 +61,6 @@ export function PortraitCalibrationPanel() {
     };
   });
 
-  // Sync draft when settings load from server
   useEffect(() => {
     const saved = settings.portraitCalibration as Record<string, Partial<PortraitCalibration>> | undefined;
     if (!saved) return;
@@ -76,12 +78,14 @@ export function PortraitCalibrationPanel() {
     return () => {
       unsubLevel();
       unsubMouth();
+      if (blinkTimerRef.current !== null) window.clearTimeout(blinkTimerRef.current);
       SpeechService.stopSpeaking();
     };
   }, []);
 
   const current = draftMap[selectedSlug];
   const judgeId = CHARACTER_TO_JUDGE_ID[selectedSlug];
+  const maxCalScale = Math.max(1, getMaxAllowedCalScale(selectedSlug));
 
   useEffect(() => {
     SpeechService.setLipSyncDelayMs(current.delayMs);
@@ -124,9 +128,19 @@ export function PortraitCalibrationPanel() {
     }
   }
 
-  function handleTalkTest() {
+  /** Step 10 primary test: local synthesized speech-cadence tone — zero API credits spent. */
+  function handleTalkTestTone() {
     setFrameMode('auto');
-    setTestingMode('talk');
+    setTestingMode('tone');
+    SpeechService.setLipSyncDelayMs(current.delayMs);
+    SpeechService.playSyncTest(() => setTestingMode('none'));
+  }
+
+  /** Optional live voice preview using the character's configured TTS voice. */
+  function handleVoicePreview() {
+    setFrameMode('auto');
+    setTestingMode('voice');
+    SpeechService.unlockAudio();
     SpeechService.setLipSyncDelayMs(current.delayMs);
     SpeechService.speak('Hello, welcome to your interview. Tell me a little about yourself.', {
       voiceProfileId: judgeId,
@@ -135,11 +149,14 @@ export function PortraitCalibrationPanel() {
     });
   }
 
-  function handleSyncTest() {
+  function handleBlinkTest() {
     setFrameMode('auto');
-    setTestingMode('sync');
-    SpeechService.setLipSyncDelayMs(current.delayMs);
-    SpeechService.playSyncTest(() => setTestingMode('none'));
+    setBlinkPulse(true);
+    if (blinkTimerRef.current !== null) window.clearTimeout(blinkTimerRef.current);
+    blinkTimerRef.current = window.setTimeout(() => {
+      setBlinkPulse(false);
+      blinkTimerRef.current = null;
+    }, 220);
   }
 
   function handleStopTest() {
@@ -149,18 +166,19 @@ export function PortraitCalibrationPanel() {
 
   const sliderRows = useMemo(
     () => [
-      { group: 'Framing (shared by all 5 frames)', items: [
-        { key: 'scale' as const, label: 'Scale', min: 0.7, max: 1.4, step: 0.01, unit: '×' },
-        { key: 'offsetX' as const, label: 'Offset X', min: -160, max: 160, step: 1, unit: 'px' },
-        { key: 'offsetY' as const, label: 'Offset Y', min: -160, max: 160, step: 1, unit: 'px' },
+      { group: 'Size, Position & Desk (all 5 frames move together)', items: [
+        { key: 'scale' as const, label: 'Size (max 1.5× pixels)', min: 0.7, max: maxCalScale, step: 0.01, unit: '×' },
+        { key: 'offsetX' as const, label: 'Position X', min: -220, max: 220, step: 1, unit: 'px' },
+        { key: 'offsetY' as const, label: 'Position Y', min: -220, max: 220, step: 1, unit: 'px' },
+        { key: 'deskTopY' as const, label: 'Desk Height (Y)', min: 540, max: 720, step: 2, unit: 'px' },
       ]},
-      { group: 'Mouth Soft Mask', items: [
+      { group: 'Mouth Soft Patch', items: [
         { key: 'mouthCx' as const, label: 'Mouth X', min: 25, max: 75, step: 0.2, unit: '%' },
         { key: 'mouthCy' as const, label: 'Mouth Y', min: 20, max: 90, step: 0.2, unit: '%' },
         { key: 'mouthRx' as const, label: 'Mouth W', min: 3, max: 22, step: 0.2, unit: '%' },
         { key: 'mouthRy' as const, label: 'Mouth H', min: 2, max: 18, step: 0.2, unit: '%' },
       ]},
-      { group: 'Eye Blink Soft Mask', items: [
+      { group: 'Eye Blink Soft Patch', items: [
         { key: 'eyeCx' as const, label: 'Eye X', min: 25, max: 75, step: 0.2, unit: '%' },
         { key: 'eyeCy' as const, label: 'Eye Y', min: 15, max: 80, step: 0.2, unit: '%' },
         { key: 'eyeRx' as const, label: 'Eye W', min: 5, max: 28, step: 0.2, unit: '%' },
@@ -171,16 +189,16 @@ export function PortraitCalibrationPanel() {
         { key: 'delayMs' as const, label: 'Sync Delay', min: -150, max: 250, step: 5, unit: 'ms' },
       ]},
     ],
-    []
+    [maxCalScale]
   );
 
   return (
     <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-display font-bold text-base">Interviewer Portraits, Alignment &amp; Lip-Sync Preview</h3>
+          <h3 className="font-display font-bold text-base">Interviewer Portraits, Desk &amp; Lip-Sync Preview</h3>
           <p className="text-xs text-slate-500">
-            Inspect every frame, tune mouth/eye positions and sync delay, then save for all users.
+            Inspect every frame, run local Talk &amp; Blink tests, adjust size, position, mouth/eye patches, desk height, and sync delay, then save for all users.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -240,6 +258,7 @@ export function PortraitCalibrationPanel() {
               activity={testingMode !== 'none' ? 'speaking' : 'idle'}
               emotion="neutral"
               viseme="rest"
+              forceBlink={blinkPulse}
               forceFrame={frameMode === 'auto' ? null : frameMode}
               calibrationOverride={current}
               showMaskGuides={showGuides}
@@ -247,7 +266,7 @@ export function PortraitCalibrationPanel() {
             />
           </div>
 
-          {/* Frame buttons + Audio/Sync Test Controls */}
+          {/* Frame buttons + Guides */}
           <div className="flex flex-wrap items-center gap-2">
             {FRAME_BUTTONS.map((fb) => (
               <button
@@ -278,22 +297,31 @@ export function PortraitCalibrationPanel() {
             </button>
           </div>
 
+          {/* Talk test (local tone), Blink test, Optional voice preview */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleTalkTest}
+              onClick={handleTalkTestTone}
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Volume2 className="w-3.5 h-3.5" />
-              Talk test ({SLUG_LABELS[selectedSlug]})
+              <Waves className="w-3.5 h-3.5" />
+              Talk test (local tone)
             </button>
             <button
               type="button"
-              onClick={handleSyncTest}
-              className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              onClick={handleBlinkTest}
+              className="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Waves className="w-3.5 h-3.5" />
-              Sync test (audio pulse)
+              <Eye className="w-3.5 h-3.5" />
+              Blink test
+            </button>
+            <button
+              type="button"
+              onClick={handleVoicePreview}
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              Voice preview
             </button>
             {testingMode !== 'none' && (
               <button
@@ -346,6 +374,9 @@ export function PortraitCalibrationPanel() {
                   </span>
                 );
               })}
+              <span className={`px-2 py-1 rounded-md border font-mono ${diag.naturalScale <= 1.501 ? 'bg-slate-50 border-slate-200 text-slate-700 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200' : 'bg-amber-50 border-amber-300 text-amber-900'}`}>
+                zoom: {diag.naturalScale.toFixed(2)}×
+              </span>
               <span className={`px-2 py-1 rounded-md border font-bold ${diag.aligned ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}`}>
                 {diag.aligned ? 'Aligned' : diag.reason || 'Misaligned'}
               </span>
@@ -354,7 +385,7 @@ export function PortraitCalibrationPanel() {
         </div>
 
         {/* Sliders */}
-        <div className="xl:col-span-2 space-y-3 max-h-[520px] overflow-y-auto pr-1">
+        <div className="xl:col-span-2 space-y-3 max-h-[540px] overflow-y-auto pr-1">
           {sliderRows.map((group) => (
             <div key={group.group} className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{group.group}</p>
