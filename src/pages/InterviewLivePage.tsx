@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Camera,
+  CameraOff,
   FastForward,
   Keyboard,
   Lightbulb,
@@ -29,6 +31,7 @@ import { pickKeywordFollowUp } from '@/src/constants/keywordFollowUps';
 import { AnimalInterviewScene } from '@/src/components/Interview/AnimalInterviewScene';
 import { OfficeDoorTransition } from '@/src/components/Interview/OfficeDoorTransition';
 import { resolveActiveState } from '@/src/components/Interview/springRig';
+import { useUserMediaRig } from '@/src/components/Interview/useUserMediaRig';
 import { KokoroTtsService } from '@/src/services/KokoroTtsService';
 import { isSpeechRecognitionSupported, SpeechService } from '@/src/services/SpeechService';
 import { AIService } from '@/src/services/AIService';
@@ -94,6 +97,8 @@ export function InterviewLivePage() {
   const weakQueue = useMemo(() => activeSetup?.weakQuestions || [], [activeSetup?.weakQuestions]);
   const questionLimit = weakQueue.length > 0 ? weakQueue.length : activeSetup?.questionLimit || 6;
   const allowMic = !activeSetup?.typedMode;
+  const initialCamOn = activeSetup?.cameraEnabled !== false && !activeSetup?.typedMode;
+  const media = useUserMediaRig({ initialCameraEnabled: initialCamOn });
 
   const [doorOpen, setDoorOpen] = useState(false);
   const [requestedState, setRequestedState] = useState<InterviewState>('idle');
@@ -151,10 +156,19 @@ export function InterviewLivePage() {
   const draftBaseRef = useRef('');
   const browserMouthTimerRef = useRef<number | null>(null);
   const currentQuestionRef = useRef('');
+  const autoMicTimerRef = useRef<number | null>(null);
+  const micDeniedRef = useRef(false);
+  const usedVoiceRef = useRef(false);
+  const draftRef = useRef('');
+  const isSpeakingRef = useRef(false);
+  const isThinkingRef = useRef(false);
 
   useEffect(() => { mutedRef.current = muted; }, [muted]);
   useEffect(() => { turnsRef.current = turns; }, [turns]);
   useEffect(() => { currentQuestionRef.current = currentQuestion; }, [currentQuestion]);
+  useEffect(() => { draftRef.current = draft; }, [draft]);
+  useEffect(() => { isSpeakingRef.current = isSpeaking; }, [isSpeaking]);
+  useEffect(() => { isThinkingRef.current = isThinking; }, [isThinking]);
 
   useEffect(() => {
     if (!activeSetup && !resumableInterview) {
@@ -222,12 +236,85 @@ export function InterviewLivePage() {
   }, [stopBrowserMouthPulse]);
 
   const stopMicImmediately = useCallback(() => {
+    if (autoMicTimerRef.current !== null) {
+      window.clearTimeout(autoMicTimerRef.current);
+      autoMicTimerRef.current = null;
+    }
     SpeechService.stopListening();
+    media.stopMicMeter();
     if (mountedRef.current) {
       setListening(false);
       setInterimText('');
     }
-  }, []);
+  }, [media.stopMicMeter]);
+
+  const startVoiceCapture = useCallback(
+    (isAuto = false) => {
+      if (!allowMic || !mountedRef.current || finishingRef.current) return;
+      if (!isSpeechRecognitionSupported()) {
+        micDeniedRef.current = true;
+        setMicHelpMsg('Voice typing is unavailable in this browser. Please type your answer.');
+        setComposerOpen(true);
+        return;
+      }
+      if (isAuto && (micDeniedRef.current || document.hidden || isSpeakingRef.current || isThinkingRef.current)) {
+        return;
+      }
+      setMicHelpMsg('');
+      draftBaseRef.current = draftRef.current.trim();
+      const started = SpeechService.startListening({
+        lang: 'en-IN',
+        onTranscript: (finalText, interim) => {
+          if (!mountedRef.current) return;
+          if (finalText || interim) {
+            usedVoiceRef.current = true;
+          }
+          const combined = [draftBaseRef.current, finalText].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+          setDraft(combined);
+          setInterimText(interim);
+        },
+        onError: (msg) => {
+          if (!mountedRef.current) return;
+          media.stopMicMeter();
+          setListening(false);
+          setInterimText('');
+          if (/blocked|found|internet|unavailable/i.test(msg)) {
+            micDeniedRef.current = true;
+          }
+          setMicHelpMsg(msg || 'Microphone unavailable or denied. You can type your answer below.');
+          setComposerOpen(true);
+        },
+        onEnd: () => {
+          if (!mountedRef.current) return;
+          media.stopMicMeter();
+          setListening(false);
+          setInterimText('');
+        },
+      });
+      if (started) {
+        setListening(true);
+        void media.startMicMeter();
+      } else {
+        micDeniedRef.current = true;
+        setMicHelpMsg('Microphone unavailable. Please type your answer below.');
+        setComposerOpen(true);
+      }
+    },
+    [allowMic, media.startMicMeter, media.stopMicMeter]
+  );
+
+  // Brief 180ms echo guard after interviewer stops speaking before auto-opening the mic
+  const scheduleAutoMic = useCallback(() => {
+    if (!allowMic || micDeniedRef.current || finishingRef.current || document.hidden) return;
+    if (autoMicTimerRef.current !== null) {
+      window.clearTimeout(autoMicTimerRef.current);
+    }
+    autoMicTimerRef.current = window.setTimeout(() => {
+      autoMicTimerRef.current = null;
+      if (!mountedRef.current || finishingRef.current || isSpeakingRef.current || isThinkingRef.current) return;
+      startVoiceCapture(true);
+    }, 180);
+  }, [allowMic, startVoiceCapture]);
 
   /**
    * Immediately cancels any active voice playback & releases "Speaking" lock.
@@ -266,8 +353,9 @@ export function InterviewLivePage() {
       mountedRef.current = false;
       skipVoice();
       stopMicImmediately();
+      media.stopCamera();
     };
-  }, [skipVoice, stopMicImmediately]);
+  }, [media.stopCamera, skipVoice, stopMicImmediately]);
 
   /**
    * Guaranteed-terminating speech helper: ends on audio end, error, silence,
@@ -369,10 +457,11 @@ export function InterviewLivePage() {
     ]
   );
 
-  // Silent post-Start mic availability check (shows help only if it fails)
+  // Silent post-Start mic availability check (opens Type box only if mic fails)
   useEffect(() => {
     if (!doorOpen || !allowMic) return;
     if (!isSpeechRecognitionSupported()) {
+      micDeniedRef.current = true;
       setMicHelpMsg('Voice typing is unavailable in this browser. You can type your answers.');
       setComposerOpen(true);
       return;
@@ -382,6 +471,7 @@ export function InterviewLivePage() {
         .query({ name: 'microphone' as PermissionName })
         .then((res) => {
           if (mountedRef.current && res.state === 'denied') {
+            micDeniedRef.current = true;
             setMicHelpMsg('Microphone is blocked. Allow mic in browser settings or type below.');
             setComposerOpen(true);
           }
@@ -396,6 +486,7 @@ export function InterviewLivePage() {
       finishingRef.current = true;
       setIsFinishing(true);
       stopMicImmediately();
+      media.stopCamera();
       skipVoice();
 
       const bye = pickCastLine(animal.goodbyes, finalTurns.length);
@@ -484,6 +575,7 @@ export function InterviewLivePage() {
       animal.name,
       applyXpResult,
       elapsedSec,
+      media.stopCamera,
       pushToast,
       reducedMotion,
       reports,
@@ -536,16 +628,19 @@ export function InterviewLivePage() {
       setAskedCount(firstIdx + 1);
       setShowHint(false);
       setThinkLeftSec(diffCfg.thinkSeconds);
+      usedVoiceRef.current = false;
       await speakLine(firstQ, 'speaking');
       if (!mountedRef.current) return;
       answerStartedAtRef.current = Date.now();
+      scheduleAutoMic();
     })();
-  }, [activeSetup, animal.greetings, animal.judgeId, diffCfg.thinkSeconds, doorOpen, questionLimit, speakLine, topic, user, weakQueue]);
+  }, [activeSetup, animal.greetings, animal.judgeId, diffCfg.thinkSeconds, doorOpen, questionLimit, scheduleAutoMic, speakLine, topic, user, weakQueue]);
 
   function handleSpeakButton() {
     if (isFinishing) return;
     if (isSpeaking) {
       skipVoice();
+      if (currentQuestionRef.current) scheduleAutoMic();
       return;
     }
     if (!allowMic) {
@@ -557,48 +652,16 @@ export function InterviewLivePage() {
       stopMicImmediately();
       return;
     }
-    if (!isSpeechRecognitionSupported()) {
-      setMicHelpMsg('Voice typing is unavailable in this browser. Please type your answer.');
-      setComposerOpen(true);
-      window.setTimeout(() => textareaRef.current?.focus(), 60);
-      return;
-    }
-    setMicHelpMsg('');
-    draftBaseRef.current = draft.trim();
-    const started = SpeechService.startListening({
-      lang: 'en-IN',
-      onTranscript: (finalText, interim) => {
-        if (!mountedRef.current) return;
-        const combined = [draftBaseRef.current, finalText].filter(Boolean).join(' ').trim();
-        setDraft(combined);
-        setInterimText(interim);
-      },
-      onError: (msg) => {
-        if (mountedRef.current) {
-          setListening(false);
-          setMicHelpMsg(msg || 'Microphone unavailable or denied. You can type your answer below.');
-          setComposerOpen(true);
-        }
-      },
-      onEnd: () => {
-        if (mountedRef.current) {
-          setListening(false);
-          setInterimText('');
-        }
-      },
-    });
-    if (started) {
-      setListening(true);
-      setComposerOpen(true);
-    } else {
-      setMicHelpMsg('Microphone unavailable. Please type your answer below.');
-      setComposerOpen(true);
-    }
+    micDeniedRef.current = false;
+    startVoiceCapture(false);
   }
 
   function handleTypeButton() {
-    setComposerOpen(true);
-    window.setTimeout(() => textareaRef.current?.focus(), 60);
+    const nextOpen = !composerOpen;
+    setComposerOpen(nextOpen);
+    if (nextOpen) {
+      window.setTimeout(() => textareaRef.current?.focus(), 60);
+    }
   }
 
   function handleRetryAnswer() {
@@ -607,16 +670,22 @@ export function InterviewLivePage() {
     stopMicImmediately();
     setDraft('');
     setInterimText('');
+    usedVoiceRef.current = false;
     setThinkLeftSec(diffCfg.thinkSeconds);
     answerStartedAtRef.current = Date.now();
-    setComposerOpen(true);
-    window.setTimeout(() => textareaRef.current?.focus(), 50);
+    if (allowMic && !micDeniedRef.current && !composerOpen) {
+      scheduleAutoMic();
+    } else {
+      setComposerOpen(true);
+      window.setTimeout(() => textareaRef.current?.focus(), 50);
+    }
     pushToast('Answer cleared — try again.', 'info');
   }
 
   async function handleRepeatButton() {
     if (isFinishing || !currentQuestionRef.current) return;
     await speakLine(currentQuestionRef.current, 'speaking');
+    if (mountedRef.current) scheduleAutoMic();
   }
 
   async function submitAnswer(skipped = false) {
@@ -647,7 +716,7 @@ export function InterviewLivePage() {
         studentAnswer: answerText,
         isFollowUp: Boolean(followUpUsedRef.current[turnIndex]),
         usedHint: showHint,
-        typedFallback: !allowMic || !listening,
+        typedFallback: !allowMic || !usedVoiceRef.current,
         skipped,
         durationSec: turnDuration,
         wpm: skipped ? 0 : calcWpm(answerText, turnDuration),
@@ -679,8 +748,10 @@ export function InterviewLivePage() {
         setAskedCount((c) => c + 1);
         setThinkLeftSec(diffCfg.thinkSeconds);
         setIsThinking(false);
+        usedVoiceRef.current = false;
         await speakLine(nextQ, 'speaking');
         answerStartedAtRef.current = Date.now();
+        scheduleAutoMic();
         return;
       }
 
@@ -744,6 +815,7 @@ export function InterviewLivePage() {
       setAskedCount((c) => c + 1);
       setThinkLeftSec(diffCfg.thinkSeconds);
 
+      usedVoiceRef.current = false;
       await speakLine(
         isProviderFollowUp && aiTurn.spokenText && aiTurn.spokenText !== aiTurn.reaction
           ? aiTurn.spokenText
@@ -752,6 +824,7 @@ export function InterviewLivePage() {
       );
       if (!mountedRef.current) return;
       answerStartedAtRef.current = Date.now();
+      scheduleAutoMic();
     } finally {
       if (mountedRef.current) setIsThinking(false);
       submittingRef.current = false;
@@ -761,6 +834,7 @@ export function InterviewLivePage() {
   function handleExit() {
     skipVoice();
     stopMicImmediately();
+    media.stopCamera();
     setRoute('interview');
   }
 
@@ -809,18 +883,33 @@ export function InterviewLivePage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            const next = !muted;
-            setMuted(next);
-            if (next) skipVoice();
-          }}
-          aria-label={muted ? `Unmute ${animal.name}` : `Mute ${animal.name}`}
-          className="min-w-[40px] min-h-[40px] rounded-lg border border-stone-700 text-stone-300 hover:bg-stone-800 flex items-center justify-center cursor-pointer shrink-0"
-        >
-          {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4" />}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={media.toggleCamera}
+            aria-label={media.cameraEnabled ? 'Turn off camera' : 'Turn on camera'}
+            className={`min-w-[40px] min-h-[40px] rounded-lg border flex items-center justify-center cursor-pointer shrink-0 ${
+              media.cameraActive
+                ? 'border-emerald-600/80 bg-emerald-950/50 text-emerald-300'
+                : 'border-stone-700 text-stone-300 hover:bg-stone-800'
+            }`}
+          >
+            {media.cameraActive || media.cameraEnabled ? <Camera className="w-4 h-4" /> : <CameraOff className="w-4 h-4 text-stone-400" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !muted;
+              setMuted(next);
+              if (next) skipVoice();
+            }}
+            aria-label={muted ? `Unmute ${animal.name}` : `Mute ${animal.name}`}
+            className="min-w-[40px] min-h-[40px] rounded-lg border border-stone-700 text-stone-300 hover:bg-stone-800 flex items-center justify-center cursor-pointer shrink-0"
+          >
+            {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+        </div>
       </header>
 
       {/* Layout adapts cleanly for ALL 5 modes: phone-portrait, phone-landscape, tablet-portrait, tablet-landscape, laptop */}
@@ -842,11 +931,30 @@ export function InterviewLivePage() {
             state={activeAnimState}
             mouthShape={mouthShape}
             reducedMotion={reducedMotion}
+            userAudioLevelRef={media.userAudioLevelRef}
           />
+
+          {/* Mirrored Camera Self-View PiP — kept compact in top-right so it never covers face or hands */}
+          {media.cameraActive && (
+            <div className="absolute top-2.5 right-2.5 w-24 h-[72px] sm:w-32 sm:h-24 md:w-36 md:h-[108px] rounded-2xl overflow-hidden border border-stone-500/70 bg-stone-950 shadow-xl pointer-events-none">
+              <video
+                ref={media.bindVideoEl}
+                playsInline
+                muted
+                autoPlay
+                aria-label="Your camera preview"
+                className="w-full h-full object-cover -scale-x-100"
+              />
+            </div>
+          )}
+
           {isSpeaking && (
             <button
               type="button"
-              onClick={skipVoice}
+              onClick={() => {
+                skipVoice();
+                if (currentQuestionRef.current) scheduleAutoMic();
+              }}
               className="absolute bottom-3 right-3 min-h-[44px] px-3.5 rounded-xl bg-stone-950/90 hover:bg-stone-900 border border-amber-500/80 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 shadow-lg cursor-pointer"
             >
               <FastForward className="w-4 h-4" /> Skip voice
@@ -892,7 +1000,50 @@ export function InterviewLivePage() {
               {micHelpMsg && (
                 <p className="text-[11px] text-amber-300 text-left">{micHelpMsg}</p>
               )}
+              {media.cameraError && (
+                <p className="text-[11px] text-stone-400 text-left">{media.cameraError}</p>
+              )}
             </div>
+
+            {/* Zero-delay Live Voice Transcript + Web Audio Mic Level Meter (voice-first mode) */}
+            {!composerOpen && (listening || draft || interimText) && (
+              <div className="flex items-center gap-2 rounded-xl bg-stone-950/90 border border-stone-700/80 px-3 py-2">
+                <div className="flex items-end gap-[3px] h-5 shrink-0" aria-hidden="true">
+                  {[0.55, 0.9, 1.0, 0.7].map((mult, idx) => {
+                    const barPct = listening
+                      ? Math.max(18, Math.min(100, Math.round(media.micLevel * 100 * mult + 16)))
+                      : 18;
+                    return (
+                      <span
+                        key={idx}
+                        className={`w-[3px] rounded-full transition-[height] duration-75 ${
+                          listening ? 'bg-emerald-400' : 'bg-stone-600'
+                        }`}
+                        style={{ height: `${barPct}%` }}
+                      />
+                    );
+                  })}
+                </div>
+                <p className="flex-1 min-w-0 text-xs sm:text-sm leading-snug max-h-[4.2rem] overflow-y-auto break-words">
+                  {draft && <span className="text-stone-100">{draft} </span>}
+                  {interimText && <span className="text-amber-300 italic">{interimText}</span>}
+                  {!draft && !interimText && (
+                    <span className="text-stone-500">Listening — speak your answer clearly…</span>
+                  )}
+                </p>
+                {(draft.trim() || interimText.trim()) && (
+                  <button
+                    type="button"
+                    disabled={isSpeaking || isThinking || isFinishing}
+                    onClick={() => void submitAnswer(false)}
+                    className="min-h-[40px] px-3 rounded-xl bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Utility row: Hint + Retry + Skip Question */}
             <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -923,8 +1074,8 @@ export function InterviewLivePage() {
               </button>
             </div>
 
-            {/* Always-working composer (never locked while speaking!) */}
-            {(composerOpen || draft || interimText || !isTwoRowButtons) && (
+            {/* Type Box Fallback — stays hidden in voice-first mode until user taps Type or mic fails */}
+            {composerOpen && (
               <div className="flex items-end gap-1.5">
                 <textarea
                   ref={textareaRef}

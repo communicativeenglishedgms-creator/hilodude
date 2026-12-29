@@ -29,6 +29,7 @@ export interface AnimalInterviewSceneProps {
   className?: string;
   compact?: boolean;
   portraitBust?: boolean;
+  userAudioLevelRef?: { current: number };
 }
 
 /**
@@ -52,6 +53,7 @@ export function AnimalInterviewScene({
   className = '',
   compact = false,
   portraitBust = false,
+  userAudioLevelRef,
 }: AnimalInterviewSceneProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const profile = useMemo(() => getAnimalById(animalId), [animalId]);
@@ -236,9 +238,10 @@ export function AnimalInterviewScene({
 
     const applyLids = (blinkVal: number, squintVal: number) => {
       const topClose = clamp(blinkVal, 0, 1);
-      const botLift = clamp(squintVal * 0.45, 0, 0.65);
-      const topY = 288 + topClose * 54;
-      const ctrlTop = Math.max(284, topY - 4 + topClose * 10);
+      const botLift = clamp(squintVal * 0.48, 0, 0.68);
+      const topY = 288 + topClose * 50;
+      // Curved quadratic blink lid so closed/squinted eyes look soft & friendly
+      const ctrlTop = topY + (1 - topClose * 0.35) * -8 + topClose * 18;
 
       if (lidTopLRef.current) {
         lidTopLRef.current.setAttribute('d', `M 712 284 L 784 284 L 784 ${topY.toFixed(1)} Q 748 ${ctrlTop.toFixed(1)} 712 ${topY.toFixed(1)} Z`);
@@ -246,8 +249,8 @@ export function AnimalInterviewScene({
       if (lidTopRRef.current) {
         lidTopRRef.current.setAttribute('d', `M 816 284 L 888 284 L 888 ${topY.toFixed(1)} Q 852 ${ctrlTop.toFixed(1)} 816 ${topY.toFixed(1)} Z`);
       }
-      const botY = 350 - botLift * 30;
-      const botCtrl = botY - botLift * 14;
+      const botY = 350 - botLift * 28;
+      const botCtrl = botY - botLift * 18;
       if (lidBotLRef.current) {
         lidBotLRef.current.setAttribute('d', `M 712 350 L 784 350 L 784 ${botY.toFixed(1)} Q 748 ${botCtrl.toFixed(1)} 712 ${botY.toFixed(1)} Z`);
       }
@@ -361,6 +364,7 @@ export function AnimalInterviewScene({
         mouthOpenAmt: mOpen,
         glanceX,
         glanceY,
+        userAudioLevel: userAudioLevelRef?.current ?? 0,
       });
 
       const bY = clamp(stepSpring(pose.breathY, target.breathY, 72, 13, dt), -8, 8);
@@ -420,9 +424,10 @@ export function AnimalInterviewScene({
       if (tailRef.current) tailRef.current.setAttribute('transform', `rotate(${tailW.toFixed(2)} 912 576)`);
       if (trunkRef.current) trunkRef.current.setAttribute('transform', `rotate(${trunkR.toFixed(2)} 800 366)`);
       if (cupGroupRef.current) {
+        // Coordinated gentle lift near the desk edge so the cup never teleports across the scene
         cupGroupRef.current.setAttribute(
           'transform',
-          `translate(${(-cupLift * 180).toFixed(1)} ${(-cupLift * 145).toFixed(1)}) rotate(${(-cupLift * 10).toFixed(2)} 1306 670)`
+          `translate(${(-cupLift * 54).toFixed(1)} ${(-cupLift * 36).toFixed(1)}) rotate(${(-cupLift * 8).toFixed(2)} 1306 670)`
         );
       }
       if (steamRef.current) {
@@ -452,7 +457,7 @@ export function AnimalInterviewScene({
         document.removeEventListener('visibilitychange', onVisibility);
       }
     };
-  }, [animalId, compact, isBird, portraitBust]);
+  }, [animalId, compact, isBird, portraitBust, userAudioLevelRef]);
 
   const charRefs = useMemo(
     () => ({

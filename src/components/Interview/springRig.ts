@@ -224,10 +224,12 @@ export function computeTargetPose(params: {
   mouthOpenAmt: number;
   glanceX: number;
   glanceY: number;
+  userAudioLevel?: number;
 }): TargetPose {
-  const { state, habit, habitProgress, t, isVoiced, mouthOpenAmt, glanceX, glanceY } = params;
+  const { state, habit, habitProgress, t, isVoiced, mouthOpenAmt, glanceX, glanceY, userAudioLevel = 0 } = params;
   const env = Math.sin(clamp(habitProgress, 0, 1) * Math.PI);
   const breath = Math.sin(t * 1.42);
+  const listenAmp = clamp(userAudioLevel, 0, 1);
 
   // Resting pose: both arms smoothly resting on desk with hands clasped together in front of desk edge
   const p: TargetPose = {
@@ -283,12 +285,12 @@ export function computeTargetPose(params: {
       p.browL -= 2.0 * env;
       p.browR -= 2.0 * env;
     } else if (habit === 'sip_tea') {
-      p.cupLift = env * 0.52;
-      p.armRRot = 9 * env;
-      p.armRY = -6 * env;
-      p.headRot -= 4.2 * env;
-      p.headY += 5 * env;
-      p.happySquint = 0.3 * env;
+      p.cupLift = env * 0.6;
+      p.armRRot = 12 * env;
+      p.armRY = -10 * env;
+      p.headRot -= 4.8 * env;
+      p.headY += 4.5 * env;
+      p.happySquint = 0.32 * env;
       p.trunkRot = -9 * env;
     } else if (habit === 'write') {
       p.showQuill = env > 0.15;
@@ -326,31 +328,41 @@ export function computeTargetPose(params: {
   } else if (state === 'speaking') {
     const energy = isVoiced ? clamp(mouthOpenAmt, 0.25, 1) : 0;
     if (isVoiced) {
-      p.headRot = Math.sin(t * 3.2) * (2.4 + energy * 2.0);
-      p.headY += Math.sin(t * 5.0) * (1.8 + energy * 2.0);
-      // Subtle grounded hand emphasis on the desk — never crosses face/chest
-      p.armLRot = -3 - Math.sin(t * 3.0) * 4 * energy;
-      p.armRRot = 3 + Math.cos(t * 2.7) * 4 * energy;
-      p.armLY = -3 * energy;
-      p.armRY = -3 * energy;
-      p.browL = -3.2 * energy;
-      p.browR = -3.2 * energy;
+      // Natural conversational asymmetry + gentle head/shoulder follow-through
+      const cadenceA = Math.sin(t * 2.9);
+      const cadenceB = Math.cos(t * 2.25 + 0.7);
+      p.headRot = cadenceA * (2.6 + energy * 2.2) + Math.sin(t * 1.4) * 1.1;
+      p.headY += Math.sin(t * 5.2) * (2.0 + energy * 2.4);
+      p.headX += cadenceB * (1.2 + energy * 1.0);
+      p.bodyLean = cadenceA * 0.75 * energy;
+      // Asymmetric grounded hand emphasis on the desk — never crosses face/chest
+      p.armLRot = -2.5 - Math.max(0, cadenceA) * 5.5 * energy;
+      p.armRRot = 3.0 + Math.max(0, cadenceB) * 6.5 * energy;
+      p.armLY = -2.5 * Math.max(0, cadenceA) * energy;
+      p.armRY = -3.8 * Math.max(0, cadenceB) * energy;
+      p.browL = -3.4 * energy + Math.sin(t * 2.1) * 1.0 * energy;
+      p.browR = -3.1 * energy;
+      p.happySquint = 0.14 * energy;
       p.tailWag = Math.sin(t * 3.8) * 7 * energy;
       p.trunkRot = -6 * energy + Math.sin(t * 3.2) * 4 * energy;
     }
   } else if (state === 'listening') {
-    p.bodyLean = 1.6;
-    p.bodyScaleY += 0.012;
-    p.breathY += 5;
-    p.headY += 5 + Math.max(0, Math.sin(t * 1.9)) * 3.5;
-    p.headRot = -4.2 + Math.sin(t * 1.3) * 1.2;
-    p.browL = -2.5;
-    p.browR = -2.5;
-    p.happySquint = 0.14;
-    p.armRRot = 5 * Math.sin(t * 5.2);
+    // Attentive micro-nods driven directly by the user's live microphone level
+    const nodPulse = Math.max(0, Math.sin(t * 2.1)) * 2.4 + listenAmp * 5.2 * (0.65 + 0.35 * Math.sin(t * 5.8));
+    p.bodyLean = 1.5 + listenAmp * 0.9;
+    p.bodyScaleY += 0.012 + listenAmp * 0.006;
+    p.breathY += 3.5 + listenAmp * 1.4;
+    p.headY += 2.6 + nodPulse;
+    p.headRot = -3.4 + Math.sin(t * 1.25) * 1.3 + listenAmp * 1.4;
+    p.browL = -2.4 - listenAmp * 2.2;
+    p.browR = -2.4 - listenAmp * 2.2;
+    p.earL = -listenAmp * 4.5;
+    p.earR = listenAmp * 4.5;
+    p.happySquint = 0.16 + listenAmp * 0.16;
+    p.armRRot = 4 * Math.sin(t * 4.6) * (0.4 + 0.6 * (1 - listenAmp * 0.3));
     p.showQuill = true;
-    p.eyeX = 0;
-    p.eyeY = 1;
+    p.eyeX = Math.sin(t * 0.7) * 0.8;
+    p.eyeY = 0.8 + listenAmp * 0.6;
   } else if (state === 'thinking') {
     p.headRot = 6.2 + Math.sin(t * 0.85) * 1.1;
     p.headX = 4.2;

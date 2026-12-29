@@ -174,4 +174,27 @@ const reportSrc = readRel('src/pages/ReportPage.tsx');
 assert.ok(reportSrc.includes('Progress Chart'));
 assert.ok(reportSrc.includes('Practise weak questions'));
 
-console.log('[PASS] animal-cast.test.ts — layer order, state priority, joint clamps, 3-8s idle pauses, 7 viewports, 6 mouth shapes, simplified setup (no 18+ notice), live controls, and report features verified.');
+// 11. Upgraded zero-delay speech recognition
+const speechSrc = readRel('src/services/SpeechService.ts');
+for (const token of ['maxAlternatives', 'interimResults', 'continuous', 'no-speech', 'language-not-supported', 'en-US', 'pickBestAlternative']) {
+  assert.ok(speechSrc.includes(token), `SpeechService missing: ${token}`);
+}
+
+// 12. UserMedia rig: camera + mic level meter + track cleanup
+const mediaSrc = readRel('src/components/Interview/useUserMediaRig.ts');
+for (const token of ['echoCancellation', 'noiseSuppression', 'autoGainControl', 'facingMode', 'track.stop()', 'createAnalyser', 'userAudioLevelRef']) {
+  assert.ok(mediaSrc.includes(token), `useUserMediaRig missing: ${token}`);
+}
+
+// 13. Voice-first InterviewLivePage: camera PiP, auto-mic echo guard, fallback-only type box, listening nods
+for (const token of ['playsInline', 'autoPlay', '-scale-x-100', 'scheduleAutoMic', 'userAudioLevelRef={media.userAudioLevelRef}', 'toggleCamera', '{composerOpen && (', '180']) {
+  assert.ok(liveSrc.includes(token), `InterviewLivePage voice/cam missing: ${token}`);
+}
+assert.ok(sceneSrc.includes('userAudioLevelRef'), 'AnimalInterviewScene must accept userAudioLevelRef');
+const listenSilent = computeTargetPose({ state: 'listening', habit: 'breathe', habitProgress: 0, t: 1.0, isVoiced: false, mouthOpenAmt: 0, glanceX: 0, glanceY: 0, userAudioLevel: 0 });
+const listenLoud = computeTargetPose({ state: 'listening', habit: 'breathe', habitProgress: 0, t: 1.0, isVoiced: false, mouthOpenAmt: 0, glanceX: 0, glanceY: 0, userAudioLevel: 0.9 });
+assert.ok(listenLoud.headY > listenSilent.headY, 'Listening micro-nod should respond to userAudioLevel');
+assert.ok(listenLoud.headY >= JOINT_LIMITS.headY[0] && listenLoud.headY <= JOINT_LIMITS.headY[1]);
+
+console.log('[PASS] animal-cast.test.ts — layer order, state priority, joint clamps, 3-8s idle pauses, 7 viewports, 6 mouth shapes, simplified setup, voice-first mic/cam, listening nods, live controls, and report features verified.');
+

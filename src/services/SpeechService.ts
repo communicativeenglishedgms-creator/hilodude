@@ -117,15 +117,44 @@ export const VOICE_PROFILES: Record<string, VoiceProfile> = {
   },
 };
 
+interface SpeechRecognitionAlternative {
+  transcript: string;
+  confidence?: number;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  length: number;
+  [index: number]: SpeechRecognitionAlternative;
+}
+
 interface SpeechRecognitionInstance {
   continuous: boolean;
   interimResults: boolean;
+  maxAlternatives?: number;
   lang: string;
-  onresult: ((ev: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onresult: ((ev: { resultIndex: number; results: ArrayLike<SpeechRecognitionResultLike> }) => void) | null;
   onerror: ((ev: { error: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
+}
+
+function pickBestAlternative(res: SpeechRecognitionResultLike): string {
+  const count = Math.max(1, res.length || 1);
+  let bestText = (res[0]?.transcript || '').trim();
+  let bestConf = typeof res[0]?.confidence === 'number' ? res[0].confidence : 0;
+  for (let a = 1; a < count; a++) {
+    const alt = res[a];
+    const txt = (alt?.transcript || '').trim();
+    if (!txt) continue;
+    const conf = typeof alt?.confidence === 'number' ? alt.confidence : 0;
+    if (!bestText || conf > bestConf) {
+      bestText = txt;
+      bestConf = conf;
+    }
+  }
+  return bestText;
 }
 
 function getSpeechCtor(): (new () => SpeechRecognitionInstance) | null {
@@ -203,6 +232,8 @@ class SpeechServiceImpl {
   private visemeTimers: number[] = [];
   private listening = false;
   private shouldKeepListening = false;
+  private listenSessionId = 0;
+  private restartTimer: number | null = null;
   private activeToken = 0;
   private currentAudio: HTMLAudioElement | null = null;
   private currentAudioUrl: string | null = null;
@@ -1440,65 +1471,139 @@ class SpeechServiceImpl {
     if (!Ctor) return false;
     this.stopListening();
 
-    const rec = new Ctor();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = callbacks.lang || 'en-IN';
-    let finalAcc = '';
+    const sessionId = ++this.listenSessionId;
+    let activeLang = callbacks.lang || 'en-IN';
+    let didFallbackLang = activeLang === 'en-US';
+    let committedFinal = '';
+    let sessionFinal = '';
+    let fatalError = false;
     this.shouldKeepListening = true;
     this.listening = true;
 
-    rec.onresult = (ev) => {
-      let interim = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const res = ev.results[i];
-        if (res.isFinal) {
-          finalAcc += (finalAcc ? ' ' : '') + res[0].transcript.trim();
-        } else {
-          interim += res[0].transcript;
+    const launch = (): boolean => {
+      if (!this.shouldKeepListening || this.listenSessionId !== sessionId) return false;
+      const rec = new Ctor();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 3;
+      rec.lang = activeLang;
+      sessionFinal = '';
+
+      rec.onresult = (ev) => {
+        if (this.listenSessionId !== sessionId) return;
+        const finals: string[] = [];
+        const interims: string[] = [];
+        // Read full results array for this instance so no words are ever skipped or duplicated
+        for (let i = 0; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          if (!res) continue;
+          const text = pickBestAlternative(res);
+          if (!text) continue;
+          if (res.isFinal) {
+            finals.push(text);
+          } else {
+            interims.push(text);
+          }
         }
-      }
-      callbacks.onTranscript(finalAcc, interim.trim());
-    };
+        sessionFinal = finals.join(' ').replace(/\s+/g, ' ').trim();
+        const combinedFinal = [committedFinal, sessionFinal].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+        const liveInterim = interims.join(' ').replace(/\s+/g, ' ').trim();
+        // Zero-delay callback on every recognition packet
+        callbacks.onTranscript(combinedFinal, liveInterim);
+      };
 
-    rec.onerror = (ev) => {
-      if (ev.error === 'no-speech' && this.shouldKeepListening) return;
-      callbacks.onError?.(ev.error);
-    };
-
-    rec.onend = () => {
-      if (this.shouldKeepListening) {
-        try {
-          rec.start();
+      rec.onerror = (ev) => {
+        if (this.listenSessionId !== sessionId) return;
+        if (ev.error === 'no-speech' && this.shouldKeepListening) return;
+        if (ev.error === 'language-not-supported' && !didFallbackLang && this.shouldKeepListening) {
+          didFallbackLang = true;
+          activeLang = 'en-US';
+          committedFinal = [committedFinal, sessionFinal].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+          sessionFinal = '';
+          try {
+            rec.stop();
+          } catch {
+            // ignore
+          }
           return;
-        } catch {
-          // stop cleanly below
         }
+        if (ev.error === 'aborted' && this.shouldKeepListening) return;
+        fatalError = true;
+        this.shouldKeepListening = false;
+        this.listening = false;
+        const messageMap: Record<string, string> = {
+          'not-allowed': 'Microphone is blocked. Allow mic permission or type below.',
+          'service-not-allowed': 'Voice typing is blocked by the browser. You can type below.',
+          'audio-capture': 'No microphone was found. Check your mic or type below.',
+          network: 'Speech recognition needs an internet connection. You can type below.',
+        };
+        callbacks.onError?.(messageMap[ev.error] || ev.error || 'Microphone unavailable.');
+      };
+
+      rec.onend = () => {
+        if (this.listenSessionId !== sessionId) return;
+        if (sessionFinal) {
+          committedFinal = [committedFinal, sessionFinal].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+          sessionFinal = '';
+        }
+        if (this.shouldKeepListening && !fatalError) {
+          if (this.restartTimer !== null) {
+            window.clearTimeout(this.restartTimer);
+          }
+          this.restartTimer = window.setTimeout(() => {
+            this.restartTimer = null;
+            if (!this.shouldKeepListening || this.listenSessionId !== sessionId) return;
+            if (!launch()) {
+              this.shouldKeepListening = false;
+              this.listening = false;
+              callbacks.onEnd?.();
+            }
+          }, 80);
+          return;
+        }
+        this.listening = false;
+        this.recognition = null;
+        callbacks.onEnd?.();
+      };
+
+      try {
+        rec.start();
+        this.recognition = rec;
+        return true;
+      } catch {
+        return false;
       }
-      this.listening = false;
-      callbacks.onEnd?.();
     };
 
-    try {
-      rec.start();
-      this.recognition = rec;
-      return true;
-    } catch {
+    const ok = launch();
+    if (!ok) {
+      this.shouldKeepListening = false;
       this.listening = false;
+      this.recognition = null;
       return false;
     }
+    return true;
   }
 
   stopListening(): void {
+    this.listenSessionId += 1;
     this.shouldKeepListening = false;
     this.listening = false;
+    if (this.restartTimer !== null) {
+      window.clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
     if (this.recognition) {
+      const active = this.recognition;
+      this.recognition = null;
       try {
-        this.recognition.stop();
+        active.onresult = null;
+        active.onerror = null;
+        active.onend = null;
+        active.stop();
       } catch {
         // ignore
       }
-      this.recognition = null;
     }
   }
 
