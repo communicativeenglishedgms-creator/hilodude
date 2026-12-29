@@ -19,9 +19,8 @@ import {
   type PortraitFrameKey,
 } from '@/src/constants/portraitRig';
 import { SpeechService } from '@/src/services/SpeechService';
-import { KokoroTtsService } from '@/src/services/KokoroTtsService';
-import type { Ananya3DConfig } from '@/src/constants/ananya3d';
-import { AnanyaAvatar3D } from './AnanyaAvatar3D';
+import { KokoroTtsService, type KokoroProgressState } from '@/src/services/KokoroTtsService';
+import { ANANYA_VOICE_CONFIG } from '@/src/constants/ananya3d';
 
 export type { CharacterSlug };
 export { INTERVIEW_PORTRAIT_FILES };
@@ -137,9 +136,6 @@ export function IllustratedOffice({
   const savedCalibration = useAppStore((s) => s.settings.portraitCalibration) as
     | Record<string, Partial<PortraitCalibration>>
     | undefined;
-  const savedAnanya3d = useAppStore((s) => s.settings.ananya3dConfig) as
-    | Partial<Ananya3DConfig>
-    | undefined;
 
   const cal = useMemo(
     () => getPortraitCalibration(slug, savedCalibration, calibrationOverride),
@@ -165,11 +161,12 @@ export function IllustratedOffice({
   const [overlaysAligned, setOverlaysAligned] = useState(false);
 
   const [liveMouth, setLiveMouth] = useState<MouthShape>('closed');
-  const [unifiedSpeaking, setUnifiedSpeaking] = useState<boolean>(() => SpeechService.getIsSpeaking());
+  const [kokoroMouth, setKokoroMouth] = useState<MouthShape>('closed');
   const [kokoroSpeaking, setKokoroSpeaking] = useState<boolean>(() => KokoroTtsService.getIsSpeaking());
+  const [kokoroProgress, setKokoroProgress] = useState<KokoroProgressState>(() => KokoroTtsService.getState());
   const [isBlinking, setIsBlinking] = useState(false);
   const [nowTime, setNowTime] = useState(() => new Date());
-  const isAnanya3D = slug === 'ananya';
+  const isAnanya = slug === 'ananya';
 
   useEffect(() => {
     const t = window.setInterval(() => setNowTime(new Date()), 1000);
@@ -199,31 +196,8 @@ export function IllustratedOffice({
     return () => ro.disconnect();
   }, []);
 
-  // Preload & decode office.png + ALL 5 untouched transparent portrait frames (skipped for Ananya's 3D avatar)
+  // Preload & decode office.png + ALL 5 untouched transparent portrait frames for every interviewer
   useEffect(() => {
-    if (isAnanya3D) {
-      setOfficeReady(true);
-      setBaseMissing(false);
-      setOverlaysAligned(true);
-      setReadySlug(slug);
-      onFrameDiagnostics?.({
-        slug,
-        loaded: { base: true, mid: true, open: true, round: true, blink: true },
-        sizes: {
-          base: { w: 1280, h: 720 },
-          mid: { w: 1280, h: 720 },
-          open: { w: 1280, h: 720 },
-          round: { w: 1280, h: 720 },
-          blink: { w: 1280, h: 720 },
-        },
-        aligned: true,
-        officeLoaded: true,
-        naturalScale: 1,
-        wasCapped: false,
-      });
-      return;
-    }
-
     let alive = true;
     const urls = INTERVIEW_FRAME_URLS[slug];
     setReadySlug(null);
@@ -291,33 +265,26 @@ export function IllustratedOffice({
     return () => {
       alive = false;
     };
-  }, [slug, isAnanya3D]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keep live mouth synced strictly to Web Audio AnalyserNode output
+  // Keep live mouth synced strictly to Web Audio AnalyserNode output (Fish Audio / browser OR Kokoro TTS)
   useEffect(() => {
-    const unsub = SpeechService.onMouthShape(setLiveMouth);
-    return unsub;
+    return SpeechService.onMouthShape(setLiveMouth);
   }, []);
 
-  // Subscribe to ONE unified speaking state driven strictly by heard sound (plus 500ms silence hold)
   useEffect(() => {
-    return SpeechService.onSpeakingChange(setUnifiedSpeaking);
+    return KokoroTtsService.onMouthShape(setKokoroMouth);
   }, []);
 
   useEffect(() => {
     return KokoroTtsService.onSpeakingChange(setKokoroSpeaking);
   }, []);
 
-  const showAnanyaTalk =
-    isAnanya3D &&
-    Boolean(
-      forceSpeaking ||
-        kokoroSpeaking ||
-        unifiedSpeaking ||
-        forceFrame === 'mid' ||
-        forceFrame === 'open' ||
-        forceFrame === 'round'
-    );
+  useEffect(() => {
+    return KokoroTtsService.onProgress(setKokoroProgress);
+  }, []);
+
+  const combinedMouth: MouthShape = isAnanya && kokoroSpeaking ? kokoroMouth : liveMouth;
 
   // Natural blink: 120ms closed every 3–6s (paused in hidden tabs or reduced motion)
   useEffect(() => {
@@ -387,7 +354,11 @@ export function IllustratedOffice({
   }, [boxSize.h, composition, stageScale]);
 
   const officeViewBox = `0 0 ${STAGE_W} ${STAGE_H}`;
-  const isSpeaking = forceSpeaking || activity === 'speaking' || liveMouth !== 'closed';
+  const isSpeaking =
+    forceSpeaking ||
+    activity === 'speaking' ||
+    (isAnanya && kokoroSpeaking) ||
+    combinedMouth !== 'closed';
   const isTakingNotes = !isSpeaking && (activity === 'writing' || lookingAtFile);
   const isListening = !isSpeaking && !isTakingNotes && activity === 'listening';
   const isThinking = !isSpeaking && !isTakingNotes && activity === 'thinking';
@@ -407,8 +378,8 @@ export function IllustratedOffice({
     if (forceFrame === 'base' || forceFrame === 'blink') return 'closed';
     if (forceMouthShape) return forceMouthShape;
     if (!cal.lipSyncEnabled) return 'closed';
-    return liveMouth;
-  }, [overlaysAligned, readySlug, slug, forceFrame, forceMouthShape, cal.lipSyncEnabled, liveMouth]);
+    return combinedMouth;
+  }, [overlaysAligned, readySlug, slug, forceFrame, forceMouthShape, cal.lipSyncEnabled, combinedMouth]);
 
   const showBlink = useMemo(() => {
     if (!overlaysAligned || readySlug !== slug) return false;
@@ -456,21 +427,6 @@ export function IllustratedOffice({
   const chairTopY = Math.max(250, Math.min(395, deskTopY - 308));
   const frameUrls = INTERVIEW_FRAME_URLS[slug];
 
-  if (isAnanya3D) {
-    return (
-      <AnanyaAvatar3D
-        firstName={firstName}
-        activity={activity}
-        emotion={_emotion}
-        reducedMotion={reducedMotion}
-        hideNameplate={hideNameplate}
-        isSpeaking={showAnanyaTalk}
-        savedConfig={savedAnanya3d}
-        className={className}
-      />
-    );
-  }
-
   return (
     <div
       ref={containerRef}
@@ -487,6 +443,17 @@ export function IllustratedOffice({
           50% { transform: scaleY(1); }
         }
       `}</style>
+
+      {/* Non-blocking voice preparation badge while Ananya's optional on-device voice caches */}
+      {isAnanya && kokoroProgress.status === 'loading' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute top-3 right-3 z-40 rounded-full bg-stone-950/75 backdrop-blur-sm border border-amber-300/35 px-3 py-1 text-[11px] font-semibold text-amber-100 shadow-sm pointer-events-none"
+        >
+          Preparing voice… {kokoroProgress.progress}% (~{ANANYA_VOICE_CONFIG.kokoroEstimatedMb} MB, cached)
+        </div>
+      )}
 
       {/* Ambient full-bleed room backdrop on short phone landscape so zero dark bars show beside the 16:9 stage */}
       {composition === 'phone-landscape' && officeReady && (

@@ -202,6 +202,11 @@ export function SceneProgressCard({
               />
             ))}
           </div>
+          {attempt.accuracy < (level.unlockThreshold || 70) && (
+            <p className="text-xs font-semibold text-amber-300 bg-amber-500/15 border border-amber-400/35 rounded-xl px-3 py-1.5 inline-block mt-2">
+              Reach {level.unlockThreshold || 70}% accuracy across the scene to unlock the next level.
+            </p>
+          )}
         </div>
 
         {/* Credits Metrics Grid */}
@@ -395,7 +400,7 @@ export function SceneProgressCard({
                 className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
-                Replay Weak Lines ({weakLineIndices.length})
+                Practise weak lines ({weakLineIndices.length})
               </button>
             )}
             <button
@@ -423,13 +428,21 @@ export function SceneProgressCard({
             >
               Tickets
             </button>
-            {onNextLevel && (
+            {onNextLevel ? (
               <button
                 type="button"
                 onClick={onNextLevel}
                 className="px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-sm font-extrabold cursor-pointer"
               >
-                Next Movie →
+                Next level →
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onReplay}
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold cursor-pointer"
+              >
+                Try again for {level.unlockThreshold || 70}%
               </button>
             )}
           </div>

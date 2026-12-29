@@ -21,6 +21,7 @@ import { SceneErrorBoundary } from '@/src/components/SceneTyping/SceneErrorBound
 import { SceneProgressCard } from '@/src/components/SceneTyping/SceneProgressCard';
 import {
   CINEMA_MODE_OPTIONS,
+  CinemaTicketPoster,
   cinemaModeToApiMode,
   normalizeCinemaMode,
   type CinemaMode,
@@ -28,6 +29,7 @@ import {
 import { markTypingQuestDone } from '@/src/components/Eagerness/TodaysMissionCard';
 
 const LOAD_TIMEOUT_MS = 8000;
+const MARQUEE_BULBS = Array.from({ length: 18 }, (_, i) => i);
 
 export function SceneTypingPage() {
   const { role, setUser, pushToast, setScenePlayerOpen } = useAppStore();
@@ -55,6 +57,7 @@ export function SceneTypingPage() {
   const [weakLineIndices, setWeakLineIndices] = useState<number[]>([]);
   const [lastWeakLineIndices, setLastWeakLineIndices] = useState<number[]>([]);
   const [activeLevel, setActiveLevel] = useState<SceneLevel | null>(null);
+  const [autoStartIntro, setAutoStartIntro] = useState(false);
   const [popupLevel, setPopupLevel] = useState<SceneLevel | null>(null);
   const [shakingId, setShakingId] = useState<string | null>(null);
 
@@ -103,6 +106,21 @@ export function SceneTypingPage() {
     return sortSceneLevelsChain(filtered);
   }, [isAdmin, levels]);
 
+  // Identify the single "next up" unlocked level that hasn't been cleared yet (for gentle amber glow)
+  const nextLevelId = useMemo(() => {
+    for (const lvl of orderedLevels) {
+      const lock = isAdmin
+        ? { unlocked: true }
+        : getLevelLockInfo(lvl, orderedLevels, progressByLevel);
+      if (!lock.unlocked) continue;
+      const prog = progressByLevel[lvl.id];
+      const best = Math.max(Number(prog?.bestAccuracy || 0), Number(prog?.expertBestAccuracy || 0));
+      const threshold = lvl.unlockThreshold || UNLOCK_ACCURACY_THRESHOLD;
+      if (best < threshold) return lvl.id;
+    }
+    return orderedLevels[0]?.id ?? null;
+  }, [isAdmin, orderedLevels, progressByLevel]);
+
   const restoreUrlScene = useCallback(
     (loadedLevels: SceneLevel[], loadedProgress: SceneProgressRecord[]) => {
       if (restoredFromUrlRef.current || typeof window === 'undefined') return;
@@ -137,6 +155,7 @@ export function SceneTypingPage() {
       }
       setCinemaMode(requestedMode);
       setPlayMode(cinemaModeToApiMode(requestedMode));
+      setAutoStartIntro(false);
       setActiveLevel(found);
       setMode('play');
     },
@@ -259,6 +278,7 @@ export function SceneTypingPage() {
           .catch(() => {});
 
         setSaveError('');
+        setAutoStartIntro(false);
         setMode('card');
         syncSceneUrl(null);
       } catch (err) {
@@ -292,7 +312,8 @@ export function SceneTypingPage() {
   const startPlay = (
     lvl: SceneLevel,
     chosenMode: CinemaMode = cinemaMode,
-    onlyWeakIndices: number[] = []
+    onlyWeakIndices: number[] = [],
+    withIntro = true
   ) => {
     const safeMode = normalizeCinemaMode(chosenMode);
     if (!Array.isArray(lvl.lines) || lvl.lines.length === 0) {
@@ -313,6 +334,7 @@ export function SceneTypingPage() {
     setPlayMode(apiMode);
     setWeakLineIndices(onlyWeakIndices);
     setPopupLevel(null);
+    setAutoStartIntro(withIntro);
     setActiveLevel(lvl);
     setMode('play');
     syncSceneUrl(lvl.id, apiMode);
@@ -343,6 +365,7 @@ export function SceneTypingPage() {
             setMode('map');
             setActiveLevel(null);
             setWeakLineIndices([]);
+            setAutoStartIntro(false);
             setSaveError('');
             syncSceneUrl(null);
           }}
@@ -352,12 +375,14 @@ export function SceneTypingPage() {
             level={activeLevel}
             initialMode={playMode}
             initialCinemaMode={cinemaMode}
+            autoStartIntro={autoStartIntro}
             weakLineIndices={weakLineIndices}
             initialResume={progressByLevel[activeLevel.id]}
             onExit={() => {
               setMode('map');
               setActiveLevel(null);
               setWeakLineIndices([]);
+              setAutoStartIntro(false);
               setSaveError('');
               syncSceneUrl(null);
             }}
@@ -372,10 +397,17 @@ export function SceneTypingPage() {
 
   if (mode === 'card' && activeLevel && latestAttempt) {
     const pos = orderedLevels.findIndex((l) => l.id === activeLevel.id);
-    const nextLvl =
+    const candidateNext =
       pos >= 0 && orderedLevels[pos + 1] && orderedLevels[pos + 1].lines.length > 0
         ? orderedLevels[pos + 1]
         : undefined;
+    const threshold = activeLevel.unlockThreshold || UNLOCK_ACCURACY_THRESHOLD;
+    const prevBest = Math.max(
+      Number(progressByLevel[activeLevel.id]?.bestAccuracy || 0),
+      Number(progressByLevel[activeLevel.id]?.expertBestAccuracy || 0),
+      Number(latestAttempt.accuracy || 0)
+    );
+    const canGoNext = Boolean(candidateNext && (isAdmin || prevBest >= threshold));
 
     return (
       <div className="max-w-3xl mx-auto px-3 sm:px-4 py-6">
@@ -386,17 +418,17 @@ export function SceneTypingPage() {
           weakLineIndices={lastWeakLineIndices}
           unlockedNextTitle={unlockedNextTitle}
           aiSummary={cardSummary}
-          onReplay={() => startPlay(activeLevel, cinemaMode, [])}
+          onReplay={() => startPlay(activeLevel, cinemaMode, [], true)}
           onReplayWeakLines={
             lastWeakLineIndices.length > 0
-              ? () => startPlay(activeLevel, cinemaMode, lastWeakLineIndices)
+              ? () => startPlay(activeLevel, cinemaMode, lastWeakLineIndices, false)
               : undefined
           }
           onBackToMap={() => {
             setWeakLineIndices([]);
             setMode('map');
           }}
-          onNextLevel={nextLvl ? () => startPlay(nextLvl, cinemaMode, []) : undefined}
+          onNextLevel={canGoNext && candidateNext ? () => startPlay(candidateNext, cinemaMode, [], true) : undefined}
         />
       </div>
     );
@@ -418,164 +450,369 @@ export function SceneTypingPage() {
     : { unlocked: false, requiredTitle: '', message: '' };
 
   return (
-    <div className="w-full min-w-0 max-w-2xl mx-auto px-3 sm:px-4 pb-16 space-y-4">
-      <header className="flex items-center justify-between gap-3 pt-2">
-        <h1 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight flex items-center gap-2 min-w-0">
-          <Ticket className="w-6 h-6 text-amber-500 shrink-0" />
-          <span className="truncate">Movie Cinema</span>
-        </h1>
-        {isAdmin && (
-          <span className="px-2.5 py-1 rounded-full bg-indigo-600 text-white text-[11px] font-bold uppercase shrink-0">
-            Admin
-          </span>
-        )}
-      </header>
+    <div className="w-full min-w-0 max-w-5xl mx-auto px-2 sm:px-4 pb-16">
+      <style>{`
+        @keyframes cinemaBulbEven {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.45; transform: scale(0.92); }
+        }
+        @keyframes cinemaBulbOdd {
+          0%, 100% { opacity: 0.45; transform: scale(0.92); }
+          50% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes cinemaTicketGlow {
+          0%, 100% { box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.72), 0 0 24px rgba(245, 158, 11, 0.34); }
+          50% { box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.95), 0 0 34px rgba(251, 191, 36, 0.56); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .cinema-bulb-even, .cinema-bulb-odd, .cinema-ticket-glow { animation: none !important; }
+        }
+        .cinema-bulb-even { animation: cinemaBulbEven 1.8s ease-in-out infinite; }
+        .cinema-bulb-odd { animation: cinemaBulbOdd 1.8s ease-in-out infinite; }
+        .cinema-ticket-glow { animation: cinemaTicketGlow 2.4s ease-in-out infinite; }
+      `}</style>
 
-      {loading && orderedLevels.length === 0 && !loadError && (
-        <div className="space-y-2.5 py-2" role="status" aria-label="Loading movies">
-          <div className="h-16 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-          <div className="h-16 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-          <div className="h-16 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-        </div>
-      )}
-
-      {loadError && (
+      {/* Warm Classic Cinema Hall Shell (pure CSS + layered SVG) */}
+      <section
+        aria-label="Movie Cinema lobby"
+        className="relative rounded-3xl overflow-hidden border border-amber-500/35 bg-gradient-to-b from-[#2A0A0E] via-[#1B0609] to-[#110407] shadow-[0_24px_70px_rgba(0,0,0,0.6)] text-amber-50"
+      >
+        {/* Warm overhead chandelier ambient wash */}
         <div
-          role="alert"
-          className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-4 py-3 text-sm text-rose-800 dark:text-rose-200 flex items-center justify-between gap-3"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-52 bg-[radial-gradient(ellipse_at_top,rgba(251,191,36,0.22),transparent_68%)]"
+        />
+
+        {/* Pleated Red Velvet Curtains (left & right theater framing) */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 160 520"
+          preserveAspectRatio="none"
+          className="pointer-events-none hidden sm:block absolute left-0 top-0 h-full w-16 md:w-24 opacity-95"
         >
-          <span>{loadError}</span>
-          <button
-            type="button"
-            onClick={() => void loadAll({ force: true })}
-            className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 cursor-pointer"
-          >
-            Retry
-          </button>
-        </div>
-      )}
+          <defs>
+            <linearGradient id="curtainL" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#3B0509" />
+              <stop offset="30%" stopColor="#7C111B" />
+              <stop offset="52%" stopColor="#4A070D" />
+              <stop offset="78%" stopColor="#8A1622" />
+              <stop offset="100%" stopColor="#2B0407" />
+            </linearGradient>
+          </defs>
+          <path d="M0,0 L145,0 Q118,175 78,295 Q106,405 112,520 L0,520 Z" fill="url(#curtainL)" />
+          <path d="M0,0 L145,0 Q118,175 78,295" fill="none" stroke="rgba(251,191,36,0.35)" strokeWidth="2.5" />
+          <path d="M0,286 Q56,296 86,295" fill="none" stroke="#D4A24C" strokeWidth="7" strokeLinecap="round" />
+          <circle cx="84" cy="296" r="5" fill="#FBBF24" />
+        </svg>
 
-      {!loading && !loadError && orderedLevels.length === 0 && (
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 text-center space-y-2">
-          <p className="font-display font-bold text-base">No movie levels published yet</p>
-          <button
-            type="button"
-            onClick={() => void loadAll({ force: true })}
-            className="mt-1 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer"
-          >
-            Retry
-          </button>
-        </div>
-      )}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 160 520"
+          preserveAspectRatio="none"
+          className="pointer-events-none hidden sm:block absolute right-0 top-0 h-full w-16 md:w-24 opacity-95"
+        >
+          <defs>
+            <linearGradient id="curtainR" x1="1" y1="0" x2="0" y2="0">
+              <stop offset="0%" stopColor="#3B0509" />
+              <stop offset="30%" stopColor="#7C111B" />
+              <stop offset="52%" stopColor="#4A070D" />
+              <stop offset="78%" stopColor="#8A1622" />
+              <stop offset="100%" stopColor="#2B0407" />
+            </linearGradient>
+          </defs>
+          <path d="M160,0 L15,0 Q42,175 82,295 Q54,405 48,520 L160,520 Z" fill="url(#curtainR)" />
+          <path d="M160,0 L15,0 Q42,175 82,295" fill="none" stroke="rgba(251,191,36,0.35)" strokeWidth="2.5" />
+          <path d="M160,286 Q104,296 74,295" fill="none" stroke="#D4A24C" strokeWidth="7" strokeLinecap="round" />
+          <circle cx="76" cy="296" r="5" fill="#FBBF24" />
+        </svg>
 
-      {/* Single simple ordered list of levels */}
-      {orderedLevels.length > 0 && (
-        <ol className="space-y-2.5" aria-label="Movie levels">
-          {orderedLevels.map((lvl, idx) => {
-            const prog = progressByLevel[lvl.id];
-            const stars = Math.min(3, Math.max(Number(prog?.stars || 0), Number(prog?.expertStars || 0)));
-            const lock = isAdmin
-              ? { unlocked: true, requiredTitle: '', message: '' }
-              : getLevelLockInfo(lvl, orderedLevels, progressByLevel);
-            const isShaking = shakingId === lvl.id;
+        {/* Top scalloped red valance with warm gold trim */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1200 44"
+          preserveAspectRatio="none"
+          className="w-full h-7 sm:h-9 block relative z-10"
+        >
+          <defs>
+            <linearGradient id="valanceGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#6D0C16" />
+              <stop offset="100%" stopColor="#3C060B" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M0,0 L1200,0 L1200,24 Q1125,44 1050,24 Q975,44 900,24 Q825,44 750,24 Q675,44 600,24 Q525,44 450,24 Q375,44 300,24 Q225,44 150,24 Q75,44 0,24 Z"
+            fill="url(#valanceGrad)"
+          />
+          <path
+            d="M0,24 Q75,44 150,24 Q225,44 300,24 Q375,44 450,24 Q525,44 600,24 Q675,44 750,24 Q825,44 900,24 Q975,44 1050,24 Q1125,44 1200,24"
+            fill="none"
+            stroke="#D9A64A"
+            strokeWidth="3"
+          />
+        </svg>
 
-            const handleTap = () => {
-              if (!lock.unlocked) {
-                setShakingId(lvl.id);
-                window.setTimeout(() => setShakingId(null), 400);
-                pushToast(lock.message, 'info');
-                return;
-              }
-              setCinemaMode('type_along');
-              setPopupLevel(lvl);
-            };
-
-            return (
-              <li key={lvl.id}>
-                <button
-                  type="button"
-                  onClick={handleTap}
-                  className={`w-full min-h-[64px] px-4 py-3 rounded-2xl border-2 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                    isShaking ? 'animate-[shake_0.35s_ease-in-out]' : ''
-                  } ${
-                    !lock.unlocked
-                      ? 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-amber-400 text-slate-900 dark:text-white'
+        {/* Main inner lobby space */}
+        <div className="relative z-10 px-4 sm:px-16 md:px-24 pt-2 pb-8 space-y-6">
+          {/* Warm brass Marquee Header with glowing bulbs */}
+          <header className="relative mx-auto max-w-xl rounded-2xl border-2 border-amber-400/75 bg-gradient-to-b from-[#3A140E] via-[#260C09] to-[#1A0806] px-5 py-3.5 shadow-[0_10px_30px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(253,224,71,0.3)] text-center">
+            <div className="flex items-center justify-between px-1 mb-2" aria-hidden="true">
+              {MARQUEE_BULBS.map((b) => (
+                <span
+                  key={`t-${b}`}
+                  className={`w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_8px_#FBBF24] ${
+                    b % 2 === 0 ? 'cinema-bulb-even' : 'cinema-bulb-odd'
                   }`}
-                >
-                  <div className="min-w-0 flex items-center gap-3">
-                    <span className="font-mono-num text-xs font-bold text-slate-400 w-5 shrink-0">
-                      {idx + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="font-display font-bold text-base leading-snug truncate">
-                        {lvl.title}
-                      </p>
-                      {!lock.unlocked && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
-                          <Lock className="w-3 h-3 shrink-0" />
-                          <span>{lock.message}</span>
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                />
+              ))}
+            </div>
 
-                  {lock.unlocked ? (
-                    <div className="flex items-center gap-0.5 shrink-0" aria-label={`${stars} stars`}>
-                      {[1, 2, 3].map((n) => (
-                        <Star
-                          key={n}
-                          className={`w-4 h-4 ${
-                            n <= stars
-                              ? 'fill-amber-400 text-amber-500'
-                              : 'fill-slate-200 text-slate-300 dark:fill-slate-800 dark:text-slate-700'
-                          }`}
+            <div className="flex items-center justify-center gap-2.5">
+              <Ticket className="w-6 h-6 text-amber-400 shrink-0" />
+              <h1 className="font-display font-extrabold text-2xl sm:text-3xl tracking-wide text-amber-100 drop-shadow">
+                Movie Cinema
+              </h1>
+              {isAdmin && (
+                <span className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold uppercase shrink-0">
+                  Admin
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] uppercase tracking-[0.24em] text-amber-300/80 font-semibold mt-1">
+              Pick your ticket · Type along or Challenge
+            </p>
+
+            <div className="flex items-center justify-between px-1 mt-2" aria-hidden="true">
+              {MARQUEE_BULBS.map((b) => (
+                <span
+                  key={`b-${b}`}
+                  className={`w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_8px_#FBBF24] ${
+                    b % 2 === 1 ? 'cinema-bulb-even' : 'cinema-bulb-odd'
+                  }`}
+                />
+              ))}
+            </div>
+          </header>
+
+          {/* Loading shimmer */}
+          {loading && orderedLevels.length === 0 && !loadError && (
+            <div className="flex gap-4 overflow-x-auto pb-2" role="status" aria-label="Loading movies">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="shrink-0 w-60 h-56 rounded-2xl bg-amber-950/50 border border-amber-500/20 animate-pulse"
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Load Error with Retry */}
+          {loadError && (
+            <div
+              role="alert"
+              className="max-w-lg mx-auto rounded-2xl bg-rose-950/85 border border-rose-400/50 px-4 py-3 text-sm text-rose-100 flex items-center justify-between gap-3"
+            >
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={() => void loadAll({ force: true })}
+                className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shrink-0 cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {/* Empty state */}
+          {!loading && !loadError && orderedLevels.length === 0 && (
+            <div className="max-w-md mx-auto rounded-2xl bg-[#220A0E] border border-amber-400/30 p-6 text-center space-y-2">
+              <p className="font-display font-bold text-base text-amber-100">
+                No movie tickets published yet
+              </p>
+              <button
+                type="button"
+                onClick={() => void loadAll({ force: true })}
+                className="mt-1 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {/* ONE ordered horizontal row of vintage perforated cinema ticket cards */}
+          {orderedLevels.length > 0 && (
+            <div className="relative">
+              <ol
+                aria-label="Movie levels"
+                className="flex gap-4 overflow-x-auto snap-x snap-mandatory py-3 px-1 scrollbar-thin"
+              >
+                {orderedLevels.map((lvl, idx) => {
+                  const prog = progressByLevel[lvl.id];
+                  const stars = Math.min(3, Math.max(Number(prog?.stars || 0), Number(prog?.expertStars || 0)));
+                  const lock = isAdmin
+                    ? { unlocked: true, requiredTitle: '', message: '' }
+                    : getLevelLockInfo(lvl, orderedLevels, progressByLevel);
+                  const isNextUp = lock.unlocked && lvl.id === nextLevelId;
+                  const isShaking = shakingId === lvl.id;
+                  const ticketNum = String(idx + 1).padStart(2, '0');
+
+                  const handleTap = () => {
+                    if (!lock.unlocked) {
+                      setShakingId(lvl.id);
+                      window.setTimeout(() => setShakingId(null), 400);
+                      pushToast(lock.message, 'info');
+                      return;
+                    }
+                    setCinemaMode('type_along');
+                    setPopupLevel(lvl);
+                  };
+
+                  return (
+                    <li key={lvl.id} className="snap-start shrink-0 w-[238px] sm:w-[254px]">
+                      <button
+                        type="button"
+                        onClick={handleTap}
+                        className={`group relative w-full h-full rounded-2xl text-left overflow-hidden flex flex-col transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                          isShaking ? 'animate-[shake_0.35s_ease-in-out]' : 'hover:-translate-y-1'
+                        } ${
+                          isNextUp
+                            ? 'cinema-ticket-glow bg-[#FDF4DC] text-stone-900 border-2 border-amber-400'
+                            : lock.unlocked
+                              ? 'bg-[#F8ECD0] text-stone-900 border-2 border-amber-600/45 shadow-lg'
+                              : 'bg-[#2B1215]/90 text-amber-100/65 border-2 border-amber-900/60 shadow-md'
+                        }`}
+                      >
+                        {/* Ticket top poster band */}
+                        <div className="relative h-28 w-full overflow-hidden border-b-2 border-dashed border-amber-900/30">
+                          <CinemaTicketPoster
+                            title={lvl.title}
+                            genre={lvl.genre || ''}
+                            seed={idx + 1}
+                            className={`w-full h-full object-cover ${!lock.unlocked ? 'grayscale opacity-50' : ''}`}
+                          />
+                          {/* Ticket number stamp */}
+                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/75 text-amber-300 font-mono-num text-xs font-extrabold tracking-wider border border-amber-400/40">
+                            #{ticketNum}
+                          </span>
+                          {isNextUp && (
+                            <span className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-amber-400 text-stone-950 text-[10px] font-extrabold uppercase tracking-wider shadow">
+                              Up next
+                            </span>
+                          )}
+                          {!lock.unlocked && (
+                            <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
+                              <span className="w-10 h-10 rounded-full bg-black/75 border border-amber-300/30 flex items-center justify-center">
+                                <Lock className="w-5 h-5 text-amber-200/85" aria-label="Locked" />
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Semicircular ticket tear notches */}
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-[112px] -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#190609] border border-amber-500/30"
                         />
-                      ))}
-                    </div>
-                  ) : (
-                    <Lock className="w-4 h-4 text-slate-400 shrink-0" aria-label="Locked" />
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      )}
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-0 top-[112px] translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#190609] border border-amber-500/30"
+                        />
 
-      {/* Simple phone-friendly popup: Title, Best score, 2 modes, Start, Close */}
+                        {/* Ticket stub body: Title, Stars, Lock message */}
+                        <div className="flex-1 p-3.5 flex flex-col justify-between gap-2.5">
+                          <div>
+                            <p className="font-display font-extrabold text-base leading-snug line-clamp-2">
+                              {lvl.title}
+                            </p>
+                            {!lock.unlocked && (
+                              <p className="text-xs text-amber-200/75 mt-1 flex items-start gap-1 leading-snug">
+                                <Lock className="w-3 h-3 shrink-0 mt-0.5" />
+                                <span>{lock.message}</span>
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between pt-1 border-t border-amber-900/15">
+                            {lock.unlocked ? (
+                              <div className="flex items-center gap-0.5" aria-label={`${stars} out of 3 stars`}>
+                                {[1, 2, 3].map((n) => (
+                                  <Star
+                                    key={n}
+                                    className={`w-4 h-4 ${
+                                      n <= stars
+                                        ? 'fill-amber-500 text-amber-600'
+                                        : 'fill-stone-300/70 text-stone-400/70'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-200/60">
+                                Locked
+                              </span>
+                            )}
+                            <span
+                              className={`text-[10px] font-mono-num font-bold uppercase tracking-wider ${
+                                lock.unlocked ? 'text-stone-600' : 'text-amber-200/50'
+                              }`}
+                            >
+                              {lvl.lines.length} lines
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
+
+          {/* Warm brass floor rail / ambient seating hint */}
+          <div
+            aria-hidden="true"
+            className="h-2 rounded-full bg-gradient-to-r from-amber-900/30 via-amber-500/45 to-amber-900/30"
+          />
+        </div>
+      </section>
+
+      {/* Simple phone-friendly ticket modal: Title, Best score, 2 modes, Start, Close */}
       {popupLevel && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={popupLevel.title}
           onClick={() => setPopupLevel(null)}
         >
           <div
-            className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm rounded-3xl bg-[#FFF8E7] text-stone-900 border-2 border-amber-500/70 p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
-              <h2 className="font-display font-extrabold text-xl leading-tight text-slate-900 dark:text-white">
-                {popupLevel.title}
-              </h2>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-800">
+                  Admit One
+                </p>
+                <h2 className="font-display font-extrabold text-xl leading-tight text-stone-900 mt-0.5">
+                  {popupLevel.title}
+                </h2>
+              </div>
               <button
                 type="button"
                 onClick={() => setPopupLevel(null)}
                 aria-label="Close"
-                className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-8 h-8 rounded-full hover:bg-amber-200/60 text-stone-600 flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 flex items-center justify-between text-sm">
-              <span className="text-slate-500 dark:text-slate-400 font-medium">Best score</span>
-              <span className="font-mono-num font-bold flex items-center gap-1.5 text-slate-900 dark:text-white">
+            <div className="rounded-xl bg-amber-100/80 border border-amber-400/40 px-3.5 py-2.5 flex items-center justify-between text-sm">
+              <span className="text-stone-600 font-medium">Best score</span>
+              <span className="font-mono-num font-bold flex items-center gap-1.5 text-stone-900">
                 {popupBestAccuracy > 0 ? (
                   <>
-                    <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                    <Trophy className="w-3.5 h-3.5 text-amber-600" />
                     {popupBestAccuracy}% · {'★'.repeat(popupBestStars)}
                   </>
                 ) : (
@@ -590,13 +827,20 @@ export function SceneTypingPage() {
                   key={opt.id}
                   type="button"
                   onClick={() => setCinemaMode(opt.id)}
-                  className={`py-2.5 px-3 rounded-xl text-sm font-bold border transition-colors cursor-pointer ${
+                  className={`py-2.5 px-3 rounded-xl text-left border-2 transition-colors cursor-pointer ${
                     cinemaMode === opt.id
-                      ? 'bg-teal-600 border-teal-600 text-white'
-                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                      ? 'bg-[#7C111B] border-[#7C111B] text-amber-50'
+                      : 'bg-white border-amber-300/70 text-stone-800 hover:border-amber-500'
                   }`}
                 >
-                  {opt.label}
+                  <span className="block text-sm font-bold">{opt.label}</span>
+                  <span
+                    className={`block text-[10px] mt-0.5 ${
+                      cinemaMode === opt.id ? 'text-amber-200' : 'text-stone-500'
+                    }`}
+                  >
+                    {opt.shortDesc}
+                  </span>
                 </button>
               ))}
             </div>
@@ -605,17 +849,17 @@ export function SceneTypingPage() {
               <button
                 type="button"
                 onClick={() => setPopupLevel(null)}
-                className="px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-sm cursor-pointer"
+                className="px-4 py-3 rounded-xl bg-stone-200/80 hover:bg-stone-300 text-stone-800 font-bold text-sm cursor-pointer"
               >
                 Close
               </button>
               <button
                 type="button"
                 disabled={!popupLock.unlocked || !popupLevel.lines?.length}
-                onClick={() => startPlay(popupLevel, cinemaMode, [])}
-                className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-display font-extrabold text-base flex items-center justify-center gap-2 cursor-pointer"
+                onClick={() => startPlay(popupLevel, cinemaMode, [], true)}
+                className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-display font-extrabold text-base flex items-center justify-center gap-2 cursor-pointer shadow"
               >
-                <Play className="w-4 h-4 fill-slate-950" />
+                <Play className="w-4 h-4 fill-stone-950" />
                 Start
               </button>
             </div>

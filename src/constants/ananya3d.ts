@@ -1,38 +1,32 @@
 export interface Ananya3DConfig {
-  /** Overall scale multiplier for Ananya's 3D avatar (0.75..1.35) */
+  /** Legacy calibration fields retained for backwards compatibility with saved DB settings. */
   avatarScale: number;
-  /** Vertical offset for Ananya's seated position in meters (-0.25..0.25) */
   avatarY: number;
-  /** Desk top surface height in meters (0.90..1.28) */
   deskY: number;
-  /** Desk distance in front of Ananya in meters (0.28..0.68) */
   deskZ: number;
-  /** Camera vertical height in meters (1.28..1.65) */
   cameraY: number;
-  /** Camera distance from origin in meters (1.55..3.10) */
   cameraZ: number;
-  /** Camera vertical field of view in degrees (24..46) */
   cameraFov: number;
-  /** Warm key light intensity coming from the right window (0.4..4.0) */
   keyLightIntensity: number;
-  /** Soft fill light intensity from the left (0.2..2.5) */
   fillLightIntensity: number;
-  /** Gentle rim light intensity separating hair and shoulders (0.0..2.5) */
   rimLightIntensity: number;
 }
 
-export const ANANYA_3D_ASSETS = {
-  officeBg: '/assets/interview/office3d.png',
-  modelUrl: '/assets/interview/mpfb.glb',
-  modelFallbackUrl: 'https://raw.githubusercontent.com/met4citizen/TalkingHead/main/avatars/mpfb.glb',
-  fallbackImage: '/assets/interview/ananya_idle_v3_poster.jpg',
-  headWorkletUrl: '/assets/headaudio/headworklet.min.mjs',
-  headModelUrl: '/assets/headaudio/model-en-mixed.bin',
+/**
+ * On-device voice configuration for Ananya (Kokoro TTS in Web Worker).
+ * Ananya uses aligned transparent PNG portrait frames (zero GLB/3D model dependency).
+ */
+export const ANANYA_VOICE_CONFIG = {
+  officeBg: '/assets/interview/office.png',
+  fallbackImage: '/assets/interview/ananya.png',
   kokoroModelId: 'onnx-community/Kokoro-82M-v1.0-ONNX',
   kokoroVoice: 'af_heart',
   kokoroDtype: 'q8' as const,
   kokoroEstimatedMb: 85,
 } as const;
+
+/** Kept as an alias for existing imports. */
+export const ANANYA_3D_ASSETS = ANANYA_VOICE_CONFIG;
 
 export const DEFAULT_ANANYA_3D_CONFIG: Ananya3DConfig = {
   avatarScale: 1.0,

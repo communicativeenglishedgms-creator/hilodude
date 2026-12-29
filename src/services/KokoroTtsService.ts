@@ -1,4 +1,5 @@
-import { ANANYA_3D_ASSETS } from '@/src/constants/ananya3d';
+import { ANANYA_VOICE_CONFIG } from '@/src/constants/ananya3d';
+import type { MouthShape } from '@/src/constants/portraitRig';
 
 export interface KokoroProgressState {
   status: 'idle' | 'loading' | 'ready' | 'failed';
@@ -25,6 +26,7 @@ export interface SpeakQueueOptions {
 
 type ProgressListener = (state: KokoroProgressState) => void;
 type SpeakingListener = (speaking: boolean) => void;
+type MouthListener = (shape: MouthShape) => void;
 
 export function splitIntoSentences(text: string): string[] {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
@@ -46,6 +48,7 @@ class KokoroTtsManager {
   };
   private progressListeners = new Set<ProgressListener>();
   private speakingListeners = new Set<SpeakingListener>();
+  private mouthListeners = new Set<MouthListener>();
   private pending = new Map<
     number,
     { resolve: (res: { pcm: Float32Array; sampleRate: number; elapsedMs: number }) => void; reject: (err: Error) => void }
@@ -54,9 +57,12 @@ class KokoroTtsManager {
   private loadPromise: Promise<boolean> | null = null;
   private generationToken = 0;
   private isSpeaking = false;
+  private currentMouth: MouthShape = 'closed';
   private audioSink: PcmAudioSink | null = null;
-  private fallbackCtx: AudioContext | null = null;
+  private playbackCtx: AudioContext | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private rafId: number | null = null;
   private lastLatencyMs: number | null = null;
 
   public getState(): KokoroProgressState {
@@ -65,6 +71,10 @@ class KokoroTtsManager {
 
   public getIsSpeaking(): boolean {
     return this.isSpeaking;
+  }
+
+  public getMouthShape(): MouthShape {
+    return this.currentMouth;
   }
 
   public getLastLatencyMs(): number | null {
@@ -83,6 +93,12 @@ class KokoroTtsManager {
     return () => this.speakingListeners.delete(cb);
   }
 
+  public onMouthShape(cb: MouthListener): () => void {
+    this.mouthListeners.add(cb);
+    cb(this.currentMouth);
+    return () => this.mouthListeners.delete(cb);
+  }
+
   public setAudioSink(sink: PcmAudioSink | null): void {
     this.audioSink = sink;
   }
@@ -97,6 +113,73 @@ class KokoroTtsManager {
     if (this.isSpeaking === val) return;
     this.isSpeaking = val;
     this.speakingListeners.forEach((cb) => cb(val));
+  }
+
+  private setMouth(shape: MouthShape) {
+    if (this.currentMouth === shape) return;
+    this.currentMouth = shape;
+    this.mouthListeners.forEach((cb) => cb(shape));
+  }
+
+  private stopMouthLoop() {
+    if (this.rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.setMouth('closed');
+  }
+
+  private startMouthLoop(analyser: AnalyserNode) {
+    this.stopMouthLoop();
+    if (typeof requestAnimationFrame !== 'function') return;
+    const freqData = new Uint8Array(analyser.frequencyBinCount);
+    const timeData = new Uint8Array(analyser.fftSize);
+    let lastShape: MouthShape = 'closed';
+    let lastChangeTs = 0;
+
+    const tick = (now: number) => {
+      if (!this.activeSource || !this.analyser) {
+        this.setMouth('closed');
+        this.rafId = null;
+        return;
+      }
+      analyser.getByteTimeDomainData(timeData);
+      let sumSq = 0;
+      for (let i = 0; i < timeData.length; i++) {
+        const centered = (timeData[i] - 128) / 128;
+        sumSq += centered * centered;
+      }
+      const rms = Math.sqrt(sumSq / timeData.length);
+
+      let nextShape: MouthShape = 'closed';
+      if (rms >= 0.025) {
+        analyser.getByteFrequencyData(freqData);
+        let low = 0;
+        let mid = 0;
+        const lowEnd = Math.max(4, Math.floor(freqData.length * 0.14));
+        const midEnd = Math.max(lowEnd + 4, Math.floor(freqData.length * 0.45));
+        for (let i = 1; i < lowEnd; i++) low += freqData[i];
+        for (let i = lowEnd; i < midEnd; i++) mid += freqData[i];
+        const lowAvg = low / Math.max(1, lowEnd - 1);
+        const midAvg = mid / Math.max(1, midEnd - lowEnd);
+
+        if (rms > 0.13) {
+          nextShape = 'open';
+        } else if (lowAvg > midAvg * 1.45 && rms > 0.05) {
+          nextShape = 'round';
+        } else {
+          nextShape = 'mid';
+        }
+      }
+
+      if (nextShape !== lastShape && now - lastChangeTs >= 55) {
+        lastShape = nextShape;
+        lastChangeTs = now;
+        this.setMouth(nextShape);
+      }
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
   }
 
   private ensureWorker(): Worker | null {
@@ -169,9 +252,12 @@ class KokoroTtsManager {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
-      if (!this.fallbackCtx) this.fallbackCtx = new AC();
-      if (this.fallbackCtx.state === 'suspended') {
-        void this.fallbackCtx.resume().catch(() => {});
+      if (!this.playbackCtx || this.playbackCtx.state === 'closed') {
+        this.playbackCtx = new AC();
+        this.analyser = null;
+      }
+      if (this.playbackCtx.state === 'suspended') {
+        void this.playbackCtx.resume().catch(() => {});
       }
     } catch {
       // ignore unlock errors
@@ -201,14 +287,17 @@ class KokoroTtsManager {
       });
       worker.postMessage({
         type: 'load',
-        modelId: ANANYA_3D_ASSETS.kokoroModelId,
-        dtype: ANANYA_3D_ASSETS.kokoroDtype,
+        modelId: ANANYA_VOICE_CONFIG.kokoroModelId,
+        dtype: ANANYA_VOICE_CONFIG.kokoroDtype,
       });
     });
     return this.loadPromise;
   }
 
-  private synthesizeSentence(text: string, speed = 1.0): Promise<{ pcm: Float32Array; sampleRate: number; elapsedMs: number }> {
+  private synthesizeSentence(
+    text: string,
+    speed = 1.0
+  ): Promise<{ pcm: Float32Array; sampleRate: number; elapsedMs: number }> {
     const worker = this.ensureWorker();
     if (!worker || this.state.status !== 'ready') {
       return Promise.reject(new Error('Kokoro TTS not ready'));
@@ -220,33 +309,53 @@ class KokoroTtsManager {
         type: 'generate',
         id,
         text,
-        voice: ANANYA_3D_ASSETS.kokoroVoice,
+        voice: ANANYA_VOICE_CONFIG.kokoroVoice,
         speed,
       });
     });
   }
 
-  private async playWithFallbackCtx(
+  private async playWithWebAudio(
     pcm: Float32Array,
     sampleRate: number,
     isActive: () => boolean
   ): Promise<void> {
     if (!isActive()) return;
     this.unlockAudio();
-    const ctx = this.fallbackCtx;
+    const ctx = this.playbackCtx;
     if (!ctx) return;
     if (ctx.state === 'suspended') {
       await ctx.resume().catch(() => {});
     }
+    if (!isActive()) return;
+
+    if (!this.analyser) {
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.65;
+      analyser.connect(ctx.destination);
+      this.analyser = analyser;
+    }
+
     const buffer = ctx.createBuffer(1, pcm.length, sampleRate);
     buffer.getChannelData(0).set(pcm);
+
     await new Promise<void>((resolve) => {
       const src = ctx.createBufferSource();
       src.buffer = buffer;
-      src.connect(ctx.destination);
+      src.connect(this.analyser!);
       this.activeSource = src;
+      this.startMouthLoop(this.analyser!);
       src.onended = () => {
-        if (this.activeSource === src) this.activeSource = null;
+        try {
+          src.disconnect();
+        } catch {
+          // ignore
+        }
+        if (this.activeSource === src) {
+          this.activeSource = null;
+          this.stopMouthLoop();
+        }
         resolve();
       };
       src.start();
@@ -264,6 +373,7 @@ class KokoroTtsManager {
       }
       this.activeSource = null;
     }
+    this.stopMouthLoop();
     this.setSpeaking(false);
   }
 
@@ -289,7 +399,7 @@ class KokoroTtsManager {
     }
 
     try {
-      // Kick off synthesis for sentence 0 immediately, then pipeline sentence i+1 while sentence i plays
+      // Synthesize sentence 0 immediately, then pipeline sentence i+1 while sentence i plays
       let currentPromise = this.synthesizeSentence(sentences[0], speed);
       let started = false;
 
@@ -312,7 +422,7 @@ class KokoroTtsManager {
         if (sink) {
           await sink(audio.pcm, audio.sampleRate, isActive);
         } else {
-          await this.playWithFallbackCtx(audio.pcm, audio.sampleRate, isActive);
+          await this.playWithWebAudio(audio.pcm, audio.sampleRate, isActive);
         }
 
         if (nextPromise) {
@@ -321,12 +431,14 @@ class KokoroTtsManager {
       }
 
       if (isActive()) {
+        this.stopMouthLoop();
         this.setSpeaking(false);
         opts.onEnd?.();
       }
       return true;
     } catch (err) {
       if (isActive()) {
+        this.stopMouthLoop();
         this.setSpeaking(false);
         opts.onFallback?.(err instanceof Error ? err.message : 'Local voice failed');
       }
@@ -342,9 +454,17 @@ class KokoroTtsManager {
       this.worker.terminate();
       this.worker = null;
     }
-    if (this.fallbackCtx) {
-      void this.fallbackCtx.close().catch(() => {});
-      this.fallbackCtx = null;
+    if (this.analyser) {
+      try {
+        this.analyser.disconnect();
+      } catch {
+        // ignore
+      }
+      this.analyser = null;
+    }
+    if (this.playbackCtx) {
+      void this.playbackCtx.close().catch(() => {});
+      this.playbackCtx = null;
     }
     this.loadPromise = null;
     this.audioSink = null;

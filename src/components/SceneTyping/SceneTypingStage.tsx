@@ -11,6 +11,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  SkipForward,
   Turtle,
   X,
 } from 'lucide-react';
@@ -44,6 +45,7 @@ interface SceneTypingStageProps {
   level: SceneLevel;
   initialMode?: ScenePlayMode;
   initialCinemaMode?: CinemaMode;
+  autoStartIntro?: boolean;
   weakLineIndices?: number[];
   initialResume?: SceneProgressRecord | null;
   previewMode?: boolean;
@@ -142,6 +144,7 @@ export function SceneTypingStage({
   level,
   initialMode = 'easy',
   initialCinemaMode,
+  autoStartIntro = false,
   weakLineIndices,
   initialResume,
   previewMode = false,
@@ -183,9 +186,12 @@ export function SceneTypingStage({
 
   const [lineIndex, setLineIndex] = useState(startIdx);
   const [hasStarted, setHasStarted] = useState(false);
-  // Opening sequence: 'idle' -> 'curtain' -> 'countdown' -> 'done' (removed completely so YouTube player/ads are never covered)
-  const [curtainPhase, setCurtainPhase] = useState<'idle' | 'curtain' | 'countdown' | 'done'>('idle');
+  // Opening sequence: 'idle' -> 'tear' -> 'curtain' -> 'countdown' -> 'done' (unmounts permanently so YouTube player/ads are never covered)
+  const [curtainPhase, setCurtainPhase] = useState<'idle' | 'tear' | 'curtain' | 'countdown' | 'done'>('idle');
   const [countdownNum, setCountdownNum] = useState(3);
+  const [lineTries, setLineTries] = useState(0);
+  const [completedLinesSet, setCompletedLinesSet] = useState<number[]>([]);
+  const [skippedLinesSet, setSkippedLinesSet] = useState<number[]>([]);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -257,6 +263,10 @@ export function SceneTypingStage({
   const timingOffsetSec = Math.max(-2, Math.min(2, Number(level.timingOffsetSec || 0)));
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const introTimersRef = useRef<number[]>([]);
+  const autoIntroFiredRef = useRef(false);
+  const pendingPlayAfterReadyRef = useRef<{ seekSec: number; rate?: number } | null>(null);
+  const ignoreEndPauseUntilRef = useRef<number>(0);
+  const playerReadyRef = useRef(level.provider === 'html5');
   const finishedRef = useRef(false);
 
   const statsRef = useRef({
@@ -285,6 +295,7 @@ export function SceneTypingStage({
     };
   }, [hintsUsed, maxCombo, missedWords, score, skippedChars, skippedCount, totalChars, weakLinesSet, wrongChars]);
 
+  const prevLine = lineIndex > 0 ? activeLines[lineIndex - 1] : undefined;
   const currentLine = activeLines[lineIndex];
   const nextLine = activeLines[lineIndex + 1];
   const youtubeId = useMemo(
@@ -346,6 +357,9 @@ export function SceneTypingStage({
   useEffect(() => {
     manualPausedRef.current = manualPaused;
   }, [manualPaused]);
+  useEffect(() => {
+    playerReadyRef.current = playerReady;
+  }, [playerReady]);
 
   const clearIntroTimers = useCallback(() => {
     introTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -429,13 +443,30 @@ export function SceneTypingStage({
       manualPausedRef.current = false;
       setWaitingAtEnd(false);
       waitingAtEndRef.current = false;
+      setPlayerError('');
+
+      // If player is still loading (e.g. during fast auto-start intro), queue playback for onReady/onCanPlay
+      const ytMissing = level.provider === 'youtube' && (!ytPlayerRef.current || !playerReadyRef.current);
+      const htmlMissing = level.provider === 'html5' && !htmlVideoRef.current;
+      if (ytMissing || htmlMissing) {
+        pendingPlayAfterReadyRef.current = {
+          seekSec: Math.max(0, typeof seekToSec === 'number' ? seekToSec : currentLine?.startSec || 0),
+          rate: playRate,
+        };
+        if (typeof seekToSec === 'number') {
+          setCurrentSec(Math.max(0, seekToSec));
+        }
+        return;
+      }
+
+      pendingPlayAfterReadyRef.current = null;
       setIsPlaying(true);
       isPlayingRef.current = true;
-      setPlayerError('');
       try {
         if (level.provider === 'youtube' && ytPlayerRef.current) {
           ytPlayerRef.current.setPlaybackRate(playRate);
           if (typeof seekToSec === 'number') {
+            ignoreEndPauseUntilRef.current = Date.now() + 450;
             ytPlayerRef.current.seekTo(Math.max(0, seekToSec), true);
             setCurrentSec(Math.max(0, seekToSec));
           }
@@ -443,6 +474,7 @@ export function SceneTypingStage({
         } else if (level.provider === 'html5' && htmlVideoRef.current) {
           htmlVideoRef.current.playbackRate = playRate;
           if (typeof seekToSec === 'number') {
+            ignoreEndPauseUntilRef.current = Date.now() + 450;
             htmlVideoRef.current.currentTime = Math.max(0, seekToSec);
             setCurrentSec(Math.max(0, seekToSec));
           }
@@ -457,40 +489,53 @@ export function SceneTypingStage({
       }
       focusInput();
     },
-    [focusInput, level.provider, slowMode]
+    [currentLine?.startSec, focusInput, level.provider, slowMode]
   );
 
-  // Brief cinema intro: lights dim -> velvet curtains open -> 3-2-1 countdown -> unmount overlay permanently
+  // Brief cinema intro: ticket tear -> lights dim & velvet curtains open -> 3-2-1 countdown -> unmount overlay permanently (~2s total, skippable)
   const startCinemaShow = useCallback(() => {
     if (!currentLine) return;
+    setHasStarted(true);
     if (prefersReducedMotion()) {
+      clearIntroTimers();
       setCurtainPhase('done');
       resumePlayback(currentLine.startSec);
       return;
     }
     clearIntroTimers();
-    setCurtainPhase('curtain');
+    setCurtainPhase('tear');
     setCountdownNum(3);
 
+    const t0 = window.setTimeout(() => {
+      setCurtainPhase('curtain');
+    }, 480);
     const t1 = window.setTimeout(() => {
       setCurtainPhase('countdown');
       setCountdownNum(3);
-    }, 520);
-    const t2 = window.setTimeout(() => setCountdownNum(2), 1020);
-    const t3 = window.setTimeout(() => setCountdownNum(1), 1520);
+    }, 980);
+    const t2 = window.setTimeout(() => setCountdownNum(2), 1320);
+    const t3 = window.setTimeout(() => setCountdownNum(1), 1650);
     const t4 = window.setTimeout(() => {
       setCurtainPhase('done');
       resumePlayback(currentLine.startSec);
     }, 1980);
-    introTimersRef.current = [t1, t2, t3, t4];
+    introTimersRef.current = [t0, t1, t2, t3, t4];
   }, [clearIntroTimers, currentLine, resumePlayback]);
 
   const skipIntro = useCallback(() => {
     if (!currentLine) return;
     clearIntroTimers();
+    setHasStarted(true);
     setCurtainPhase('done');
     resumePlayback(currentLine.startSec);
   }, [clearIntroTimers, currentLine, resumePlayback]);
+
+  // Auto-start entering sequence once on mount when launched from lobby / next level / watch again
+  useEffect(() => {
+    if (!autoStartIntro || autoIntroFiredRef.current || !currentLine) return;
+    autoIntroFiredRef.current = true;
+    startCinemaShow();
+  }, [autoStartIntro, currentLine, startCinemaShow]);
 
   // Guard against tab switching — pause cleanly while hidden
   useEffect(() => {
@@ -549,12 +594,31 @@ export function SceneTypingStage({
               if (disposed) return;
               readySeen = true;
               window.clearTimeout(readyTimeout);
+              playerReadyRef.current = true;
               setPlayerReady(true);
               setPlayerError('');
               try {
-                const initStart = Math.max(0, activeLines[startIdx]?.startSec || level.clipStart || 0);
-                ytPlayerRef.current?.seekTo(initStart, true);
-                ytPlayerRef.current?.pauseVideo();
+                const pending = pendingPlayAfterReadyRef.current;
+                const initStart = Math.max(
+                  0,
+                  pending ? pending.seekSec : activeLines[startIdx]?.startSec || level.clipStart || 0
+                );
+                if (pending) {
+                  pendingPlayAfterReadyRef.current = null;
+                  ignoreEndPauseUntilRef.current = Date.now() + 450;
+                  if (typeof pending.rate === 'number') {
+                    ytPlayerRef.current?.setPlaybackRate(pending.rate);
+                  }
+                  ytPlayerRef.current?.seekTo(initStart, true);
+                  setCurrentSec(initStart);
+                  ytPlayerRef.current?.playVideo();
+                  setIsPlaying(true);
+                  isPlayingRef.current = true;
+                  focusInput();
+                } else {
+                  ytPlayerRef.current?.seekTo(initStart, true);
+                  ytPlayerRef.current?.pauseVideo();
+                }
               } catch {
                 // ignore
               }
@@ -648,6 +712,7 @@ export function SceneTypingStage({
       setLineIndex(nextIdx);
       lineIndexRef.current = nextIdx;
       setTypedByWord({});
+      setLineTries(0);
       setPraiseBurst(null);
       setWaitingAtEnd(false);
       waitingAtEndRef.current = false;
@@ -663,19 +728,33 @@ export function SceneTypingStage({
     [activeLines, finishLevel, resumePlayback]
   );
 
-  // Precision 40ms poll
+  // Precision 40ms poll with seek/ad resync & stale-seek guard
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (!isPlayingRef.current || finishedRef.current) return;
       const nowSec = getPlayerTime();
-      if (nowSec === null) return;
+      if (nowSec === null || !Number.isFinite(nowSec) || nowSec < -0.5) return;
       const effectiveSec = nowSec + timingOffsetSec;
-      setCurrentSec(nowSec);
+      setCurrentSec(Math.max(0, nowSec));
+
+      // Guard against stale getCurrentTime() right after seekTo()
+      if (Date.now() < ignoreEndPauseUntilRef.current) return;
 
       const idx = lineIndexRef.current;
       const line = activeLines[idx];
       if (!line) return;
       const upcoming = activeLines[idx + 1];
+
+      // Handle manual scrub ahead or post-ad time jump cleanly
+      if (effectiveSec > line.endSec + 1.5) {
+        const matchIdx = activeLines.findIndex(
+          (l) => effectiveSec >= l.startSec - 0.1 && effectiveSec <= l.endSec + 0.1
+        );
+        if (matchIdx >= 0 && matchIdx !== idx) {
+          loadLine(matchIdx, false);
+          return;
+        }
+      }
 
       if (lineCompletedRef.current) {
         if (upcoming) {
@@ -713,13 +792,14 @@ export function SceneTypingStage({
       setPraiseBurst(pickPraiseWord(finalCombo, lineIndexRef.current));
       lineCompletedRef.current = true;
       const idx = lineIndexRef.current;
+      setCompletedLinesSet((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
       const isLast = idx + 1 >= activeLines.length;
 
       if (isPlayingRef.current) {
         if (autoAdvanceTimerRef.current !== null) window.clearTimeout(autoAdvanceTimerRef.current);
         autoAdvanceTimerRef.current = window.setTimeout(() => {
           setPraiseBurst(null);
-        }, 650);
+        }, 700);
         if (isLast) {
           const nowSec = getPlayerTime();
           const line = activeLines[idx];
@@ -796,6 +876,7 @@ export function SceneTypingStage({
       } else {
         setCombo(0);
         setWrongChars((w) => w + 1);
+        setLineTries((t) => t + 1);
         recordWeakLine(lineIndexRef.current);
         setWrongFlashKey(`${cursor.wordIndex}:${cursor.charIndex}`);
         setShakeWordIdx(cursor.wordIndex);
@@ -881,7 +962,66 @@ export function SceneTypingStage({
     loadLine(lineIndex + 1, true);
   }, [activeLines.length, finishLevel, lineIndex, loadLine]);
 
+  const handleSkipLine = useCallback(() => {
+    if (!currentLine || finishedRef.current) return;
+    if (!lineCompletedRef.current && lineTries < 3) return;
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+
+    if (!lineCompletedRef.current) {
+      let remainingChars = 0;
+      const newMissed: string[] = [];
+      for (const tok of blankTokens) {
+        const typedLen = (typedByWord[tok.wordIndex] || '').length;
+        if (typedLen < tok.clean.length) {
+          remainingChars += tok.clean.length - typedLen;
+          if (!missedWords.includes(tok.clean)) newMissed.push(tok.clean);
+        }
+      }
+      const nextSkippedCount = skippedCount + 1;
+      const nextSkippedChars = skippedChars + remainingChars;
+      const mergedMissed = newMissed.length > 0 ? [...missedWords, ...newMissed] : missedWords;
+      setSkippedCount(nextSkippedCount);
+      setSkippedChars(nextSkippedChars);
+      setMissedWords(mergedMissed);
+      setCombo(0);
+      recordWeakLine(lineIndexRef.current);
+      setSkippedLinesSet((prev) =>
+        prev.includes(lineIndexRef.current) ? prev : [...prev, lineIndexRef.current]
+      );
+      statsRef.current = {
+        ...statsRef.current,
+        skippedCount: nextSkippedCount,
+        skippedChars: nextSkippedChars,
+        missedWords: mergedMissed,
+      };
+    }
+
+    if (lineIndex + 1 >= activeLines.length) {
+      finishLevel();
+      return;
+    }
+    loadLine(lineIndex + 1, true);
+  }, [
+    activeLines.length,
+    blankTokens,
+    currentLine,
+    finishLevel,
+    lineIndex,
+    lineTries,
+    loadLine,
+    missedWords,
+    recordWeakLine,
+    skippedChars,
+    skippedCount,
+    typedByWord,
+  ]);
+
   const handleHint = useCallback(() => {
+    // Strictly no hints in Challenge mode
+    if (cinemaMode === 'challenge') return;
     if (!currentLine || !cursor || lineCompletedRef.current || finishedRef.current) return;
     const expected = cursor.token.clean[cursor.charIndex];
     if (!expected) return;
@@ -906,7 +1046,17 @@ export function SceneTypingStage({
       triggerLineCompleted(0);
     }
     focusInput();
-  }, [blankTokens, currentLine, cursor, focusInput, hintsUsed, recordWeakLine, triggerLineCompleted, typedByWord]);
+  }, [
+    blankTokens,
+    cinemaMode,
+    currentLine,
+    cursor,
+    focusInput,
+    hintsUsed,
+    recordWeakLine,
+    triggerLineCompleted,
+    typedByWord,
+  ]);
 
   const handleFlagMistimed = useCallback(async () => {
     if (!currentLine || !onFlagLine || flagBusy || flaggedLines[currentLine.id]) return;
@@ -942,12 +1092,39 @@ export function SceneTypingStage({
     setSavedWordSet(new Set(next.map((w) => w.word.toLowerCase())));
   }, [level.title, selectedWord]);
 
-  // Global keyboard shortcuts
+  // Global keyboard shortcuts: Enter next, Ctrl+R replay, Esc exit (plus Tab replay, Shift+Tab 0.75x, Ctrl+H hint)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        handleTogglePlayPause();
+        pausePlayback('system');
+        onExit();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        handleReplay();
+        return;
+      }
+      if (e.key === 'Enter') {
+        const introActive =
+          curtainPhase === 'tear' || curtainPhase === 'curtain' || curtainPhase === 'countdown';
+        if (introActive) {
+          e.preventDefault();
+          skipIntro();
+          return;
+        }
+        if (!hasStarted) {
+          e.preventDefault();
+          startCinemaShow();
+          return;
+        }
+        if (lineCompletedRef.current) {
+          e.preventDefault();
+          handleNextLine();
+          return;
+        }
+        focusInput();
         return;
       }
       if (e.key === 'Tab') {
@@ -958,12 +1135,19 @@ export function SceneTypingStage({
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
         e.preventDefault();
-        handleHint();
+        if (cinemaMode !== 'challenge') handleHint();
         return;
       }
       if (e.target === hiddenInputRef.current) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === ' ') {
+        const introActive =
+          curtainPhase === 'tear' || curtainPhase === 'curtain' || curtainPhase === 'countdown';
+        if (introActive) {
+          e.preventDefault();
+          skipIntro();
+          return;
+        }
         if (!hasStarted || lineCompletedRef.current) {
           e.preventDefault();
           handleTogglePlayPause();
@@ -977,7 +1161,22 @@ export function SceneTypingStage({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleHint, handleReplay, handleSlowReplay, handleTogglePlayPause, handleTypedChar, hasStarted]);
+  }, [
+    cinemaMode,
+    curtainPhase,
+    focusInput,
+    handleHint,
+    handleNextLine,
+    handleReplay,
+    handleSlowReplay,
+    handleTogglePlayPause,
+    handleTypedChar,
+    hasStarted,
+    onExit,
+    pausePlayback,
+    skipIntro,
+    startCinemaShow,
+  ]);
 
   const handleCinemaModeSwitch = useCallback(
     (nextMode: CinemaMode) => {
@@ -1017,18 +1216,43 @@ export function SceneTypingStage({
     );
   }
 
-  const lightsDimmed = curtainPhase === 'curtain' || curtainPhase === 'countdown';
-  const showCurtainOverlay = curtainPhase === 'curtain' || curtainPhase === 'countdown';
+  const lightsDimmed =
+    curtainPhase === 'tear' || curtainPhase === 'curtain' || curtainPhase === 'countdown';
+  const showIntroOverlay =
+    curtainPhase === 'tear' || curtainPhase === 'curtain' || curtainPhase === 'countdown';
   const isWordSaved = selectedWord ? savedWordSet.has(selectedWord.word.toLowerCase()) : false;
+  const isCompactMobile = Boolean(viewportH && viewportH < 560);
+  const canSkipLine = lineCompleted || lineTries >= 3;
 
   return (
     <div
       className={`fixed inset-0 z-50 flex flex-col overflow-hidden select-none transition-colors duration-500 ${
-        lightsDimmed ? 'bg-[#030509] text-white' : 'bg-[#0A0F1A] text-slate-100'
+        lightsDimmed ? 'bg-[#030509] text-white' : 'bg-[#120709] text-slate-100'
       }`}
       style={viewportH ? { height: `${viewportH}px` } : { height: '100dvh' }}
       onClick={() => focusInput()}
     >
+      <style>{`
+        @keyframes cinemaTearLeft {
+          0% { transform: translateX(0) rotate(0deg); opacity: 1; }
+          100% { transform: translateX(-28%) rotate(-9deg); opacity: 0.92; }
+        }
+        @keyframes cinemaTearRight {
+          0% { transform: translateX(0) rotate(0deg); opacity: 1; }
+          100% { transform: translateX(28%) rotate(7deg); opacity: 0.92; }
+        }
+        @keyframes cinemaComboPop {
+          0% { transform: scale(0.9); }
+          50% { transform: scale(1.08); }
+          100% { transform: scale(1); }
+        }
+        .cinema-tear-left { animation: cinemaTearLeft 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .cinema-tear-right { animation: cinemaTearRight 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .cinema-combo-pop { animation: cinemaComboPop 0.25s ease-out; }
+        @media (prefers-reduced-motion: reduce) {
+          .cinema-tear-left, .cinema-tear-right, .cinema-combo-pop { animation: none !important; }
+        }
+      `}</style>
       {/* Hidden input keeps mobile virtual keyboard responsive */}
       <input
         ref={hiddenInputRef}
@@ -1096,19 +1320,23 @@ export function SceneTypingStage({
         </div>
       </header>
 
-      {/* Main cinema layout: Video pinned above mobile keyboard -> controls -> mode selector -> big subtitles */}
-      <main className="flex-1 min-h-0 flex flex-col items-center px-3 sm:px-6 pb-3 pt-2 gap-2 max-w-5xl w-full mx-auto overflow-hidden">
-        {/* 1. Large 16:9 Cinema Screen — YouTube player & ads are NEVER permanently covered */}
+      {/* Main cinema layout: Video pinned above mobile keyboard -> status/progress dots -> controls -> mode selector -> big subtitles */}
+      <main
+        className={`flex-1 min-h-0 flex flex-col items-center px-3 sm:px-6 pb-2.5 max-w-5xl w-full mx-auto overflow-hidden ${
+          isCompactMobile ? 'pt-1 gap-1' : 'pt-2 gap-2'
+        }`}
+      >
+        {/* 1. Large 16:9 Cinema Screen — YouTube player, controls & ads are NEVER covered once playing */}
         <div
           className="w-full min-w-0 flex items-center justify-center shrink-0"
-          style={{ maxHeight: viewportH && viewportH < 560 ? 'min(42vh, 220px)' : 'min(52dvh, 450px)' }}
+          style={{ maxHeight: isCompactMobile ? 'min(36vh, 190px)' : 'min(48dvh, 420px)' }}
         >
           <div
-            className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-[0_18px_50px_rgba(0,0,0,0.65)] ring-1 ring-white/15 mx-auto"
+            className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-[0_18px_50px_rgba(0,0,0,0.75)] ring-2 ring-amber-500/45 mx-auto"
             style={{
-              maxWidth: viewportH && viewportH < 560
-                ? 'min(100%, calc(min(42vh, 220px) * 16 / 9))'
-                : 'min(100%, calc(min(52dvh, 450px) * 16 / 9))',
+              maxWidth: isCompactMobile
+                ? 'min(100%, calc(min(36vh, 190px) * 16 / 9))'
+                : 'min(100%, calc(min(48dvh, 420px) * 16 / 9))',
             }}
           >
             {level.provider === 'youtube' ? (
@@ -1119,8 +1347,25 @@ export function SceneTypingStage({
                 src={level.videoUrl}
                 playsInline
                 controls
-                preload="metadata"
-                onCanPlay={() => setPlayerReady(true)}
+                preload="auto"
+                onCanPlay={() => {
+                  playerReadyRef.current = true;
+                  setPlayerReady(true);
+                  const pending = pendingPlayAfterReadyRef.current;
+                  if (pending && htmlVideoRef.current) {
+                    pendingPlayAfterReadyRef.current = null;
+                    ignoreEndPauseUntilRef.current = Date.now() + 450;
+                    if (typeof pending.rate === 'number') {
+                      htmlVideoRef.current.playbackRate = pending.rate;
+                    }
+                    htmlVideoRef.current.currentTime = Math.max(0, pending.seekSec);
+                    setCurrentSec(Math.max(0, pending.seekSec));
+                    void htmlVideoRef.current.play().catch(() => {
+                      setIsPlaying(false);
+                      isPlayingRef.current = false;
+                    });
+                  }
+                }}
                 onPlay={() => {
                   setIsPlaying(true);
                   isPlayingRef.current = true;
@@ -1136,22 +1381,21 @@ export function SceneTypingStage({
               />
             )}
 
-            {/* Pre-playback Start button (disappears permanently when show starts) */}
+            {/* Pre-playback Start button (only when opened without auto-intro; disappears permanently when show starts) */}
             {!hasStarted && curtainPhase === 'idle' && !playerError && (
               <button
                 type="button"
-                disabled={!playerReady}
                 onClick={(e) => {
                   e.stopPropagation();
                   startCinemaShow();
                 }}
-                className="absolute inset-0 bg-black/55 hover:bg-black/45 flex flex-col items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:cursor-wait"
+                className="absolute inset-0 bg-black/55 hover:bg-black/45 flex flex-col items-center justify-center gap-2.5 transition-colors cursor-pointer"
               >
                 <span className="w-16 h-16 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center shadow-xl transition-transform hover:scale-105">
                   <Play className="w-7 h-7 fill-slate-950 ml-0.5" />
                 </span>
                 <span className="text-sm font-display font-bold text-white drop-shadow">
-                  {playerReady ? 'Start the Movie' : 'Preparing screen…'}
+                  {playerReady ? 'Start the Movie' : 'Start (loading video…)'}
                 </span>
                 <span className="text-[11px] text-amber-200/90">
                   {level.ageRating} · {activeLines.length} lines
@@ -1159,56 +1403,76 @@ export function SceneTypingStage({
               </button>
             )}
 
-            {/* Temporary Velvet Curtain & 3-2-1 Countdown — unmounts after opening so YouTube/ads are never blocked */}
-            {showCurtainOverlay && (
+            {/* Temporary Ticket-Tear -> Curtain Open -> 3-2-1 Intro — unmounts permanently after ~2s so YouTube/ads are never covered */}
+            {showIntroOverlay && (
               <div
                 onClick={(e) => {
                   e.stopPropagation();
                   skipIntro();
                 }}
-                className="absolute inset-0 z-20 flex items-center justify-center overflow-hidden cursor-pointer"
+                className="absolute inset-0 z-20 flex items-center justify-center overflow-hidden cursor-pointer bg-[#090304]/90"
               >
-                {/* Left curtain panel */}
-                <div
-                  className="absolute inset-y-0 left-0 w-1/2 origin-left bg-gradient-to-r from-[#58111A] via-[#7F1D1D] to-[#450A0A] border-r-2 border-amber-400/40 transition-transform duration-700 ease-out"
-                  style={{ transform: curtainPhase === 'countdown' ? 'scaleX(0)' : 'scaleX(1)' }}
-                />
-                {/* Right curtain panel */}
-                <div
-                  className="absolute inset-y-0 right-0 w-1/2 origin-right bg-gradient-to-l from-[#58111A] via-[#7F1D1D] to-[#450A0A] border-l-2 border-amber-400/40 transition-transform duration-700 ease-out"
-                  style={{ transform: curtainPhase === 'countdown' ? 'scaleX(0)' : 'scaleX(1)' }}
-                />
-                {curtainPhase === 'countdown' ? (
-                  <div className="relative z-10 w-24 h-24 rounded-full border-4 border-amber-400/90 bg-black/75 flex items-center justify-center shadow-2xl">
-                    <span className="font-display font-extrabold text-5xl text-amber-300">{countdownNum}</span>
+                {curtainPhase === 'tear' ? (
+                  <div className="relative flex items-center justify-center px-4">
+                    <div className="flex items-stretch drop-shadow-2xl">
+                      {/* Left perforated stub */}
+                      <div className="cinema-tear-left w-20 sm:w-24 rounded-l-2xl bg-[#F5E4BE] text-stone-900 border-2 border-amber-500 border-r-2 border-r-dashed border-r-amber-800/60 px-2.5 py-4 flex flex-col items-center justify-center">
+                        <span className="text-[9px] font-bold uppercase tracking-widest text-amber-900">Admit</span>
+                        <span className="font-mono-num font-extrabold text-xl text-[#7C111B]">01</span>
+                      </div>
+                      {/* Right ticket body */}
+                      <div className="cinema-tear-right w-44 sm:w-56 rounded-r-2xl bg-[#FFF6DF] text-stone-900 border-2 border-amber-500 border-l-0 px-4 py-4 flex flex-col justify-center">
+                        <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-amber-800">
+                          Now Showing
+                        </span>
+                        <span className="font-display font-extrabold text-sm sm:text-base leading-tight line-clamp-2 mt-0.5">
+                          {level.title}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 ) : (
-                  <span className="relative z-10 px-4 py-1.5 rounded-full bg-black/60 text-amber-200 text-xs font-bold tracking-widest uppercase">
-                    Lights dimming…
-                  </span>
+                  <>
+                    {/* Left velvet curtain panel */}
+                    <div
+                      className="absolute inset-y-0 left-0 w-1/2 origin-left bg-gradient-to-r from-[#58111A] via-[#7F1D1D] to-[#450A0A] border-r-2 border-amber-400/50 transition-transform duration-700 ease-out"
+                      style={{ transform: curtainPhase === 'countdown' ? 'scaleX(0)' : 'scaleX(1)' }}
+                    />
+                    {/* Right velvet curtain panel */}
+                    <div
+                      className="absolute inset-y-0 right-0 w-1/2 origin-right bg-gradient-to-l from-[#58111A] via-[#7F1D1D] to-[#450A0A] border-l-2 border-amber-400/50 transition-transform duration-700 ease-out"
+                      style={{ transform: curtainPhase === 'countdown' ? 'scaleX(0)' : 'scaleX(1)' }}
+                    />
+                    {curtainPhase === 'countdown' ? (
+                      <div className="relative z-10 w-20 h-20 sm:w-24 sm:h-24 rounded-full border-4 border-amber-400/90 bg-black/80 flex items-center justify-center shadow-2xl">
+                        <span className="font-display font-extrabold text-4xl sm:text-5xl text-amber-300">
+                          {countdownNum}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="relative z-10 px-4 py-1.5 rounded-full bg-black/65 text-amber-200 text-xs font-bold tracking-widest uppercase">
+                        Lights dimming…
+                      </span>
+                    )}
+                  </>
                 )}
-              </div>
-            )}
 
-            {/* Subtle buffering pill */}
-            {isBuffering && hasStarted && !playerError && (
-              <div className="pointer-events-none absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/70 text-white/90 text-[10px] font-medium">
-                Buffering…
-              </div>
-            )}
-
-            {/* Non-blocking praise word */}
-            {praiseBurst && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-                <span className="px-4 py-1 rounded-full bg-teal-500/95 text-slate-950 font-display font-extrabold text-sm shadow-lg">
-                  {praiseBurst}
-                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    skipIntro();
+                  }}
+                  className="absolute bottom-3 right-3 z-30 px-3 py-1 rounded-full bg-black/75 hover:bg-black/90 text-amber-200 border border-amber-400/40 text-[11px] font-bold cursor-pointer"
+                >
+                  Skip intro
+                </button>
               </div>
             )}
 
             {/* Embed error with Retry & Back */}
             {playerError && (
-              <div className="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-5 text-center gap-3">
+              <div className="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-5 text-center gap-3 z-30">
                 <AlertTriangle className="w-7 h-7 text-rose-400" />
                 <p className="text-sm font-medium text-rose-200 max-w-sm">{playerError}</p>
                 <div className="flex items-center gap-2.5">
@@ -1228,6 +1492,9 @@ export function SceneTypingStage({
                     onClick={(e) => {
                       e.stopPropagation();
                       setPlayerError('');
+                      setIsBuffering(false);
+                      setPlayerReady(level.provider === 'html5');
+                      playerReadyRef.current = level.provider === 'html5';
                       setYtRetryCount((c) => c + 1);
                     }}
                     className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer"
@@ -1240,23 +1507,63 @@ export function SceneTypingStage({
           </div>
         </div>
 
-        {/* 2. Slim progress bar + quiet stats */}
+        {/* 2. Outside-the-video status strip + Progress Dots per line */}
         <div className="w-full max-w-3xl shrink-0 space-y-1">
-          <div className="h-1 w-full rounded-full bg-white/15 overflow-hidden">
-            <div className="h-full bg-amber-400 transition-all duration-300" style={{ width: `${progressPct}%` }} />
-          </div>
-          <div className="flex items-center justify-between text-[11px] font-mono-num text-slate-400 px-0.5">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num text-slate-400 px-0.5 min-h-[18px]">
             <span>
               Line {lineIndex + 1} / {activeLines.length}
             </span>
-            <span>{liveWpm} WPM · {liveAccuracy}%</span>
+            <div className="flex items-center gap-2">
+              {isBuffering && hasStarted && !playerError && (
+                <span className="px-2 py-0.5 rounded-full bg-white/10 text-amber-200 text-[10px] font-sans font-semibold">
+                  Buffering…
+                </span>
+              )}
+              {praiseBurst && (
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/95 text-slate-950 font-display font-extrabold text-[10px] shadow">
+                  {praiseBurst}
+                </span>
+              )}
+              {!praiseBurst && !(isBuffering && hasStarted && !playerError) && (
+                <span>{liveWpm} WPM · {liveAccuracy}%</span>
+              )}
+            </div>
             <span>
               {formatClockSec(elapsedDisplaySec)} / {formatClockSec(totalDurationSec)}
             </span>
           </div>
+
+          {/* Progress dots per line */}
+          <div
+            className="flex items-center justify-center gap-1.5 overflow-x-auto py-0.5 px-1"
+            role="list"
+            aria-label="Line progress"
+          >
+            {activeLines.map((ln, idx) => {
+              const isCurrent = idx === lineIndex;
+              const isSkipped = skippedLinesSet.includes(idx);
+              const isDone = completedLinesSet.includes(idx) || idx < lineIndex;
+              return (
+                <span
+                  key={ln.id || idx}
+                  role="listitem"
+                  aria-label={`Line ${idx + 1}: ${isCurrent ? 'current' : isSkipped ? 'skipped' : isDone ? 'done' : 'upcoming'}`}
+                  className={`shrink-0 rounded-full transition-all ${
+                    isCurrent
+                      ? 'w-5 h-2 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.7)]'
+                      : isSkipped
+                        ? 'w-2 h-2 bg-rose-400/90'
+                        : isDone
+                          ? 'w-2 h-2 bg-emerald-400'
+                          : 'w-2 h-2 bg-white/20'
+                  }`}
+                />
+              );
+            })}
+          </div>
         </div>
 
-        {/* 3. Playback controls + 5 Cinema mode selector strip */}
+        {/* 3. Playback controls */}
         <div
           className="w-full max-w-3xl flex flex-wrap items-center justify-center gap-1.5 shrink-0"
           onClick={(e) => {
@@ -1285,18 +1592,35 @@ export function SceneTypingStage({
 
           <button
             type="button"
-            onClick={handleNextLine}
-            aria-label="Next line"
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+            disabled={!canSkipLine}
+            onClick={lineCompleted ? handleNextLine : handleSkipLine}
+            aria-label={lineCompleted ? 'Next line' : canSkipLine ? 'Skip line' : `Skip locked (${lineTries} of 3 tries)`}
+            title={
+              lineCompleted
+                ? 'Next line (Enter)'
+                : canSkipLine
+                  ? 'Skip this line'
+                  : `Skip unlocks after 3 tries (${lineTries}/3)`
+            }
+            className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold transition-colors ${
+              lineCompleted
+                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
+                : canSkipLine
+                  ? 'bg-rose-500/25 hover:bg-rose-500/35 text-rose-200 cursor-pointer'
+                  : 'bg-white/5 text-slate-500 cursor-not-allowed'
+            }`}
           >
-            <ChevronRight className="w-4 h-4" />
+            {lineCompleted ? <ChevronRight className="w-3.5 h-3.5" /> : <SkipForward className="w-3.5 h-3.5" />}
+            <span>
+              {lineCompleted ? 'Next' : canSkipLine ? 'Skip' : `Skip (${Math.min(3, lineTries)}/3)`}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={handleReplay}
             aria-label="Replay line"
-            title="Replay line (Tab)"
+            title="Replay line (Ctrl+R)"
             className="h-8 px-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -1315,15 +1639,18 @@ export function SceneTypingStage({
             <span>0.75×</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleHint}
-            aria-label="Hint letter"
-            title="Hint (Ctrl+H)"
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-amber-300 flex items-center justify-center cursor-pointer"
-          >
-            <Lightbulb className="w-3.5 h-3.5" />
-          </button>
+          {/* Hint button hidden completely in Challenge mode */}
+          {cinemaMode !== 'challenge' && (
+            <button
+              type="button"
+              onClick={handleHint}
+              aria-label="Hint letter"
+              title="Hint (Ctrl+H)"
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-amber-300 flex items-center justify-center cursor-pointer"
+            >
+              <Lightbulb className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <span className="h-4 w-px bg-white/15 mx-0.5 hidden sm:inline-block" />
 
@@ -1380,15 +1707,29 @@ export function SceneTypingStage({
           ))}
         </div>
 
-        {/* 4. Big Current-Line Subtitles + Faint Next Line + Word Tap Help */}
+        {/* 4. Faint Previous Line + Large Current Line + Faint Next Line + Word Tap Help */}
         <div
-          className="flex-1 min-h-0 w-full max-w-4xl flex flex-col items-center justify-center gap-2 px-1 overflow-y-auto"
+          className={`flex-1 min-h-0 w-full max-w-4xl flex flex-col items-center justify-center px-1 overflow-y-auto ${
+            isCompactMobile ? 'gap-1' : 'gap-2'
+          }`}
           onClick={(e) => {
             e.stopPropagation();
             focusInput();
           }}
         >
-          <div className="flex flex-wrap items-baseline justify-center gap-x-2.5 gap-y-2 text-center font-mono text-xl sm:text-2xl md:text-[28px] leading-[1.55]">
+          {/* Faint previous line */}
+          {prevLine && !isCompactMobile && (
+            <p className="text-xs sm:text-sm text-slate-400/35 text-center max-w-3xl truncate px-3">
+              {prevLine.text}
+            </p>
+          )}
+
+          {/* Current line LARGE — letters turn GREEN when right, RED flash when wrong */}
+          <div
+            className={`flex flex-wrap items-baseline justify-center gap-x-2.5 gap-y-1.5 text-center font-mono leading-[1.5] ${
+              isCompactMobile ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl md:text-[30px]'
+            }`}
+          >
             {tokens.map((tok) => {
               if (!tok.isBlank) {
                 return (
@@ -1397,9 +1738,15 @@ export function SceneTypingStage({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleWordTap(tok.raw);
+                      if (cinemaMode !== 'challenge' || lineCompleted) {
+                        handleWordTap(tok.raw);
+                      }
                     }}
-                    className="whitespace-nowrap text-white font-semibold hover:text-amber-300 hover:underline decoration-amber-400/70 underline-offset-4 cursor-pointer transition-colors"
+                    className={`whitespace-nowrap text-white font-semibold underline-offset-4 transition-colors ${
+                      cinemaMode !== 'challenge' || lineCompleted
+                        ? 'hover:text-amber-300 hover:underline decoration-amber-400/70 cursor-pointer'
+                        : 'cursor-default'
+                    }`}
                   >
                     {tok.raw}
                   </button>
@@ -1419,7 +1766,7 @@ export function SceneTypingStage({
                     focusInput();
                   }}
                   className={`inline-flex items-baseline whitespace-nowrap cursor-pointer ${
-                    wordFinished ? 'border-b border-teal-400/80' : ''
+                    wordFinished ? 'border-b border-emerald-400/70' : ''
                   } ${isShaking ? 'animate-[shake_0.28s_ease-in-out]' : ''}`}
                 >
                   {tok.prefixPunct && <span className="text-slate-400">{tok.prefixPunct}</span>}
@@ -1428,20 +1775,20 @@ export function SceneTypingStage({
                       const isFilled = cIdx < typed.length;
                       const isCurrent = cursor?.wordIndex === tok.wordIndex && cursor?.charIndex === cIdx;
                       const isWrong = wrongFlashKey === `${tok.wordIndex}:${cIdx}`;
-                      const showGhost = cinemaMode === 'type_along' || (cinemaMode !== 'challenge' && !isFilled);
+                      const showGhost = cinemaMode === 'type_along';
                       return (
                         <span
                           key={cIdx}
                           className={`inline-flex items-center justify-center min-w-[0.9ch] rounded-sm transition-colors ${
                             isWrong
-                              ? 'bg-rose-500/25 text-rose-300'
+                              ? 'bg-rose-500/30 text-rose-400 font-bold'
                               : isFilled
-                                ? 'text-amber-300 font-bold'
+                                ? 'text-emerald-400 font-bold'
                                 : isCurrent
-                                  ? 'bg-teal-400/25 text-white underline decoration-teal-400 decoration-2 underline-offset-4'
+                                  ? 'bg-amber-400/25 text-white underline decoration-amber-400 decoration-2 underline-offset-4'
                                   : cinemaMode === 'type_along'
-                                    ? 'text-slate-300/85'
-                                    : 'text-slate-500/80'
+                                    ? 'text-slate-300/80'
+                                    : 'text-slate-500/85'
                           }`}
                         >
                           {isFilled ? typed[cIdx] : showGhost ? ch : '·'}
@@ -1455,43 +1802,57 @@ export function SceneTypingStage({
             })}
           </div>
 
-          {/* Always-visible typing box (taps focus the active keyboard input on phone & desktop) */}
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              hiddenInputRef.current?.focus({ preventScroll: true });
-            }}
-            className="w-full max-w-md rounded-xl bg-white/10 border border-white/20 hover:border-teal-400/70 px-3.5 py-2 flex items-center justify-between gap-2 cursor-text shrink-0"
-            role="button"
-            tabIndex={0}
-            aria-label="Tap to type letters"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
+          {/* Always-visible typing box + live combo counter badge */}
+          <div className="w-full max-w-md flex items-center gap-2 shrink-0">
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
                 hiddenInputRef.current?.focus({ preventScroll: true });
-              }
-            }}
-          >
-            <span className="font-mono text-xs sm:text-sm text-slate-200 truncate">
-              {lineCompleted
-                ? 'Line complete!'
-                : cursor
-                  ? `Next letter: ${cinemaMode === 'challenge' ? '?' : cursor.token.clean[cursor.charIndex]?.toUpperCase() || ''}`
-                  : 'Tap here to type'}
-            </span>
-            <span className="text-[11px] font-bold text-teal-300 shrink-0">
-              {cursor ? 'Type' : '✓'}
-            </span>
+              }}
+              className="flex-1 min-w-0 rounded-xl bg-white/10 border border-white/20 hover:border-amber-400/70 px-3.5 py-2 flex items-center justify-between gap-2 cursor-text"
+              role="button"
+              tabIndex={0}
+              aria-label="Tap to type letters"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  hiddenInputRef.current?.focus({ preventScroll: true });
+                }
+              }}
+            >
+              <span className="font-mono text-xs sm:text-sm text-slate-200 truncate">
+                {lineCompleted
+                  ? 'Line complete! Press Enter'
+                  : cursor
+                    ? cinemaMode === 'challenge'
+                      ? 'Listen & type'
+                      : `Next letter: ${cursor.token.clean[cursor.charIndex]?.toUpperCase() || ''}`
+                    : 'Tap here to type'}
+              </span>
+              <span className="text-[11px] font-bold text-amber-300 shrink-0">
+                {cursor ? 'Type' : '✓'}
+              </span>
+            </div>
+
+            {combo >= 2 && (
+              <span
+                key={combo}
+                className="cinema-combo-pop shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-300 font-mono-num text-xs font-extrabold"
+                aria-label={`${combo} combo`}
+              >
+                {combo}×
+              </span>
+            )}
           </div>
 
           {/* Faint next line directly beneath */}
           {nextLine && (
-            <p className="text-sm sm:text-base text-slate-400/45 text-center max-w-3xl truncate px-3">
-              Next: {nextLine.text}
+            <p className="text-xs sm:text-sm text-slate-400/40 text-center max-w-3xl truncate px-3">
+              {nextLine.text}
             </p>
           )}
 
-          {/* Optional translation / speak feedback / tap hint */}
+          {/* Optional translation (Challenge keeps it hidden until line completion) */}
           {activeTranslation && (
             <p className="text-xs sm:text-sm text-teal-200/80 text-center max-w-2xl px-2">
               {activeTranslation}
@@ -1499,11 +1860,11 @@ export function SceneTypingStage({
           )}
           {!selectedWord && waitingAtEnd && !lineCompleted && (
             <p className="text-xs text-amber-300/90 text-center">
-              Paused at line end — type the glowing letters to continue.
+              Paused at line end — type the line to continue.
             </p>
           )}
 
-          {/* Inline Word Meaning + Tamil Help + Save Word card (never covers video!) */}
+          {/* Inline Word Meaning + Tamil Help + Save to My Words card (never covers video!) */}
           {selectedWord && (
             <div
               onClick={(e) => e.stopPropagation()}
@@ -1518,14 +1879,15 @@ export function SceneTypingStage({
                 <button
                   type="button"
                   onClick={handleSaveSelectedWord}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                     isWordSaved
-                      ? 'bg-teal-500/25 text-teal-200'
+                      ? 'bg-emerald-500/25 text-emerald-200'
                       : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
                   }`}
                 >
                   {isWordSaved ? <BookmarkCheck className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
-                  {isWordSaved ? 'Saved' : 'Save'}
+                  <span className="sm:hidden">{isWordSaved ? 'Saved' : 'Save'}</span>
+                  <span className="hidden sm:inline">{isWordSaved ? 'Saved to My Words' : 'Save to My Words'}</span>
                 </button>
                 <button
                   type="button"
@@ -1539,9 +1901,10 @@ export function SceneTypingStage({
             </div>
           )}
 
-          {!selectedWord && (
+          {!selectedWord && !isCompactMobile && (
             <p className="hidden md:block text-[10px] text-slate-500 tracking-wide pt-0.5">
-              Tap any word for meaning &amp; Tamil · Tab replay · Shift+Tab 0.75× · Esc pause · Ctrl+H hint
+              Tap a word for meaning &amp; Tamil · Enter next · Ctrl+R replay · Shift+Tab 0.75× · Esc exit
+              {cinemaMode !== 'challenge' ? ' · Ctrl+H hint' : ''}
             </p>
           )}
         </div>

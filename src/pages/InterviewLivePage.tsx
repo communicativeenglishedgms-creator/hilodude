@@ -362,8 +362,11 @@ export function InterviewLivePage() {
             setActivity('speaking');
           },
           onEnd: finishSpeakingUi,
-          onFallback: () => {
-            // Fall back cleanly to browser backup voice when Kokoro fails/unavailable
+          onFallback: (reason) => {
+            setVoiceNotice({
+              reason: reason || 'kokoro_unavailable',
+              message: 'Using backup voice while Ananya’s local voice is unavailable.',
+            });
             speakWithBrowserOrFish();
           },
         });
@@ -476,6 +479,7 @@ export function InterviewLivePage() {
     })();
 
     return () => {
+      KokoroTtsService.stop();
       SpeechService.stopSpeaking();
       SpeechService.stopListening();
       if (autoSubmitTimerRef.current) {

@@ -59,12 +59,16 @@ export function loadYouTubeIframeApi(): Promise<boolean> {
 
   ytLoadPromise = new Promise((resolve) => {
     const existing = document.querySelector('script[data-yt-iframe-api="1"]');
-    const timeout = window.setTimeout(() => resolve(Boolean(window.YT?.Player)), 9000);
+    const finish = (ok: boolean) => {
+      if (!ok) ytLoadPromise = null;
+      resolve(ok);
+    };
+    const timeout = window.setTimeout(() => finish(Boolean(window.YT?.Player)), 9000);
     const prev = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       window.clearTimeout(timeout);
       prev?.();
-      resolve(Boolean(window.YT?.Player));
+      finish(Boolean(window.YT?.Player));
     };
     if (!existing) {
       const s = document.createElement('script');
@@ -73,7 +77,8 @@ export function loadYouTubeIframeApi(): Promise<boolean> {
       s.setAttribute('data-yt-iframe-api', '1');
       s.onerror = () => {
         window.clearTimeout(timeout);
-        resolve(false);
+        s.remove();
+        finish(false);
       };
       document.head.appendChild(s);
     }
