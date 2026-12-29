@@ -22,10 +22,10 @@ export interface SpringPose {
   eyeY: SpringChannel;
   blink: SpringChannel;
   happySquint: SpringChannel;
-  wingLRot: SpringChannel;
-  wingLY: SpringChannel;
-  wingRRot: SpringChannel;
-  wingRY: SpringChannel;
+  armLRot: SpringChannel;
+  armLY: SpringChannel;
+  armRRot: SpringChannel;
+  armRY: SpringChannel;
   glassesY: SpringChannel;
   cupLift: SpringChannel;
   ruffle: SpringChannel;
@@ -53,6 +53,29 @@ export const SIX_MOUTH_TARGETS: Record<MouthBeakShape, MouthTarget> = {
   wide: { open: 1.0, spread: 0.92, round: 0.08, upperLift: 0.34 },
 };
 
+/** Strict joint limits so limbs never cross the chest or face and never dislocate. */
+export const JOINT_LIMITS = {
+  headX: [-8, 8] as const,
+  headY: [-8, 9] as const,
+  headRot: [-10, 10] as const,
+  bodyLean: [-3, 3] as const,
+  bodyScaleY: [0.97, 1.04] as const,
+  earRot: [-9, 9] as const,
+  armLRot: [-18, 10] as const,
+  armRRot: [-10, 18] as const,
+  armY: [-14, 6] as const,
+  glassesY: [-7, 2] as const,
+  tailWag: [-16, 16] as const,
+  trunkRot: [-14, 14] as const,
+  eyeX: [-8, 8] as const,
+  eyeY: [-6, 6] as const,
+} as const;
+
+export function clamp(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return 0;
+  return Math.max(min, Math.min(max, val));
+}
+
 function ch(initial = 0): SpringChannel {
   return { value: initial, velocity: 0 };
 }
@@ -75,10 +98,10 @@ export function createInitialSpringPose(): SpringPose {
     eyeY: ch(0),
     blink: ch(0),
     happySquint: ch(0),
-    wingLRot: ch(0),
-    wingLY: ch(0),
-    wingRRot: ch(0),
-    wingRY: ch(0),
+    armLRot: ch(0),
+    armLY: ch(0),
+    armRRot: ch(0),
+    armRY: ch(0),
     glassesY: ch(0),
     cupLift: ch(0),
     ruffle: ch(0),
@@ -92,8 +115,8 @@ export function createInitialSpringPose(): SpringPose {
 }
 
 /**
- * Critically-damped-friendly spring integrator. Blends smoothly from the
- * current position & velocity so state changes never snap.
+ * Critically-damped spring integrator. Blends smoothly from the current
+ * position & velocity and returns to exact rest without snaps or NaN.
  */
 export function stepSpring(
   channel: SpringChannel,
@@ -107,21 +130,61 @@ export function stepSpring(
   const accel = force - channel.velocity * damping;
   channel.velocity += accel * safeDt;
   channel.value += channel.velocity * safeDt;
+  if (!Number.isFinite(channel.value) || !Number.isFinite(channel.velocity)) {
+    channel.value = target;
+    channel.velocity = 0;
+  }
   return channel.value;
 }
 
 /**
- * Picks a random idle habit that is never the exact same habit twice in a row.
+ * Strict state priority resolver: speaking > listening > thinking > idle.
+ * Guarantees only one active animation state can ever run at a time.
+ */
+export function resolveActiveState(flags: {
+  isSpeaking: boolean;
+  isListening: boolean;
+  isThinking: boolean;
+  requested?: InterviewState;
+}): InterviewState {
+  if (flags.isSpeaking) {
+    if (flags.requested === 'greeting' || flags.requested === 'goodbye' || flags.requested === 'happy' || flags.requested === 'encouraging') {
+      return flags.requested;
+    }
+    return 'speaking';
+  }
+  if (flags.isListening) return 'listening';
+  if (flags.isThinking) return 'thinking';
+  if (
+    flags.requested === 'greeting' ||
+    flags.requested === 'goodbye' ||
+    flags.requested === 'happy' ||
+    flags.requested === 'encouraging'
+  ) {
+    return flags.requested;
+  }
+  return 'idle';
+}
+
+/**
+ * Picks one random idle habit that is never the same habit twice in a row.
  */
 export function pickNextIdleHabit(
   allowed: ReadonlyArray<IdleHabit>,
   previous: IdleHabit | null,
   rng: () => number = Math.random
 ): IdleHabit {
-  const pool = allowed.length > 1 ? allowed.filter((h) => h !== previous) : [...allowed];
+  const nonBreath = allowed.filter((h) => h !== 'breathe');
+  const source = nonBreath.length > 0 ? nonBreath : allowed;
+  const pool = source.length > 1 ? source.filter((h) => h !== previous) : [...source];
   if (pool.length === 0) return 'breathe';
   const idx = Math.floor(rng() * pool.length) % pool.length;
   return pool[idx];
+}
+
+/** Idle pause duration strictly between 3.0s and 8.0s. */
+export function nextIdlePauseSeconds(rng: () => number = Math.random): number {
+  return 3 + clamp(rng(), 0, 1) * 5;
 }
 
 export interface TargetPose {
@@ -140,10 +203,10 @@ export interface TargetPose {
   eyeX: number;
   eyeY: number;
   happySquint: number;
-  wingLRot: number;
-  wingLY: number;
-  wingRRot: number;
-  wingRY: number;
+  armLRot: number;
+  armLY: number;
+  armRRot: number;
+  armRY: number;
   glassesY: number;
   cupLift: number;
   ruffle: number;
@@ -163,18 +226,19 @@ export function computeTargetPose(params: {
   glanceY: number;
 }): TargetPose {
   const { state, habit, habitProgress, t, isVoiced, mouthOpenAmt, glanceX, glanceY } = params;
-  const env = Math.sin(Math.min(1, Math.max(0, habitProgress)) * Math.PI);
-  const breath = Math.sin(t * 1.48);
+  const env = Math.sin(clamp(habitProgress, 0, 1) * Math.PI);
+  const breath = Math.sin(t * 1.42);
 
+  // Resting pose: both arms smoothly resting on desk with hands clasped together in front of desk edge
   const p: TargetPose = {
-    breathY: breath * 2.8,
-    bodyScaleY: 1 + breath * 0.011,
+    breathY: breath * 2.4,
+    bodyScaleY: 1 + breath * 0.009,
     bodyLean: 0,
-    headX: Math.sin(t * 0.52) * 1.6,
-    headY: breath * 1.6,
-    headRot: Math.sin(t * 0.39) * 1.3,
-    earL: Math.sin(t * 0.8) * 1.5,
-    earR: -Math.sin(t * 0.8) * 1.5,
+    headX: Math.sin(t * 0.48) * 1.2,
+    headY: breath * 1.4,
+    headRot: Math.sin(t * 0.36) * 1.1,
+    earL: Math.sin(t * 0.72) * 1.4,
+    earR: -Math.sin(t * 0.72) * 1.4,
     browL: 0,
     browR: 0,
     browTiltL: 0,
@@ -182,176 +246,220 @@ export function computeTargetPose(params: {
     eyeX: glanceX,
     eyeY: glanceY,
     happySquint: 0,
-    wingLRot: Math.sin(t * 1.05) * 1.5,
-    wingLY: 0,
-    wingRRot: -Math.sin(t * 1.05) * 1.5,
-    wingRY: 0,
+    armLRot: 0,
+    armLY: 0,
+    armRRot: 0,
+    armRY: 0,
     glassesY: 0,
     cupLift: 0,
     ruffle: 0,
-    tailWag: Math.sin(t * 1.6) * 4,
-    trunkRot: Math.sin(t * 1.1) * 3,
+    tailWag: Math.sin(t * 1.5) * 3.5,
+    trunkRot: Math.sin(t * 1.0) * 2.5,
     showQuill: false,
   };
 
   if (state === 'idle') {
     if (habit === 'tilt') {
-      p.headRot += env * 7.8;
-      p.headX += env * 4;
-      p.earL -= env * 4;
-      p.earR += env * 5;
-      p.browL -= env * 2.5;
+      p.headRot += env * 7.2;
+      p.headX += env * 3.5;
+      p.earL -= env * 3.8;
+      p.earR += env * 4.2;
+      p.browL -= env * 2.0;
     } else if (habit === 'ruffle') {
       const shake = Math.sin(habitProgress * Math.PI * 6) * env;
-      p.ruffle = Math.abs(shake);
-      p.headRot += shake * 6.5;
-      p.bodyScaleY += env * 0.024;
-      p.wingLRot -= Math.abs(shake) * 14;
-      p.wingRRot += Math.abs(shake) * 14;
-      p.earL += shake * 8;
-      p.earR -= shake * 8;
+      p.ruffle = Math.abs(shake) * 0.65;
+      p.headRot += shake * 5.2;
+      p.bodyScaleY += env * 0.018;
+      p.armLRot = -Math.abs(shake) * 5;
+      p.armRRot = Math.abs(shake) * 5;
+      p.earL += shake * 6;
+      p.earR -= shake * 6;
     } else if (habit === 'adjust_glasses') {
-      p.wingLRot = -68 * env;
-      p.wingLY = -22 * env;
-      p.glassesY = -5 * Math.sin(habitProgress * Math.PI * 2) * env;
-      p.headY += 2 * env;
-      p.browL -= 2.5 * env;
-      p.browR -= 2.5 * env;
+      // Subtle elbow lift kept safely on desk side — never crosses face or chest
+      p.armLRot = -11 * env;
+      p.armLY = -7 * env;
+      p.glassesY = -4.5 * Math.sin(habitProgress * Math.PI * 2) * env;
+      p.headY += 1.5 * env;
+      p.browL -= 2.0 * env;
+      p.browR -= 2.0 * env;
     } else if (habit === 'sip_tea') {
-      p.cupLift = env;
-      p.wingRRot = 52 * env;
-      p.wingRY = -18 * env;
-      p.headRot -= 5 * env;
-      p.headY += 8 * env;
-      p.happySquint = 0.35 * env;
-      p.trunkRot = -18 * env;
+      p.cupLift = env * 0.52;
+      p.armRRot = 9 * env;
+      p.armRY = -6 * env;
+      p.headRot -= 4.2 * env;
+      p.headY += 5 * env;
+      p.happySquint = 0.3 * env;
+      p.trunkRot = -9 * env;
     } else if (habit === 'write') {
       p.showQuill = env > 0.15;
-      p.wingRRot = 24 * env + Math.sin(t * 8.5) * 3.5 * env;
-      p.headY += 7 * env;
-      p.headRot += 3.8 * env;
-      p.eyeY = 5.5 * env;
-      p.bodyLean = 1.4 * env;
+      p.armRRot = 7 * env;
+      p.headY += 5.5 * env;
+      p.headRot += 3.2 * env;
+      p.eyeY = 4.5 * env;
+      p.bodyLean = 1.1 * env;
     } else if (habit === 'stretch') {
-      p.wingLRot = -52 * env;
-      p.wingRRot = 52 * env;
-      p.wingLY = -12 * env;
-      p.wingRY = -12 * env;
-      p.bodyScaleY += 0.032 * env;
-      p.headY -= 6 * env;
-      p.happySquint = 0.42 * env;
-      p.browL -= 4 * env;
-      p.browR -= 4 * env;
+      p.armLRot = -10 * env;
+      p.armRRot = 10 * env;
+      p.armLY = -4 * env;
+      p.armRY = -4 * env;
+      p.bodyScaleY += 0.022 * env;
+      p.headY -= 4.5 * env;
+      p.happySquint = 0.35 * env;
+      p.browL -= 3.2 * env;
+      p.browR -= 3.2 * env;
     }
-    return p;
-  }
-
-  if (state === 'greeting') {
-    p.breathY -= 3;
-    p.headRot = -3.8 + Math.sin(t * 3.2) * 2.5;
-    p.headY += Math.sin(t * 3.8) * 3;
-    p.browL = -6.5;
-    p.browR = -6.5;
-    p.browTiltL = -5;
-    p.browTiltR = 5;
-    p.happySquint = 0.3;
-    p.wingLRot = -68 + Math.sin(t * 6.8) * 18;
-    p.wingLY = -12;
-    p.earL = -6;
-    p.earR = 6;
-    p.tailWag = Math.sin(t * 7.5) * 15;
-    p.trunkRot = -24 + Math.sin(t * 4.5) * 10;
+  } else if (state === 'greeting') {
+    p.breathY -= 2.2;
+    p.headRot = -3.2 + Math.sin(t * 2.8) * 2.0;
+    p.headY += Math.sin(t * 3.2) * 2.2;
+    p.browL = -5.5;
+    p.browR = -5.5;
+    p.browTiltL = -4;
+    p.browTiltR = 4;
+    p.happySquint = 0.28;
+    p.armLRot = -12 + Math.sin(t * 5.2) * 4;
+    p.armLY = -6;
+    p.earL = -5;
+    p.earR = 5;
+    p.tailWag = Math.sin(t * 6.0) * 12;
+    p.trunkRot = -10 + Math.sin(t * 3.6) * 4;
   } else if (state === 'speaking') {
-    const energy = isVoiced ? Math.max(0.28, mouthOpenAmt) : 0;
+    const energy = isVoiced ? clamp(mouthOpenAmt, 0.25, 1) : 0;
     if (isVoiced) {
-      p.headRot = Math.sin(t * 3.5) * (2.8 + energy * 2.2);
-      p.headY += Math.sin(t * 5.6) * (2 + energy * 2.4);
-      p.wingLRot = -22 - Math.sin(t * 3.1) * 12 * energy;
-      p.wingRRot = 14 + Math.cos(t * 2.8) * 9 * energy;
-      p.browL = -3.8 * energy;
-      p.browR = -3.8 * energy;
-      p.tailWag = Math.sin(t * 4.2) * 9 * energy;
-      p.trunkRot = -10 * energy + Math.sin(t * 3.6) * 6 * energy;
+      p.headRot = Math.sin(t * 3.2) * (2.4 + energy * 2.0);
+      p.headY += Math.sin(t * 5.0) * (1.8 + energy * 2.0);
+      // Subtle grounded hand emphasis on the desk — never crosses face/chest
+      p.armLRot = -3 - Math.sin(t * 3.0) * 4 * energy;
+      p.armRRot = 3 + Math.cos(t * 2.7) * 4 * energy;
+      p.armLY = -3 * energy;
+      p.armRY = -3 * energy;
+      p.browL = -3.2 * energy;
+      p.browR = -3.2 * energy;
+      p.tailWag = Math.sin(t * 3.8) * 7 * energy;
+      p.trunkRot = -6 * energy + Math.sin(t * 3.2) * 4 * energy;
     }
   } else if (state === 'listening') {
-    p.bodyLean = 2.0;
-    p.bodyScaleY += 0.016;
-    p.breathY += 8;
-    p.headY += 7 + Math.max(0, Math.sin(t * 2.1)) * 4.5;
-    p.headRot = -5.5 + Math.sin(t * 1.45) * 1.4;
-    p.browL = -3;
-    p.browR = -3;
+    p.bodyLean = 1.6;
+    p.bodyScaleY += 0.012;
+    p.breathY += 5;
+    p.headY += 5 + Math.max(0, Math.sin(t * 1.9)) * 3.5;
+    p.headRot = -4.2 + Math.sin(t * 1.3) * 1.2;
+    p.browL = -2.5;
+    p.browR = -2.5;
     p.happySquint = 0.14;
-    p.wingLRot = 4;
-    p.wingRRot = 24 + Math.sin(t * 7.2) * 3.8;
+    p.armRRot = 5 * Math.sin(t * 5.2);
     p.showQuill = true;
     p.eyeX = 0;
     p.eyeY = 1;
   } else if (state === 'thinking') {
-    p.headRot = 7.2 + Math.sin(t * 0.9) * 1.2;
-    p.headX = 5;
-    p.headY -= 2;
-    p.browL = -5.5;
-    p.browR = 4.5;
-    p.browTiltL = -8;
-    p.browTiltR = -9;
-    p.earL = 5;
-    p.earR = -7;
-    p.eyeX = 6.5;
-    p.eyeY = -6.0;
-    p.wingLRot = -34;
-    p.wingLY = -12;
+    p.headRot = 6.2 + Math.sin(t * 0.85) * 1.1;
+    p.headX = 4.2;
+    p.headY -= 1.8;
+    p.browL = -4.5;
+    p.browR = 3.8;
+    p.browTiltL = -7;
+    p.browTiltR = -8;
+    p.earL = 4.5;
+    p.earR = -6;
+    p.eyeX = 5.5;
+    p.eyeY = -4.8;
+    p.armLRot = -6;
+    p.armLY = -3;
   } else if (state === 'happy') {
-    p.headY += Math.sin(t * 6.2) * 5;
-    p.headRot = Math.sin(t * 3.1) * 4;
-    p.bodyScaleY += 0.025 + Math.sin(t * 6.2) * 0.012;
-    p.browL = -8;
-    p.browR = -8;
-    p.happySquint = 0.72;
-    p.wingLRot = -32 + Math.sin(t * 5.2) * 8;
-    p.wingRRot = 32 - Math.sin(t * 5.2) * 8;
-    p.tailWag = Math.sin(t * 9.5) * 20;
-    p.trunkRot = -28 + Math.sin(t * 5) * 9;
-  } else if (state === 'encouraging') {
-    p.headY += Math.sin(t * 4.4) * 3.8;
-    p.headRot = Math.sin(t * 2.2) * 2.6;
+    p.headY += Math.sin(t * 5.4) * 3.8;
+    p.headRot = Math.sin(t * 2.8) * 3.2;
+    p.bodyScaleY += 0.018 + Math.sin(t * 5.4) * 0.009;
     p.browL = -6.5;
     p.browR = -6.5;
-    p.browTiltL = -5;
-    p.browTiltR = 5;
-    p.happySquint = 0.56;
-    p.wingLRot = -16 + Math.sin(t * 3.4) * 5;
-    p.wingRRot = 16 - Math.sin(t * 3.4) * 5;
-    p.tailWag = Math.sin(t * 6) * 14;
+    p.happySquint = 0.68;
+    p.armLRot = -7;
+    p.armRRot = 7;
+    p.tailWag = Math.sin(t * 7.5) * 14;
+    p.trunkRot = -11 + Math.sin(t * 4.2) * 3;
+  } else if (state === 'encouraging') {
+    p.headY += Math.sin(t * 4.0) * 3.2;
+    p.headRot = Math.sin(t * 2.0) * 2.2;
+    p.browL = -5.2;
+    p.browR = -5.2;
+    p.browTiltL = -4;
+    p.browTiltR = 4;
+    p.happySquint = 0.52;
+    p.armLRot = -4;
+    p.armRRot = 4;
+    p.tailWag = Math.sin(t * 5.2) * 11;
   } else if (state === 'goodbye') {
-    p.headRot = 3.5 + Math.sin(t * 1.9) * 2.2;
-    p.headY += Math.sin(t * 1.9) * 3.5;
-    p.browL = -3.5;
-    p.browR = -3.5;
-    p.happySquint = 0.36;
-    p.wingLRot = -60 + Math.sin(t * 3.6) * 16;
-    p.wingLY = -10;
-    p.trunkRot = -16 + Math.sin(t * 2.8) * 9;
+    p.headRot = 3.0 + Math.sin(t * 1.8) * 1.8;
+    p.headY += Math.sin(t * 1.8) * 2.8;
+    p.browL = -3.0;
+    p.browR = -3.0;
+    p.happySquint = 0.34;
+    p.armLRot = -12 + Math.sin(t * 3.4) * 4;
+    p.armLY = -6;
+    p.trunkRot = -8 + Math.sin(t * 2.6) * 5;
   }
+
+  // Enforce strict joint limits across all states
+  p.bodyLean = clamp(p.bodyLean, JOINT_LIMITS.bodyLean[0], JOINT_LIMITS.bodyLean[1]);
+  p.bodyScaleY = clamp(p.bodyScaleY, JOINT_LIMITS.bodyScaleY[0], JOINT_LIMITS.bodyScaleY[1]);
+  p.headX = clamp(p.headX, JOINT_LIMITS.headX[0], JOINT_LIMITS.headX[1]);
+  p.headY = clamp(p.headY, JOINT_LIMITS.headY[0], JOINT_LIMITS.headY[1]);
+  p.headRot = clamp(p.headRot, JOINT_LIMITS.headRot[0], JOINT_LIMITS.headRot[1]);
+  p.earL = clamp(p.earL, JOINT_LIMITS.earRot[0], JOINT_LIMITS.earRot[1]);
+  p.earR = clamp(p.earR, JOINT_LIMITS.earRot[0], JOINT_LIMITS.earRot[1]);
+  p.armLRot = clamp(p.armLRot, JOINT_LIMITS.armLRot[0], JOINT_LIMITS.armLRot[1]);
+  p.armRRot = clamp(p.armRRot, JOINT_LIMITS.armRRot[0], JOINT_LIMITS.armRRot[1]);
+  p.armLY = clamp(p.armLY, JOINT_LIMITS.armY[0], JOINT_LIMITS.armY[1]);
+  p.armRY = clamp(p.armRY, JOINT_LIMITS.armY[0], JOINT_LIMITS.armY[1]);
+  p.glassesY = clamp(p.glassesY, JOINT_LIMITS.glassesY[0], JOINT_LIMITS.glassesY[1]);
+  p.tailWag = clamp(p.tailWag, JOINT_LIMITS.tailWag[0], JOINT_LIMITS.tailWag[1]);
+  p.trunkRot = clamp(p.trunkRot, JOINT_LIMITS.trunkRot[0], JOINT_LIMITS.trunkRot[1]);
+  p.eyeX = clamp(p.eyeX, JOINT_LIMITS.eyeX[0], JOINT_LIMITS.eyeX[1]);
+  p.eyeY = clamp(p.eyeY, JOINT_LIMITS.eyeY[0], JOINT_LIMITS.eyeY[1]);
 
   return p;
 }
 
 /**
  * Computes a dynamic SVG viewBox matching the container aspect ratio so:
- * - On wide/laptop/ultrawide screens, architectural walls extend naturally with zero side bars.
- * - On narrow portrait phones, face/ears/wings/desk stay 100% uncropped with ceiling/floor extending cleanly.
+ * - Wide laptops/desktops show the full office with zero side bars.
+ * - Portrait phones show a close, crisp view of head, shoulders, and hands on the desk.
+ * - All 7 target viewports (360x800, 390x844, 768x1024, 1024x768, 844x390, 1366x768, 1920x1080) stay uncropped.
  */
-export function computeResponsiveViewBox(width: number, height: number): string {
+export function computeResponsiveViewBox(
+  width: number,
+  height: number,
+  mode: 'full' | 'closeup' | 'portrait_bust' = 'full'
+): string {
+  if (mode === 'portrait_bust') {
+    return '570 155 460 320';
+  }
   if (width <= 0 || height <= 0) return '0 0 1600 900';
   const aspect = width / height;
+
+  if (mode === 'closeup' || aspect < 0.85) {
+    // Close framing on head, shoulders, and clasped hands on the desk edge (x: 520..1080, y: 150..740)
+    const minW = 680;
+    const minH = 610;
+    let vbW = minW;
+    let vbH = vbW / aspect;
+    if (vbH < minH) {
+      vbH = minH;
+      vbW = vbH * aspect;
+    }
+    vbW = Math.min(1800, vbW);
+    vbH = Math.min(980, vbH);
+    const vbX = 800 - vbW / 2;
+    const vbY = clamp(165 + (600 - vbH) * 0.25, -140, 175);
+    return `${vbX.toFixed(1)} ${vbY.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}`;
+  }
+
   const safeWidth = 1080; // Keeps x: 260..1340 always visible (full character + core desk props)
   const baseHeight = 900;
   let vbW = baseHeight * aspect;
   let vbH = baseHeight;
   if (vbW < safeWidth) {
     vbW = safeWidth;
-    vbH = Math.min(1320, safeWidth / aspect);
+    vbH = Math.min(1260, safeWidth / aspect);
   }
   vbW = Math.min(2800, vbW);
   const vbX = 800 - vbW / 2;

@@ -1,27 +1,34 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  FastForward,
   Keyboard,
+  Lightbulb,
   Mic,
   MicOff,
   RotateCcw,
   Send,
   SkipForward,
   Square,
+  Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import type { InterviewTurnRecord, Report } from '@/src/types';
 import {
+  DIFFICULTY_OPTIONS,
   findTopicById,
   getAnimalById,
   pickCastLine,
+  TOPIC_HINTS,
+  type InterviewDifficulty,
   type InterviewState,
   type MouthBeakShape,
 } from '@/src/constants/animalCast';
 import { pickKeywordFollowUp } from '@/src/constants/keywordFollowUps';
 import { AnimalInterviewScene } from '@/src/components/Interview/AnimalInterviewScene';
 import { OfficeDoorTransition } from '@/src/components/Interview/OfficeDoorTransition';
+import { resolveActiveState } from '@/src/components/Interview/springRig';
 import { KokoroTtsService } from '@/src/services/KokoroTtsService';
 import { isSpeechRecognitionSupported, SpeechService } from '@/src/services/SpeechService';
 import { AIService } from '@/src/services/AIService';
@@ -31,6 +38,31 @@ import { useAppStore } from '@/src/store/useAppStore';
 import { calcWpm, detectFillers, formatDuration, uid } from '@/src/utils/helpers';
 
 type VoiceSource = 'kokoro' | 'browser' | 'silent';
+
+function useViewportLayoutMode(): 'phone-portrait' | 'phone-landscape' | 'tablet-portrait' | 'tablet-landscape' | 'laptop' {
+  const compute = () => {
+    if (typeof window === 'undefined') return 'laptop' as const;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const landscape = w > h;
+    if (landscape && h <= 520) return 'phone-landscape' as const;
+    if (!landscape && w < 640) return 'phone-portrait' as const;
+    if (!landscape && w < 1024) return 'tablet-portrait' as const;
+    if (landscape && w < 1180) return 'tablet-landscape' as const;
+    return 'laptop' as const;
+  };
+  const [mode, setMode] = useState(compute);
+  useEffect(() => {
+    const onResize = () => setMode(compute());
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+  }, []);
+  return mode;
+}
 
 export function InterviewLivePage() {
   const {
@@ -45,44 +77,70 @@ export function InterviewLivePage() {
     pushToast,
   } = useAppStore();
 
+  const layoutMode = useViewportLayoutMode();
+  const isSideSplit = layoutMode === 'phone-landscape' || layoutMode === 'tablet-landscape';
+  const isTwoRowButtons = layoutMode === 'phone-portrait' || layoutMode === 'phone-landscape' || layoutMode === 'tablet-portrait';
+
   const animal = useMemo(
     () => getAnimalById(activeSetup?.animalId || activeSetup?.judgeId || resumableInterview?.judgeId),
     [activeSetup?.animalId, activeSetup?.judgeId, resumableInterview?.judgeId]
   );
   const topic = useMemo(() => findTopicById(activeSetup?.topicId), [activeSetup?.topicId]);
-  const questionLimit = activeSetup?.questionLimit || 5;
+  const difficulty: InterviewDifficulty = activeSetup?.difficulty || 'normal';
+  const diffCfg = useMemo(
+    () => DIFFICULTY_OPTIONS.find((d) => d.id === difficulty) || DIFFICULTY_OPTIONS[1],
+    [difficulty]
+  );
+  const weakQueue = useMemo(() => activeSetup?.weakQuestions || [], [activeSetup?.weakQuestions]);
+  const questionLimit = weakQueue.length > 0 ? weakQueue.length : activeSetup?.questionLimit || 6;
   const allowMic = !activeSetup?.typedMode;
 
   const [doorOpen, setDoorOpen] = useState(false);
-  const [stageState, setStageState] = useState<InterviewState>('idle');
+  const [requestedState, setRequestedState] = useState<InterviewState>('idle');
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isThinking, setIsThinking] = useState(false);
+  const [listening, setListening] = useState(false);
   const [mouthShape, setMouthShape] = useState<MouthBeakShape>('closed');
   const [voiceSource, setVoiceSource] = useState<VoiceSource>('kokoro');
   const [muted, setMuted] = useState(false);
-  const [caption, setCaption] = useState(() => `Stepping into ${animal.officeName}…`);
-  const [replySourceNote, setReplySourceNote] = useState<string>('');
+  const [caption, setCaption] = useState(() => `Entering ${animal.name}'s room…`);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [thinkLeftSec, setThinkLeftSec] = useState(diffCfg.thinkSeconds);
+  const [showHint, setShowHint] = useState(false);
   const [fadeOut, setFadeOut] = useState(false);
 
   // Conversation state
   const [turns, setTurns] = useState<InterviewTurnRecord[]>([]);
   const [currentQuestion, setCurrentQuestion] = useState('');
   const [askedCount, setAskedCount] = useState(0);
-  const [isBusy, setIsBusy] = useState(true); // Locks mic & double-submit while character speaks/thinks
   const [isFinishing, setIsFinishing] = useState(false);
+  const [micHelpMsg, setMicHelpMsg] = useState('');
 
-  // Input state
+  // Composer state — typing is ALWAYS enabled!
   const [composerOpen, setComposerOpen] = useState(Boolean(activeSetup?.typedMode));
   const [draft, setDraft] = useState('');
-  const [listening, setListening] = useState(false);
   const [interimText, setInterimText] = useState('');
-  const [micNote, setMicNote] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Stable refs for callbacks, double-tap guard & cleanup
+  // Strict single active animation state: speaking > listening > thinking > idle
+  const activeAnimState = useMemo(
+    () =>
+      resolveActiveState({
+        isSpeaking,
+        isListening: listening,
+        isThinking,
+        requested: requestedState,
+      }),
+    [isSpeaking, listening, isThinking, requestedState]
+  );
+
+  // Stable refs for cancellation, timeouts, double-tap guards, and cleanup
   const mountedRef = useRef(true);
   const startedRef = useRef(false);
   const submittingRef = useRef(false);
   const finishingRef = useRef(false);
+  const speechTokenRef = useRef(0);
+  const speechCancelRef = useRef<(() => void) | null>(null);
   const interviewIdRef = useRef<string | null>(null);
   const summaryRef = useRef('');
   const turnsRef = useRef<InterviewTurnRecord[]>([]);
@@ -94,26 +152,30 @@ export function InterviewLivePage() {
   const browserMouthTimerRef = useRef<number | null>(null);
   const currentQuestionRef = useRef('');
 
-  useEffect(() => {
-    mutedRef.current = muted;
-  }, [muted]);
+  useEffect(() => { mutedRef.current = muted; }, [muted]);
+  useEffect(() => { turnsRef.current = turns; }, [turns]);
+  useEffect(() => { currentQuestionRef.current = currentQuestion; }, [currentQuestion]);
 
-  useEffect(() => {
-    turnsRef.current = turns;
-  }, [turns]);
-
-  useEffect(() => {
-    currentQuestionRef.current = currentQuestion;
-  }, [currentQuestion]);
-
-  // Redirect gently if navigated here directly without setup
   useEffect(() => {
     if (!activeSetup && !resumableInterview) {
       setRoute('interview');
     }
   }, [activeSetup, resumableInterview, setRoute]);
 
-  // Elapsed timer (pauses cleanly when tab is hidden)
+  // Keep focused input visible when phone keyboard opens
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!vv) return;
+    const onResize = () => {
+      if (document.activeElement === textareaRef.current) {
+        textareaRef.current?.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    vv.addEventListener('resize', onResize);
+    return () => vv.removeEventListener('resize', onResize);
+  }, []);
+
+  // Elapsed timer (pauses cleanly on hidden tab)
   useEffect(() => {
     const id = window.setInterval(() => {
       if (!document.hidden) setElapsedSec((s) => s + 1);
@@ -121,7 +183,18 @@ export function InterviewLivePage() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Subscribe to live 6-shape audio-driven mouth/beak output from Kokoro's AnalyserNode
+  // Thinking timer counts down gently while waiting for learner's answer
+  useEffect(() => {
+    if (!doorOpen || isSpeaking || isThinking || isFinishing || !currentQuestion) return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) {
+        setThinkLeftSec((s) => (s > 0 ? s - 1 : 0));
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [currentQuestion, doorOpen, isFinishing, isSpeaking, isThinking]);
+
+  // Subscribe to live 6-shape audio-driven mouth output from Kokoro's AnalyserNode
   useEffect(() => {
     const off = KokoroTtsService.onBeakShape((shape) => {
       if (mountedRef.current) setMouthShape(shape);
@@ -156,94 +229,129 @@ export function InterviewLivePage() {
     }
   }, []);
 
-  // Pause active mic if tab becomes hidden
+  /**
+   * Immediately cancels any active voice playback & releases "Speaking" lock.
+   * Guarantees buttons never get stuck.
+   */
+  const skipVoice = useCallback(() => {
+    speechTokenRef.current += 1;
+    if (speechCancelRef.current) {
+      const cancel = speechCancelRef.current;
+      speechCancelRef.current = null;
+      cancel();
+    }
+    KokoroTtsService.stop();
+    SpeechService.stopSpeaking();
+    stopBrowserMouthPulse();
+    if (mountedRef.current) {
+      setIsSpeaking(false);
+      setMouthShape('closed');
+      setRequestedState('idle');
+    }
+  }, [stopBrowserMouthPulse]);
+
+  // Pause mic if tab is hidden
   useEffect(() => {
     const onVisibility = () => {
-      if (document.hidden) {
-        stopMicImmediately();
-      }
+      if (document.hidden) stopMicImmediately();
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [stopMicImmediately]);
 
-  // Full cleanup on exit (stop audio, mic, timers)
+  // Full cleanup on exit
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      stopBrowserMouthPulse();
-      KokoroTtsService.stop();
-      SpeechService.stopSpeaking();
-      SpeechService.stopListening();
+      skipVoice();
+      stopMicImmediately();
     };
-  }, [stopBrowserMouthPulse]);
+  }, [skipVoice, stopMicImmediately]);
 
   /**
-   * Speaks using the chosen animal's verified Kokoro voice and speaking speed.
-   * Stops mic strictly BEFORE speaking. Falls back to labelled Browser voice on weak devices or failure.
+   * Guaranteed-terminating speech helper: ends on audio end, error, silence,
+   * Skip voice tap, OR strict safety timeout so Speaking can NEVER stay stuck.
    */
   const speakLine = useCallback(
     async (text: string, stateDuring: InterviewState = 'speaking'): Promise<void> => {
       stopMicImmediately();
+      skipVoice();
       if (!mountedRef.current || !text.trim()) return;
+
+      const myToken = ++speechTokenRef.current;
+      const effectiveSpeed = Math.max(0.82, Math.min(1.18, animal.speakingSpeed + diffCfg.speedDelta));
+
       setCaption(text);
-      setStageState(stateDuring);
+      setRequestedState(stateDuring);
+      setIsSpeaking(true);
 
-      if (mutedRef.current) {
-        setVoiceSource('silent');
-        await new Promise((r) => window.setTimeout(r, Math.min(2000, Math.max(850, text.length * 14))));
-        if (mountedRef.current) setMouthShape('closed');
-        return;
-      }
-
-      let kokoroDone = false;
-      const spokeKokoro = await KokoroTtsService.speak(text, {
-        voice: animal.kokoroVoice,
-        speed: animal.speakingSpeed,
-        onStart: () => {
-          if (mountedRef.current) {
-            setVoiceSource('kokoro');
-            setStageState(stateDuring);
-          }
-        },
-        onEnd: () => {
-          kokoroDone = true;
-        },
-        onFallback: () => {
-          kokoroDone = false;
-        },
-      });
-
-      if (!mountedRef.current) return;
-      if (spokeKokoro || kokoroDone) {
-        setMouthShape('closed');
-        return;
-      }
-
-      // Labelled Browser voice fallback
-      setVoiceSource('browser');
       await new Promise<void>((resolve) => {
         let settled = false;
-        const finish = () => {
+        const done = () => {
           if (settled) return;
           settled = true;
+          window.clearTimeout(safetyTimer);
           stopBrowserMouthPulse();
+          if (speechCancelRef.current === done) speechCancelRef.current = null;
+          if (mountedRef.current && speechTokenRef.current === myToken) {
+            setIsSpeaking(false);
+            setMouthShape('closed');
+            setRequestedState('idle');
+          }
           resolve();
         };
-        const safety = window.setTimeout(finish, Math.max(4500, text.length * 95));
-        setStageState(stateDuring);
-        startBrowserMouthPulse();
-        SpeechService.speak(text, {
-          voiceProfileId: animal.judgeId,
-          lang: animal.browserLang,
-          rate: animal.browserRate,
-          pitch: animal.browserPitch,
-          onEnd: () => {
-            window.clearTimeout(safety);
-            finish();
-          },
-        });
+        speechCancelRef.current = done;
+        const safetyMs = Math.max(6000, Math.min(22000, text.length * 140));
+        const safetyTimer = window.setTimeout(done, safetyMs);
+
+        if (mutedRef.current) {
+          setVoiceSource('silent');
+          window.setTimeout(done, Math.min(1800, Math.max(600, text.length * 12)));
+          return;
+        }
+
+        void (async () => {
+          try {
+            let kokoroEnded = false;
+            const spokeKokoro = await KokoroTtsService.speak(text, {
+              voice: animal.kokoroVoice,
+              speed: effectiveSpeed,
+              onStart: () => {
+                if (!settled && mountedRef.current) {
+                  setVoiceSource('kokoro');
+                }
+              },
+              onEnd: () => {
+                kokoroEnded = true;
+              },
+              onFallback: () => {
+                kokoroEnded = false;
+              },
+            });
+            if (settled || !mountedRef.current || speechTokenRef.current !== myToken) {
+              done();
+              return;
+            }
+            if (spokeKokoro || kokoroEnded) {
+              done();
+              return;
+            }
+
+            // Labelled Browser voice fallback
+            setVoiceSource('browser');
+            startBrowserMouthPulse();
+            SpeechService.speak(text, {
+              voiceProfileId: animal.judgeId,
+              lang: animal.browserLang,
+              rate: Math.max(0.82, Math.min(1.18, animal.browserRate + diffCfg.speedDelta)),
+              pitch: animal.browserPitch,
+              onEnd: done,
+            });
+          } catch {
+            done();
+          }
+        })();
       });
     },
     [
@@ -253,19 +361,42 @@ export function InterviewLivePage() {
       animal.judgeId,
       animal.kokoroVoice,
       animal.speakingSpeed,
+      diffCfg.speedDelta,
+      skipVoice,
       startBrowserMouthPulse,
       stopBrowserMouthPulse,
       stopMicImmediately,
     ]
   );
 
+  // Silent post-Start mic availability check (shows help only if it fails)
+  useEffect(() => {
+    if (!doorOpen || !allowMic) return;
+    if (!isSpeechRecognitionSupported()) {
+      setMicHelpMsg('Voice typing is unavailable in this browser. You can type your answers.');
+      setComposerOpen(true);
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+      void navigator.permissions
+        .query({ name: 'microphone' as PermissionName })
+        .then((res) => {
+          if (mountedRef.current && res.state === 'denied') {
+            setMicHelpMsg('Microphone is blocked. Allow mic in browser settings or type below.');
+            setComposerOpen(true);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [allowMic, doorOpen]);
+
   const finishInterview = useCallback(
     async (finalTurns: InterviewTurnRecord[]) => {
       if (!user || finishingRef.current) return;
       finishingRef.current = true;
       setIsFinishing(true);
-      setIsBusy(true);
       stopMicImmediately();
+      skipVoice();
 
       const bye = pickCastLine(animal.goodbyes, finalTurns.length);
       await speakLine(bye, 'goodbye');
@@ -279,7 +410,7 @@ export function InterviewLivePage() {
         level: user.level,
         goal: user.goal,
         topicType: activeSetup?.topicType || 'english',
-        subject: `${topic.label} · ${animal.name}`,
+        subject: weakQueue.length > 0 ? `Weak Questions · ${animal.name}` : `${topic.label} · ${animal.name}`,
         turns: finalTurns,
         cameraNotes: [],
         previousScore: prevScore,
@@ -342,7 +473,7 @@ export function InterviewLivePage() {
           setFadeOut(true);
           window.setTimeout(() => {
             if (mountedRef.current) setRoute('report');
-          }, 220);
+          }, 180);
         }
       }
     },
@@ -357,14 +488,16 @@ export function InterviewLivePage() {
       reducedMotion,
       reports,
       setRoute,
+      skipVoice,
       speakLine,
       stopMicImmediately,
       topic.label,
       user,
+      weakQueue.length,
     ]
   );
 
-  // Start greeting + first question once the office door finishes opening
+  // Start greeting + first question once office door finishes opening
   useEffect(() => {
     if (!doorOpen || !user || !activeSetup || startedRef.current) return;
     startedRef.current = true;
@@ -379,7 +512,7 @@ export function InterviewLivePage() {
         } else {
           const created = await DataService.createInterview({
             topicType: activeSetup.topicType || 'english',
-            subject: topic.label,
+            subject: weakQueue.length > 0 ? 'Weak Questions' : topic.label,
             judgeId: animal.judgeId,
             questionLimit,
           });
@@ -395,26 +528,29 @@ export function InterviewLivePage() {
 
       const firstIdx = turnsRef.current.length;
       const firstQ =
-        topic.questions[firstIdx % topic.questions.length]?.question ||
-        topic.questions[0].question;
+        weakQueue.length > 0
+          ? weakQueue[0]
+          : topic.questions[firstIdx % topic.questions.length]?.question || topic.questions[0].question;
       askedQuestionsRef.current = [firstQ];
       setCurrentQuestion(firstQ);
       setAskedCount(firstIdx + 1);
+      setShowHint(false);
+      setThinkLeftSec(diffCfg.thinkSeconds);
       await speakLine(firstQ, 'speaking');
       if (!mountedRef.current) return;
-
-      setIsBusy(false);
-      setStageState('listening');
       answerStartedAtRef.current = Date.now();
     })();
-  }, [activeSetup, animal.greetings, animal.judgeId, doorOpen, questionLimit, speakLine, topic, user]);
+  }, [activeSetup, animal.greetings, animal.judgeId, diffCfg.thinkSeconds, doorOpen, questionLimit, speakLine, topic, user, weakQueue]);
 
   function handleSpeakButton() {
-    if (isBusy || isFinishing || !allowMic) {
-      if (!allowMic) {
-        setComposerOpen(true);
-        window.setTimeout(() => textareaRef.current?.focus(), 60);
-      }
+    if (isFinishing) return;
+    if (isSpeaking) {
+      skipVoice();
+      return;
+    }
+    if (!allowMic) {
+      setComposerOpen(true);
+      window.setTimeout(() => textareaRef.current?.focus(), 60);
       return;
     }
     if (listening) {
@@ -422,12 +558,12 @@ export function InterviewLivePage() {
       return;
     }
     if (!isSpeechRecognitionSupported()) {
-      setMicNote('Speech recognition is unavailable in this browser. Tap Type to answer.');
+      setMicHelpMsg('Voice typing is unavailable in this browser. Please type your answer.');
       setComposerOpen(true);
       window.setTimeout(() => textareaRef.current?.focus(), 60);
       return;
     }
-    setMicNote('');
+    setMicHelpMsg('');
     draftBaseRef.current = draft.trim();
     const started = SpeechService.startListening({
       lang: 'en-IN',
@@ -440,7 +576,7 @@ export function InterviewLivePage() {
       onError: (msg) => {
         if (mountedRef.current) {
           setListening(false);
-          setMicNote(msg || 'Microphone unavailable or denied. Tap Type to answer instead.');
+          setMicHelpMsg(msg || 'Microphone unavailable or denied. You can type your answer below.');
           setComposerOpen(true);
         }
       },
@@ -453,35 +589,38 @@ export function InterviewLivePage() {
     });
     if (started) {
       setListening(true);
-      setStageState('listening');
       setComposerOpen(true);
     } else {
-      setMicNote('Microphone unavailable. Please tap Type to answer.');
+      setMicHelpMsg('Microphone unavailable. Please type your answer below.');
       setComposerOpen(true);
     }
   }
 
   function handleTypeButton() {
-    setComposerOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        window.setTimeout(() => textareaRef.current?.focus(), 60);
-      }
-      return next;
-    });
+    setComposerOpen(true);
+    window.setTimeout(() => textareaRef.current?.focus(), 60);
+  }
+
+  function handleRetryAnswer() {
+    if (isFinishing) return;
+    skipVoice();
+    stopMicImmediately();
+    setDraft('');
+    setInterimText('');
+    setThinkLeftSec(diffCfg.thinkSeconds);
+    answerStartedAtRef.current = Date.now();
+    setComposerOpen(true);
+    window.setTimeout(() => textareaRef.current?.focus(), 50);
+    pushToast('Answer cleared — try again.', 'info');
   }
 
   async function handleRepeatButton() {
-    if (isBusy || isFinishing || !currentQuestionRef.current) return;
-    setIsBusy(true);
+    if (isFinishing || !currentQuestionRef.current) return;
     await speakLine(currentQuestionRef.current, 'speaking');
-    if (!mountedRef.current) return;
-    setIsBusy(false);
-    setStageState('listening');
   }
 
   async function submitAnswer(skipped = false) {
-    if (isBusy || isFinishing || submittingRef.current || !user) return;
+    if (isSpeaking || isFinishing || submittingRef.current || !user) return;
     const answerText = skipped ? '' : `${draft} ${interimText}`.trim();
     if (!skipped && !answerText) {
       setComposerOpen(true);
@@ -493,11 +632,11 @@ export function InterviewLivePage() {
     submittingRef.current = true;
     try {
       stopMicImmediately();
-      setIsBusy(true);
+      setIsThinking(true);
       setDraft('');
       setInterimText('');
-      setStageState('thinking');
-      setCaption(`${animal.name} is thinking about your answer…`);
+      setShowHint(false);
+      setCaption(`${animal.name} is thinking…`);
 
       const turnDuration = Math.max(2, Math.round((Date.now() - answerStartedAtRef.current) / 1000));
       const turnIndex = turnsRef.current.length;
@@ -507,7 +646,7 @@ export function InterviewLivePage() {
         questionText: currentQuestion,
         studentAnswer: answerText,
         isFollowUp: Boolean(followUpUsedRef.current[turnIndex]),
-        usedHint: false,
+        usedHint: showHint,
         typedFallback: !allowMic || !listening,
         skipped,
         durationSec: turnDuration,
@@ -528,14 +667,26 @@ export function InterviewLivePage() {
       }
 
       if (askedCount >= questionLimit) {
+        setIsThinking(false);
         await finishInterview(updatedTurns);
+        return;
+      }
+
+      if (weakQueue.length > 0) {
+        const nextQ = weakQueue[askedCount % weakQueue.length];
+        askedQuestionsRef.current = [...askedQuestionsRef.current, nextQ];
+        setCurrentQuestion(nextQ);
+        setAskedCount((c) => c + 1);
+        setThinkLeftSec(diffCfg.thinkSeconds);
+        setIsThinking(false);
+        await speakLine(nextQ, 'speaking');
+        answerStartedAtRef.current = Date.now();
         return;
       }
 
       const bankItem = topic.questions[askedCount % topic.questions.length];
       const nextBankQuestion = bankItem?.question || topic.questions[0].question;
 
-      // Single short Gemini call per answer — falls back cleanly to keyword bank on limit/error
       const aiTurn = await AIService.nextTurn({
         level: user.level,
         goal: user.goal,
@@ -543,7 +694,7 @@ export function InterviewLivePage() {
         questionIndex: askedCount,
         limit: questionLimit,
         allowFollowUp: !skipped && !followUpUsedRef.current[turnIndex],
-        difficulty: 2,
+        difficulty: difficulty === 'easy' ? 1 : difficulty === 'hard' ? 3 : 2,
         summary: summaryRef.current,
         studentAnswer: skipped ? '' : answerText,
         nextBankQuestion,
@@ -553,7 +704,6 @@ export function InterviewLivePage() {
       });
 
       if (!mountedRef.current) return;
-
       summaryRef.current = aiTurn.summaryUpdate || summaryRef.current;
 
       let chosenReaction = '';
@@ -562,12 +712,9 @@ export function InterviewLivePage() {
 
       if (aiTurn.source === 'provider') {
         isProviderFollowUp = true;
-        setReplySourceNote('Tailored follow-up');
         chosenReaction = aiTurn.reaction || pickCastLine(animal.encouragements, turnIndex);
         chosenQuestion = aiTurn.questionOnly || nextBankQuestion;
-        if (aiTurn.nextAction === 'followup') {
-          followUpUsedRef.current[turnIndex] = true;
-        }
+        if (aiTurn.nextAction === 'followup') followUpUsedRef.current[turnIndex] = true;
       } else if (!skipped && !followUpUsedRef.current[turnIndex]) {
         const kw = pickKeywordFollowUp({
           animalId: animal.id,
@@ -579,18 +726,14 @@ export function InterviewLivePage() {
           followUpUsedRef.current[turnIndex] = true;
           chosenReaction = kw.reaction;
           chosenQuestion = kw.question;
-          setReplySourceNote(kw.matchedKeyword ? 'Follow-up' : 'Guided question');
         } else {
           chosenReaction = pickCastLine(animal.encouragements, turnIndex);
-          chosenQuestion = nextBankQuestion;
-          setReplySourceNote('Guided question');
         }
       } else {
         chosenReaction = skipped ? '' : pickCastLine(animal.quickReactions, turnIndex);
-        chosenQuestion = nextBankQuestion;
-        setReplySourceNote('Guided question');
       }
 
+      setIsThinking(false);
       if (!skipped && chosenReaction) {
         await speakLine(chosenReaction, isProviderFollowUp ? 'happy' : 'encouraging');
         if (!mountedRef.current) return;
@@ -599,6 +742,7 @@ export function InterviewLivePage() {
       askedQuestionsRef.current = [...askedQuestionsRef.current, chosenQuestion];
       setCurrentQuestion(chosenQuestion);
       setAskedCount((c) => c + 1);
+      setThinkLeftSec(diffCfg.thinkSeconds);
 
       await speakLine(
         isProviderFollowUp && aiTurn.spokenText && aiTurn.spokenText !== aiTurn.reaction
@@ -607,30 +751,33 @@ export function InterviewLivePage() {
         'speaking'
       );
       if (!mountedRef.current) return;
-
-      setIsBusy(false);
-      setStageState('listening');
       answerStartedAtRef.current = Date.now();
     } finally {
+      if (mountedRef.current) setIsThinking(false);
       submittingRef.current = false;
     }
   }
 
   function handleExit() {
+    skipVoice();
     stopMicImmediately();
-    stopBrowserMouthPulse();
-    KokoroTtsService.stop();
-    SpeechService.stopSpeaking();
     setRoute('interview');
   }
+
+  const hintText = TOPIC_HINTS[topic.id] || TOPIC_HINTS.everyday;
 
   return (
     <div
       className={`h-[100dvh] w-full overflow-hidden overflow-x-clip bg-[#1A130F] text-stone-100 flex flex-col transition-opacity duration-200 ${
         fadeOut ? 'opacity-0' : 'opacity-100'
       }`}
+      style={{
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+        paddingLeft: 'env(safe-area-inset-left)',
+        paddingRight: 'env(safe-area-inset-right)',
+      }}
     >
-      {/* Animated wooden door opening transition (<1s, skippable) */}
       {!doorOpen && (
         <OfficeDoorTransition
           animalId={animal.id}
@@ -639,26 +786,25 @@ export function InterviewLivePage() {
         />
       )}
 
-      {/* Slim Unclipped Header — fits 320px to 1920px cleanly with zero clipping */}
+      {/* Slim Unclipped Header */}
       <header className="w-full px-2 sm:px-4 h-12 border-b border-stone-800/90 flex items-center justify-between gap-2 shrink-0 bg-[#1A130F]/95 z-10 min-w-0">
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={handleExit}
-            aria-label="Leave interview"
-            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg hover:bg-stone-800 text-xs font-semibold text-stone-300 cursor-pointer shrink-0"
+            aria-label="Back to setup"
+            className="inline-flex items-center gap-1 px-2 min-h-[40px] rounded-lg hover:bg-stone-800 text-xs font-semibold text-stone-300 cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Leave</span>
+            <span className="hidden sm:inline">Back</span>
           </button>
           <div className="min-w-0 flex-1">
             <p className="font-display font-bold text-xs sm:text-sm truncate leading-tight">
-              {animal.name} · {topic.label}
+              {animal.name} · {weakQueue.length > 0 ? 'Weak Questions' : topic.label}
             </p>
             <p className="text-[10px] sm:text-[11px] text-stone-400 tabular-nums truncate leading-tight">
-              Q {Math.min(askedCount || 1, questionLimit)}/{questionLimit} · {formatDuration(elapsedSec)}
+              Q {Math.min(askedCount || 1, questionLimit)}/{questionLimit} · {formatDuration(elapsedSec)} · {diffCfg.label}
               {voiceSource === 'browser' && !muted ? ' · Browser voice' : ''}
-              {muted ? ' · Muted' : ''}
             </p>
           </div>
         </div>
@@ -668,145 +814,204 @@ export function InterviewLivePage() {
           onClick={() => {
             const next = !muted;
             setMuted(next);
-            if (next) {
-              KokoroTtsService.stop();
-              SpeechService.stopSpeaking();
-              stopBrowserMouthPulse();
-            }
+            if (next) skipVoice();
           }}
           aria-label={muted ? `Unmute ${animal.name}` : `Mute ${animal.name}`}
-          className="p-2 rounded-lg border border-stone-700 text-stone-300 hover:bg-stone-800 cursor-pointer shrink-0"
+          className="min-w-[40px] min-h-[40px] rounded-lg border border-stone-700 text-stone-300 hover:bg-stone-800 flex items-center justify-center cursor-pointer shrink-0"
         >
           {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4" />}
         </button>
       </header>
 
-      {/* Full-Bleed Live Office Stage — zero side bars, zero face/desk cropping */}
-      <main className="relative flex-1 min-h-[160px] w-full overflow-hidden">
-        <AnimalInterviewScene
-          animalId={animal.id}
-          state={stageState}
-          mouthShape={mouthShape}
-          reducedMotion={reducedMotion}
-        />
-      </main>
-
-      {/* Always-Visible Captions Strip + Input Composer + Speak / Type / Repeat / End Bar */}
-      <footer className="w-full shrink-0 bg-[#1B1410] border-t border-stone-800 px-2 sm:px-4 pt-2 pb-2 sm:pb-3 space-y-2 z-10">
-        {/* Always-Visible Captions */}
-        <div className="max-w-4xl mx-auto rounded-xl bg-stone-900/95 border border-stone-700/80 px-3 py-2 text-center">
-          <p className="text-xs sm:text-sm md:text-base font-medium text-stone-100 leading-snug max-h-[4.8rem] overflow-y-auto">
-            {caption}
-          </p>
-          <p className="text-[10px] sm:text-[11px] text-stone-400 mt-0.5 truncate">
-            {stageState === 'thinking'
-              ? 'Thinking…'
-              : isBusy
-                ? `${animal.name} is speaking`
-                : listening
-                  ? 'Listening… speak clearly'
-                  : 'Your turn'}
-            {replySourceNote && !isBusy ? ` · ${replySourceNote}` : ''}
-            {micNote ? ` · ${micNote}` : ''}
-          </p>
-        </div>
-
-        {/* Optional expandable text composer when user taps Type or speaks */}
-        {(composerOpen || draft || interimText) && (
-          <div className="max-w-4xl mx-auto flex items-end gap-1.5 sm:gap-2">
-            <textarea
-              ref={textareaRef}
-              rows={2}
-              value={draft}
-              disabled={isFinishing}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void submitAnswer(false);
-                }
-              }}
-              placeholder={
-                interimText
-                  ? interimText
-                  : isBusy
-                    ? `Wait for ${animal.name} to finish…`
-                    : 'Type your answer…'
-              }
-              className="flex-1 min-w-0 resize-none rounded-xl bg-stone-950 border border-stone-700 px-3 py-2 text-xs sm:text-sm text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-600"
-            />
+      {/* Layout adapts cleanly for ALL 5 modes: phone-portrait, phone-landscape, tablet-portrait, tablet-landscape, laptop */}
+      <div className={`flex-1 min-h-0 w-full flex overflow-hidden ${isSideSplit ? 'flex-row' : 'flex-col'}`}>
+        {/* Stage */}
+        <main
+          className={`relative overflow-hidden ${
+            layoutMode === 'phone-landscape'
+              ? 'w-[50%] h-full shrink-0'
+              : layoutMode === 'tablet-landscape'
+                ? 'w-[60%] h-full shrink-0'
+                : layoutMode === 'tablet-portrait'
+                  ? 'h-[48dvh] w-full shrink-0'
+                  : 'flex-1 min-h-[180px] w-full'
+          }`}
+        >
+          <AnimalInterviewScene
+            animalId={animal.id}
+            state={activeAnimState}
+            mouthShape={mouthShape}
+            reducedMotion={reducedMotion}
+          />
+          {isSpeaking && (
             <button
               type="button"
-              disabled={isBusy || isFinishing}
-              onClick={() => void submitAnswer(true)}
-              aria-label="Skip question"
-              title="Skip this question"
-              className="h-10 px-2.5 rounded-xl border border-stone-700 hover:bg-stone-800 disabled:opacity-40 text-stone-300 shrink-0 cursor-pointer"
+              onClick={skipVoice}
+              className="absolute bottom-3 right-3 min-h-[44px] px-3.5 rounded-xl bg-stone-950/90 hover:bg-stone-900 border border-amber-500/80 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 shadow-lg cursor-pointer"
             >
-              <SkipForward className="w-4 h-4" />
+              <FastForward className="w-4 h-4" /> Skip voice
             </button>
-            <button
-              type="button"
-              disabled={isBusy || isFinishing}
-              onClick={() => void submitAnswer(false)}
-              className="h-10 px-3 sm:px-4 rounded-xl bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-              <span className="hidden sm:inline">Send</span>
-            </button>
+          )}
+        </main>
+
+        {/* Controls Panel — ALWAYS allows Typing & End! */}
+        <footer
+          className={`bg-[#1B1410] border-stone-800 px-2.5 sm:px-4 py-2 sm:py-3 flex flex-col justify-between gap-2 overflow-y-auto ${
+            isSideSplit
+              ? 'flex-1 h-full border-l min-w-0'
+              : 'w-full shrink-0 border-t max-h-[54dvh]'
+          }`}
+        >
+          <div className="max-w-4xl w-full mx-auto space-y-2">
+            {/* Caption + Thinking timer */}
+            <div className="rounded-xl bg-stone-900/95 border border-stone-700/80 px-3 py-2 text-center space-y-1">
+              <p className="text-xs sm:text-sm md:text-base font-medium text-stone-100 leading-snug max-h-[5rem] overflow-y-auto">
+                {caption}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[10px] sm:text-[11px] text-stone-400">
+                <span>
+                  {isSpeaking
+                    ? `${animal.name} is speaking`
+                    : isThinking
+                      ? 'Thinking…'
+                      : listening
+                        ? 'Listening…'
+                        : 'Your turn'}
+                </span>
+                {!isSpeaking && !isThinking && currentQuestion && (
+                  <span className={`tabular-nums font-semibold ${thinkLeftSec <= 10 ? 'text-amber-400' : 'text-stone-400'}`}>
+                    {thinkLeftSec}s left
+                  </span>
+                )}
+              </div>
+              {showHint && (
+                <p className="text-[11px] text-amber-200 bg-amber-950/60 border border-amber-800/70 rounded-lg px-2.5 py-1.5 text-left">
+                  <strong>Hint:</strong> {hintText}
+                </p>
+              )}
+              {micHelpMsg && (
+                <p className="text-[11px] text-amber-300 text-left">{micHelpMsg}</p>
+              )}
+            </div>
+
+            {/* Utility row: Hint + Retry + Skip Question */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowHint((h) => !h)}
+                  className="min-h-[36px] px-2.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-[11px] font-semibold text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Lightbulb className="w-3.5 h-3.5" /> Hint
+                </button>
+                <button
+                  type="button"
+                  disabled={isFinishing}
+                  onClick={handleRetryAnswer}
+                  className="min-h-[36px] px-2.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-[11px] font-semibold text-stone-300 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Undo2 className="w-3.5 h-3.5" /> Retry
+                </button>
+              </div>
+              <button
+                type="button"
+                disabled={isSpeaking || isFinishing}
+                onClick={() => void submitAnswer(true)}
+                className="min-h-[36px] px-2.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-[11px] font-semibold text-stone-300 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <SkipForward className="w-3.5 h-3.5" /> Skip Q
+              </button>
+            </div>
+
+            {/* Always-working composer (never locked while speaking!) */}
+            {(composerOpen || draft || interimText || !isTwoRowButtons) && (
+              <div className="flex items-end gap-1.5">
+                <textarea
+                  ref={textareaRef}
+                  rows={layoutMode === 'phone-landscape' ? 1 : 2}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      if (!isSpeaking) void submitAnswer(false);
+                    }
+                  }}
+                  placeholder={interimText || 'Type your answer…'}
+                  className="flex-1 min-w-0 resize-none rounded-xl bg-stone-950 border border-stone-700 px-3 py-2 text-sm text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
+                />
+                <button
+                  type="button"
+                  disabled={isSpeaking || isThinking || isFinishing}
+                  onClick={() => void submitAnswer(false)}
+                  className="min-h-[48px] px-3.5 sm:px-4 rounded-xl bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>Send</span>
+                </button>
+              </div>
+            )}
+
+            {/* Primary Control Buttons: 2 rows on phone/tablet portrait, 1 row on laptop */}
+            <div className={`grid gap-2 ${isTwoRowButtons ? 'grid-cols-2' : 'grid-cols-4'}`}>
+              <button
+                type="button"
+                disabled={isFinishing}
+                onClick={handleSpeakButton}
+                className={`min-h-[48px] px-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 min-w-0 ${
+                  listening
+                    ? 'bg-rose-600 border-rose-500 text-white'
+                    : isSpeaking
+                      ? 'bg-amber-900/60 border-amber-500 text-amber-100'
+                      : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
+                }`}
+              >
+                {listening ? (
+                  <MicOff className="w-4 h-4 shrink-0" />
+                ) : isSpeaking ? (
+                  <FastForward className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Mic className="w-4 h-4 shrink-0" />
+                )}
+                <span className="truncate">{listening ? 'Stop' : isSpeaking ? 'Skip voice' : 'Speak'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTypeButton}
+                className={`min-h-[48px] px-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 ${
+                  composerOpen
+                    ? 'bg-amber-900/50 border-amber-600 text-amber-200'
+                    : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
+                }`}
+              >
+                <Keyboard className="w-4 h-4 shrink-0" />
+                <span className="truncate">Type</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isFinishing || !currentQuestion}
+                onClick={() => void handleRepeatButton()}
+                className="min-h-[48px] px-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 disabled:opacity-40 text-xs sm:text-sm font-semibold text-stone-100 inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
+              >
+                <RotateCcw className="w-4 h-4 shrink-0" />
+                <span className="truncate">Repeat</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isFinishing}
+                onClick={() => void finishInterview(turnsRef.current)}
+                className="min-h-[48px] px-2 rounded-xl bg-amber-700 hover:bg-amber-600 disabled:opacity-50 text-xs sm:text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
+              >
+                <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span className="truncate">{isFinishing ? 'Saving…' : 'End'}</span>
+              </button>
+            </div>
           </div>
-        )}
-
-        {/* Always-Visible Primary Bar: Speak, Type, Repeat, End */}
-        <div className="max-w-4xl mx-auto grid grid-cols-4 gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            disabled={isBusy || isFinishing}
-            onClick={handleSpeakButton}
-            className={`h-10 sm:h-11 px-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed min-w-0 ${
-              listening
-                ? 'bg-rose-600 border-rose-500 text-white'
-                : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
-            }`}
-          >
-            {listening ? <MicOff className="w-4 h-4 shrink-0" /> : <Mic className="w-4 h-4 shrink-0" />}
-            <span className="truncate">{listening ? 'Stop' : 'Speak'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleTypeButton}
-            className={`h-10 sm:h-11 px-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 ${
-              composerOpen
-                ? 'bg-amber-900/50 border-amber-600 text-amber-200'
-                : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
-            }`}
-          >
-            <Keyboard className="w-4 h-4 shrink-0" />
-            <span className="truncate">Type</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isBusy || isFinishing || !currentQuestion}
-            onClick={() => void handleRepeatButton()}
-            className="h-10 sm:h-11 px-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 disabled:opacity-40 text-xs sm:text-sm font-semibold text-stone-100 inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
-          >
-            <RotateCcw className="w-4 h-4 shrink-0" />
-            <span className="truncate">Repeat</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isFinishing}
-            onClick={() => void finishInterview(turnsRef.current)}
-            className="h-10 sm:h-11 px-2 rounded-xl bg-amber-700 hover:bg-amber-600 disabled:opacity-50 text-xs sm:text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
-          >
-            <Square className="w-3.5 h-3.5 fill-current shrink-0" />
-            <span className="truncate">{isFinishing ? 'Saving…' : 'End'}</span>
-          </button>
-        </div>
-      </footer>
+        </footer>
+      </div>
     </div>
   );
 }

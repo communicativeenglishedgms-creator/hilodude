@@ -317,7 +317,29 @@ export interface TopicDef {
   questions: Array<{ question: string; followUp: string }>;
 }
 
-export const INTERVIEW_QUESTION_COUNTS: ReadonlyArray<3 | 5 | 8 | 12> = [3, 5, 8, 12];
+export type InterviewDifficulty = 'easy' | 'normal' | 'hard';
+
+export const DIFFICULTY_OPTIONS: ReadonlyArray<{
+  id: InterviewDifficulty;
+  label: string;
+  thinkSeconds: number;
+  speedDelta: number;
+}> = [
+  { id: 'easy', label: 'Easy', thinkSeconds: 60, speedDelta: -0.06 },
+  { id: 'normal', label: 'Normal', thinkSeconds: 45, speedDelta: 0 },
+  { id: 'hard', label: 'Hard', thinkSeconds: 30, speedDelta: 0.05 },
+];
+
+export const INTERVIEW_QUESTION_COUNTS: ReadonlyArray<3 | 6 | 9 | 12> = [3, 6, 9, 12];
+
+export const TOPIC_HINTS: Record<string, string> = {
+  everyday: 'Start with a simple personal detail, then share why it matters to you.',
+  job: 'Use Situation → Action → Result in 2 or 3 clear sentences.',
+  career: 'Say what you decided, how you handled people, and what changed.',
+  academic: 'Connect your curiosity to a specific subject, project, or future goal.',
+  opinions: 'State your view clearly, give one reason, and mention one balanced point.',
+  workplace: 'Keep your tone calm and polite, then suggest one practical next step.',
+};
 
 export const INTERVIEW_TOPICS: ReadonlyArray<TopicDef> = [
   {

@@ -51,7 +51,7 @@ export type JudgeId =
 // New interviews always save 'english'. Old saved DB rows stay typed cleanly as string for read compatibility.
 export type TopicType = 'english' | (string & {});
 
-export type QuestionLimit = 3 | 5 | 6 | 8 | 12 | null; // null = Unlimited
+export type QuestionLimit = 3 | 5 | 6 | 8 | 9 | 12 | null; // null = Unlimited
 
 export type AvatarEmotion =
   | 'neutral'
@@ -251,6 +251,8 @@ export interface InterviewSetupConfig {
   topicType: TopicType;
   topicId?: string;
   animalId?: string;
+  difficulty?: 'easy' | 'normal' | 'hard';
+  weakQuestions?: string[];
   interviewTrack?: InterviewTrack;
   subject?: string;
   questionLimit: QuestionLimit;

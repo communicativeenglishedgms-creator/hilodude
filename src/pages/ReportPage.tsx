@@ -9,7 +9,7 @@ import {
   Volume2,
   Wrench,
 } from 'lucide-react';
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useAppStore } from '@/src/store/useAppStore';
 import { DataService } from '@/src/services/DataService';
 import { PdfService } from '@/src/services/PdfService';
@@ -26,6 +26,7 @@ export function ReportPage() {
     activeReport,
     reports,
     setRoute,
+    setActiveSetup,
     setGrammarFixTopic,
     pushToast,
     applyXpResult,
@@ -80,6 +81,42 @@ export function ReportPage() {
     typeof report.previousScore === 'number' && report.previousScore > 0 && hasScore
       ? report.overallScore - report.previousScore
       : null;
+
+  const progressTrend = [...reports]
+    .filter((r) => r.overallScore > 0)
+    .slice(0, 8)
+    .reverse()
+    .map((r, i) => ({ label: `#${i + 1}`, score: r.overallScore }));
+
+  const weakQuestionList = Array.from(
+    new Set(
+      (report.answerFeedback || [])
+        .filter((af) => af.relevanceScore < 7 || af.depthScore < 7)
+        .map((af) => af.question)
+        .filter(Boolean)
+    )
+  ).slice(0, 6);
+
+  function handlePractiseWeakQuestions() {
+    if (weakQuestionList.length === 0) {
+      setRoute('interview');
+      return;
+    }
+    setActiveSetup({
+      topicType: 'english',
+      subject: 'Weak Questions',
+      topicId: 'everyday',
+      judgeId: 'professor_owl',
+      animalId: 'hoot',
+      difficulty: 'normal',
+      questionLimit: 6,
+      weakQuestions: weakQuestionList,
+      cameraEnabled: false,
+      audioOnly: true,
+      typedMode: false,
+    });
+    setRoute('interview-live');
+  }
 
   async function handleShare() {
     if (!report || sharing || shared) return;
@@ -331,6 +368,25 @@ export function ReportPage() {
         </section>
       )}
 
+      {/* Progress Trend Chart across recent interviews */}
+      {progressTrend.length >= 2 && (
+        <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-3">
+          <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+            Progress Chart
+          </h2>
+          <div className="h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={progressTrend}>
+                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Line type="monotone" dataKey="score" stroke="#b45309" strokeWidth={3} dot={{ r: 4 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      )}
+
       {/* Actionable Tips */}
       {(report.tips || []).length > 0 && (
         <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
@@ -388,17 +444,26 @@ export function ReportPage() {
 
       {/* Bottom CTA */}
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+        {weakQuestionList.length > 0 && (
+          <button
+            type="button"
+            onClick={handlePractiseWeakQuestions}
+            className="inline-flex items-center gap-2 px-6 py-3 min-h-[48px] rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold cursor-pointer"
+          >
+            <Wrench className="w-4 h-4" /> Practise weak questions ({weakQuestionList.length})
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setRoute('interview')}
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-amber-800 hover:bg-amber-900 text-amber-50 text-sm font-bold cursor-pointer"
+          className="inline-flex items-center gap-2 px-6 py-3 min-h-[48px] rounded-2xl bg-amber-800 hover:bg-amber-900 text-amber-50 text-sm font-bold cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" /> Practise again
         </button>
         <button
           type="button"
           onClick={() => setRoute('progress')}
-          className="px-6 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold cursor-pointer"
+          className="px-6 py-3 min-h-[48px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold cursor-pointer"
         >
           View Progress
         </button>

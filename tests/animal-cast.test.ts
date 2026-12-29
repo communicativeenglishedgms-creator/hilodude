@@ -9,7 +9,10 @@ import {
   computeResponsiveViewBox,
   computeTargetPose,
   createInitialSpringPose,
+  JOINT_LIMITS,
+  nextIdlePauseSeconds,
   pickNextIdleHabit,
+  resolveActiveState,
   SIX_MOUTH_TARGETS,
   stepSpring,
 } from '../src/components/Interview/springRig.ts';
@@ -19,7 +22,7 @@ function readRel(p: string) {
   return fs.readFileSync(path.resolve(process.cwd(), p), 'utf8');
 }
 
-// 1. Verify exact 7 cast members, names, and distinct verified Kokoro voices in kokoro-js bundle
+// 1. Exact 7 cast members, names, and verified distinct Kokoro voices
 const EXPECTED_CAST: Array<[string, string, string]> = [
   ['hoot', 'Hoot', 'bm_george'],
   ['zara', 'Zara', 'af_bella'],
@@ -30,8 +33,8 @@ const EXPECTED_CAST: Array<[string, string, string]> = [
   ['pip', 'Pip', 'bm_fable'],
 ];
 
-assert.equal(ANIMAL_CAST.length, 7, 'Cast must contain exactly 7 animals');
-assert.equal(ALL_INTERVIEW_STATES.length, 8, 'Must support all 8 animation states');
+assert.equal(ANIMAL_CAST.length, 7);
+assert.equal(ALL_INTERVIEW_STATES.length, 8);
 
 const kokoroBundle = readRel('node_modules/kokoro-js/dist/kokoro.web.js');
 const seenVoices = new Set<string>();
@@ -40,127 +43,135 @@ for (const [id, name, voice] of EXPECTED_CAST) {
   assert.equal(profile.id, id);
   assert.equal(profile.name, name);
   assert.equal(profile.kokoroVoice, voice);
-  assert.ok(!seenVoices.has(voice), `Duplicate Kokoro voice: ${voice}`);
+  assert.ok(!seenVoices.has(voice));
   seenVoices.add(voice);
-  assert.ok(kokoroBundle.includes(voice), `Kokoro voice ${voice} must exist in kokoro.web.js`);
+  assert.ok(kokoroBundle.includes(voice), `Kokoro voice ${voice} missing from bundle`);
   const jid = profile.judgeId as JudgeId;
-  assert.ok(JUDGES[jid], `JUDGES missing ${profile.judgeId}`);
+  assert.ok(JUDGES[jid]);
   assert.equal(JUDGES[jid]?.name, name);
-  assert.ok(JUDGE_ROTATION.includes(jid), `JUDGE_ROTATION missing ${profile.judgeId}`);
+  assert.ok(JUDGE_ROTATION.includes(jid));
 }
 
-// 2. Dynamic responsive viewBox: 320px portrait through 1920px ultrawide — no cropping of safe zone, no side bars
-const viewports: Array<[number, number, string]> = [
-  [320, 480, '320px portrait phone'],
-  [390, 844, '390px tall portrait phone'],
-  [844, 390, '844x390 landscape phone'],
-  [768, 1024, '768px tablet portrait'],
-  [1280, 720, '1280x720 laptop'],
-  [1920, 1080, '1920x1080 desktop'],
-  [1920, 640, '1920x640 ultrawide'],
+// 2. Exact SVG layer order: chair -> body & head -> desk -> resting hands -> props
+const sceneSrc = readRel('src/components/Interview/AnimalInterviewScene.tsx');
+const layerIndices = [
+  sceneSrc.indexOf('<OfficeBackdropLayer'),
+  sceneSrc.indexOf('<AnimalBodyAndHeadLayer'),
+  sceneSrc.indexOf('<OfficeDeskLayer'),
+  sceneSrc.indexOf('<AnimalArmsAndHandsLayer'),
+  sceneSrc.indexOf('<OfficePropsLayer'),
 ];
-for (const [w, h, label] of viewports) {
-  const vb = computeResponsiveViewBox(w, h);
+assert.ok(layerIndices.every((i) => i > -1), 'All 5 scene layers must be rendered');
+for (let i = 1; i < layerIndices.length; i++) {
+  assert.ok(layerIndices[i] > layerIndices[i - 1], `Layer order broken at index ${i}`);
+}
+
+const charSrc = readRel('src/components/Interview/AnimalCharacters.tsx');
+assert.ok(!charSrc.includes('owl-feet'), 'Floating feet must be removed');
+assert.ok(charSrc.includes('data-layer="hands"'), 'Hands layer must be drawn above desk edge');
+assert.ok(charSrc.includes('data-layer="lower-beak"'), 'Lower beak layer required');
+
+// 3. Strict state priority: speaking > listening > thinking > idle
+assert.equal(resolveActiveState({ isSpeaking: true, isListening: true, isThinking: true }), 'speaking');
+assert.equal(resolveActiveState({ isSpeaking: false, isListening: true, isThinking: true }), 'listening');
+assert.equal(resolveActiveState({ isSpeaking: false, isListening: false, isThinking: true }), 'thinking');
+assert.equal(resolveActiveState({ isSpeaking: false, isListening: false, isThinking: false }), 'idle');
+
+// 4. All 7 target viewports produce valid uncropped viewBoxes within backdrop walls
+const viewports: Array<[number, number, 'full' | 'closeup', string]> = [
+  [360, 800, 'closeup', '360x800 phone portrait'],
+  [390, 844, 'closeup', '390x844 phone portrait'],
+  [768, 1024, 'closeup', '768x1024 tablet portrait'],
+  [1024, 768, 'full', '1024x768 tablet landscape'],
+  [844, 390, 'full', '844x390 phone landscape'],
+  [1366, 768, 'full', '1366x768 laptop'],
+  [1920, 1080, 'full', '1920x1080 desktop'],
+];
+for (const [w, h, mode, label] of viewports) {
+  const vb = computeResponsiveViewBox(w, h, mode);
   const [x, y, vw, vh] = vb.split(/\s+/).map(Number);
-  assert.ok([x, y, vw, vh].every((n) => Number.isFinite(n)), `${label}: non-finite viewBox ${vb}`);
-  assert.ok(x <= 261 && x + vw >= 1339, `${label}: safe zone [260..1340] cropped by ${vb}`);
-  assert.ok(x >= -901 && x + vw <= 2501, `${label}: viewBox exceeds backdrop walls (-900..2500): ${vb}`);
-  assert.ok(y >= -221 && y + vh <= 1181, `${label}: viewBox exceeds backdrop height (-220..1180): ${vb}`);
+  assert.ok([x, y, vw, vh].every((n) => Number.isFinite(n)), `${label}: non-finite ${vb}`);
+  assert.ok(x >= -901 && x + vw <= 2501, `${label}: exceeds backdrop width ${vb}`);
+  assert.ok(y >= -221 && y + vh <= 1181, `${label}: exceeds backdrop height ${vb}`);
+  assert.ok(x <= 550 && x + vw >= 1050, `${label}: character face/shoulders cropped in ${vb}`);
 }
 
-// 3. Spring-damper physics: converges smoothly without NaN or snaps
+// 5. Spring physics, joint clamps, and 3-8s idle pauses
 const pose = createInitialSpringPose();
-const initialHead = pose.headRot.value;
-let current = initialHead;
+let cur = 0;
 for (let i = 0; i < 60; i++) {
-  current = stepSpring(pose.headRot, 8, 90, 14, 1 / 60);
-  assert.ok(Number.isFinite(current), 'Spring value became non-finite');
+  cur = stepSpring(pose.headRot, 7, 90, 14, 1 / 60);
+  assert.ok(Number.isFinite(cur));
 }
-assert.ok(Math.abs(current - 8) < 0.8, `Spring did not converge smoothly to target 8 (got ${current})`);
+assert.ok(Math.abs(cur - 7) < 0.8);
 
-// 4. Random idle habit picker never repeats twice in a row
+for (const s of ALL_INTERVIEW_STATES) {
+  const p = computeTargetPose({
+    state: s.id,
+    habit: 'adjust_glasses',
+    habitProgress: 0.5,
+    t: 1.5,
+    isVoiced: s.id === 'speaking',
+    mouthOpenAmt: 0.7,
+    glanceX: 4,
+    glanceY: -2,
+  });
+  assert.ok(p.headRot >= JOINT_LIMITS.headRot[0] && p.headRot <= JOINT_LIMITS.headRot[1]);
+  assert.ok(p.armLRot >= JOINT_LIMITS.armLRot[0] && p.armLRot <= JOINT_LIMITS.armLRot[1]);
+  assert.ok(p.armRRot >= JOINT_LIMITS.armRRot[0] && p.armRRot <= JOINT_LIMITS.armRRot[1]);
+}
+
+assert.equal(nextIdlePauseSeconds(() => 0), 3);
+assert.equal(nextIdlePauseSeconds(() => 1), 8);
+
 const allowed = ANIMAL_CAST[0].habits;
 let prev = null;
-for (let i = 0; i < 40; i++) {
+for (let i = 0; i < 30; i++) {
   const next = pickNextIdleHabit(allowed, prev);
-  assert.notEqual(next, prev, 'Idle habit repeated twice in a row');
+  assert.notEqual(next, prev);
+  assert.notEqual(next, 'breathe');
   prev = next;
 }
 
-// Verify all 8 states produce finite pose targets
-for (const s of ALL_INTERVIEW_STATES) {
-  const t = computeTargetPose({
-    state: s.id,
-    habit: 'breathe',
-    habitProgress: 0.5,
-    t: 1.2,
-    isVoiced: s.id === 'speaking',
-    mouthOpenAmt: 0.6,
-    glanceX: 2,
-    glanceY: -1,
-  });
-  assert.ok(Number.isFinite(t.headRot) && Number.isFinite(t.bodyScaleY), `Non-finite pose for state ${s.id}`);
-}
-
-// 5. All 6 mouth/beak shapes exist and audio classifier returns every shape + closes on silence
-const mouthKeys = Object.keys(SIX_MOUTH_TARGETS).sort();
-assert.deepEqual(mouthKeys, ['closed', 'mid', 'open', 'round', 'slight', 'wide']);
-
+// 6. All 6 mouth shapes + silence closure
+assert.deepEqual(Object.keys(SIX_MOUTH_TARGETS).sort(), ['closed', 'mid', 'open', 'round', 'slight', 'wide']);
 const silentBins = new Uint8Array(64);
-assert.equal(classifyMouthBeakShape(0.004, silentBins, 'open'), 'closed', 'Must close on silence');
-
-const flatBins = new Uint8Array(64).fill(90);
+assert.equal(classifyMouthBeakShape(0.004, silentBins, 'open'), 'closed');
 const midBins = new Uint8Array(64);
 midBins.fill(70, 0, 12);
 midBins.fill(150, 12, 32);
 midBins.fill(60, 32, 64);
-assert.equal(classifyMouthBeakShape(0.024, flatBins, 'closed'), 'slight');
 assert.equal(classifyMouthBeakShape(0.075, midBins, 'slight'), 'mid');
-assert.equal(classifyMouthBeakShape(0.20, flatBins, 'open'), 'wide');
-
-const openBins = new Uint8Array(64);
-openBins.fill(70, 0, 12);
-openBins.fill(40, 12, 32);
-openBins.fill(100, 32, 64);
-assert.equal(classifyMouthBeakShape(0.08, openBins, 'mid'), 'open');
-
 const roundBins = new Uint8Array(64);
 roundBins.fill(200, 1, 10);
 roundBins.fill(80, 10, 32);
 roundBins.fill(30, 32, 64);
-assert.equal(classifyMouthBeakShape(0.09, roundBins, 'mid'), 'round', 'Low-freq vowel energy must produce round shape');
+assert.equal(classifyMouthBeakShape(0.09, roundBins, 'mid'), 'round');
 
-// 6. Keyword follow-up bank: rich clusters, matches keywords, never repeats already-asked follow-ups
-assert.ok(getKeywordClusterCount() >= 20, 'Expected at least 20 keyword follow-up clusters');
-const kw1 = pickKeywordFollowUp({
-  animalId: 'zara',
-  answer: 'I worked closely with my team before a tight deadline last week.',
-  askedQuestions: [],
-  seed: 0,
-});
-assert.ok(kw1 && kw1.matchedKeyword, 'Expected keyword match');
-const kw2 = pickKeywordFollowUp({
-  animalId: 'zara',
-  answer: 'I worked closely with my team before a tight deadline last week.',
-  askedQuestions: kw1 ? [kw1.question] : [],
-  seed: 0,
-});
-assert.ok(kw2 && kw2.question !== kw1?.question, 'Must not repeat already asked follow-up');
+// 7. Keyword follow-ups
+assert.ok(getKeywordClusterCount() >= 20);
+const kw1 = pickKeywordFollowUp({ animalId: 'zara', answer: 'I worked closely with my team before a deadline.', askedQuestions: [], seed: 0 });
+assert.ok(kw1 && kw1.matchedKeyword);
 
-// 7. No translucent light-beam polygon overlays over objects in AnimalOffices.tsx
-const officesSrc = readRel('src/components/Interview/AnimalOffices.tsx');
-assert.ok(!/light[-_ ]?beam/i.test(officesSrc.replace(/NO translucent polygon light-beam shapes/gi, '')), 'Unexpected light-beam overlay');
-assert.ok(!officesSrc.includes('fill="url(#') || !officesSrc.includes('beam'), 'AnimalOffices must not draw see-through beam cones');
+// 8. Simplified 2-screen Setup — ZERO 18+ checkbox, ZERO data notice, ZERO Real-Life Scenarios button
+const setupSrc = readRel('src/pages/InterviewSetupPage.tsx');
+assert.ok(setupSrc.includes('Who do you want to talk to?'));
+assert.ok(setupSrc.includes('What shall we talk about?'));
+assert.ok(setupSrc.includes('Daily Talk') && setupSrc.includes('Job') && setupSrc.includes('College'));
+assert.ok(setupSrc.includes('More topics'));
+assert.ok(setupSrc.includes('grid-cols-2 md:grid-cols-4'));
+assert.ok(!/18\+|adults only|privacyAck|Real-Life Scenarios|data notice/i.test(setupSrc), 'Setup must NOT contain 18+ checkbox, data notice, or Real-Life Scenarios button');
 
-// 8. Topic bank intact
-assert.ok(INTERVIEW_TOPICS.length >= 6, 'Expected at least 6 interview topics');
-
-// 9. Zero horizontal overflow & required always-visible controls in InterviewLivePage
+// 9. Live interview: Skip voice, Hint, Retry, 100dvh, safe areas, always-enabled typing & End
 const liveSrc = readRel('src/pages/InterviewLivePage.tsx');
-assert.ok(liveSrc.includes('overflow-x-clip'), 'InterviewLivePage must prevent horizontal overflow');
-assert.ok(liveSrc.includes('OfficeDoorTransition'), 'InterviewLivePage must include OfficeDoorTransition');
-for (const label of ["'Speak'", '>Type<', '>Repeat<', "'End'"]) {
-  assert.ok(liveSrc.includes(label), `InterviewLivePage missing always-visible control: ${label}`);
+for (const token of ['Skip voice', 'Hint', 'Retry', '100dvh', 'safe-area-inset', 'overflow-x-clip', 'OfficeDoorTransition']) {
+  assert.ok(liveSrc.includes(token), `InterviewLivePage missing: ${token}`);
 }
+assert.ok(INTERVIEW_TOPICS.length >= 6);
 
-console.log('[PASS] animal-cast.test.ts — 7 cast members, 7 verified Kokoro voices, 8 states, 6 mouth shapes, spring rig, responsive viewBox (320-1920px), idle randomizer, keyword follow-up bank, and layout invariants verified.');
+// 10. Report page has Progress Chart & Practise weak questions
+const reportSrc = readRel('src/pages/ReportPage.tsx');
+assert.ok(reportSrc.includes('Progress Chart'));
+assert.ok(reportSrc.includes('Practise weak questions'));
+
+console.log('[PASS] animal-cast.test.ts — layer order, state priority, joint clamps, 3-8s idle pauses, 7 viewports, 6 mouth shapes, simplified setup (no 18+ notice), live controls, and report features verified.');

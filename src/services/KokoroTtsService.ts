@@ -365,15 +365,24 @@ class KokoroTtsManager {
 
     this.setState({ status: 'loading', progress: Math.max(this.state.progress, 1), error: undefined });
     this.loadPromise = new Promise<boolean>((resolve) => {
-      const off = this.onProgress((st) => {
-        if (st.status === 'ready') {
-          off();
-          resolve(true);
-        } else if (st.status === 'failed') {
-          off();
-          this.loadPromise = null;
-          resolve(false);
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(loadTimer);
+        off();
+        if (!ok) this.loadPromise = null;
+        resolve(ok);
+      };
+      const loadTimer = window.setTimeout(() => {
+        if (this.state.status !== 'ready') {
+          this.setState({ status: 'failed', error: 'Voice download timed out — using Browser voice.' });
+          finish(false);
         }
+      }, 18000);
+      const off = this.onProgress((st) => {
+        if (st.status === 'ready') finish(true);
+        else if (st.status === 'failed') finish(false);
       });
       worker.postMessage({
         type: 'load',
@@ -395,7 +404,22 @@ class KokoroTtsManager {
     }
     const id = this.nextReqId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = window.setTimeout(() => {
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
+          reject(new Error('Speech synthesis timed out'));
+        }
+      }, 14000);
+      this.pending.set(id, {
+        resolve: (res) => {
+          window.clearTimeout(timer);
+          resolve(res);
+        },
+        reject: (err) => {
+          window.clearTimeout(timer);
+          reject(err);
+        },
+      });
       worker.postMessage({ type: 'generate', id, text, voice, speed });
     });
   }
@@ -426,12 +450,12 @@ class KokoroTtsManager {
     buffer.getChannelData(0).set(pcm);
 
     await new Promise<void>((resolve) => {
+      let settled = false;
       const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.connect(this.analyser!);
-      this.activeSource = src;
-      this.startBeakLoop(this.analyser!);
-      src.onended = () => {
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(safety);
         try {
           src.disconnect();
         } catch {
@@ -443,6 +467,12 @@ class KokoroTtsManager {
         }
         resolve();
       };
+      const safety = window.setTimeout(finish, Math.max(4000, buffer.duration * 1000 + 1800));
+      src.buffer = buffer;
+      src.connect(this.analyser!);
+      this.activeSource = src;
+      this.startBeakLoop(this.analyser!);
+      src.onended = finish;
       src.start();
     });
   }

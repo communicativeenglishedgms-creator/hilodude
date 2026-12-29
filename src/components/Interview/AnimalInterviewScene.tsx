@@ -6,12 +6,15 @@ import {
   type InterviewState,
   type MouthBeakShape,
 } from '@/src/constants/animalCast';
-import { AnimalCharacterSvg } from './AnimalCharacters';
-import { OfficeBackdropLayer, OfficeDeskLayer } from './AnimalOffices';
+import { AnimalArmsAndHandsLayer, AnimalBodyAndHeadLayer } from './AnimalCharacters';
+import { OfficeBackdropLayer, OfficeDeskLayer, OfficePropsLayer } from './AnimalOffices';
 import {
+  clamp,
   computeResponsiveViewBox,
   computeTargetPose,
   createInitialSpringPose,
+  JOINT_LIMITS,
+  nextIdlePauseSeconds,
   pickNextIdleHabit,
   SIX_MOUTH_TARGETS,
   stepSpring,
@@ -25,13 +28,20 @@ export interface AnimalInterviewSceneProps {
   reducedMotion?: boolean;
   className?: string;
   compact?: boolean;
+  portraitBust?: boolean;
 }
 
 /**
- * Full-bleed layered SVG interview stage with a single 60fps spring-damper
- * animation controller. Mutates SVG DOM refs directly so frames never trigger
- * React re-renders. Uses ResizeObserver + extended office walls so there are
- * zero side bars and zero face/desk cropping from 320px to 1920px.
+ * Full-bleed layered SVG interview stage with EXACT layer order:
+ *   1. chair & walls (OfficeBackdropLayer)
+ *   2. body & neck (AnimalBodyAndHeadLayer)
+ *   3. head & face (AnimalBodyAndHeadLayer)
+ *   4. desk surface & edge (OfficeDeskLayer)
+ *   5. connected arms & resting clasped hands (AnimalArmsAndHandsLayer)
+ *   6. foreground props & nameplate (OfficePropsLayer)
+ *
+ * Uses ONE requestAnimationFrame spring-damper controller with strict joint
+ * clamps, 3-8s idle pauses, and zero CSS animations.
  */
 export function AnimalInterviewScene({
   animalId,
@@ -41,36 +51,29 @@ export function AnimalInterviewScene({
   reducedMotion = false,
   className = '',
   compact = false,
+  portraitBust = false,
 }: AnimalInterviewSceneProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const profile = useMemo(() => getAnimalById(animalId), [animalId]);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [viewBox, setViewBox] = useState<string>(() => (compact ? '220 90 1160 660' : '0 0 1600 900'));
+  const [viewBox, setViewBox] = useState<string>(() =>
+    portraitBust ? '570 155 460 320' : compact ? '490 140 620 420' : '0 0 1600 900'
+  );
 
-  // Mutable animation props stored in refs so the 60fps RAF loop stays allocated once
+  // Mutable animation props stored in refs so ONE RAF loop stays alive cleanly
   const stateRef = useRef<InterviewState>(state);
   const mouthShapeRef = useRef<MouthBeakShape>(mouthShape);
   const forcedHabitRef = useRef<IdleHabit | null>(forcedHabit);
   const reducedRef = useRef<boolean>(reducedMotion);
   const habitsRef = useRef<ReadonlyArray<IdleHabit>>(profile.habits);
 
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
-  useEffect(() => {
-    mouthShapeRef.current = mouthShape;
-  }, [mouthShape]);
-  useEffect(() => {
-    forcedHabitRef.current = forcedHabit;
-  }, [forcedHabit]);
-  useEffect(() => {
-    reducedRef.current = reducedMotion;
-  }, [reducedMotion]);
-  useEffect(() => {
-    habitsRef.current = profile.habits;
-  }, [profile.habits]);
+  useEffect(() => { stateRef.current = state; }, [state]);
+  useEffect(() => { mouthShapeRef.current = mouthShape; }, [mouthShape]);
+  useEffect(() => { forcedHabitRef.current = forcedHabit; }, [forcedHabit]);
+  useEffect(() => { reducedRef.current = reducedMotion; }, [reducedMotion]);
+  useEffect(() => { habitsRef.current = profile.habits; }, [profile.habits]);
 
-  // SVG DOM rig refs (zero React renders per frame)
+  // SVG DOM rig refs (zero React re-renders per animation frame)
   const torsoRef = useRef<SVGGElement | null>(null);
   const headGroupRef = useRef<SVGGElement | null>(null);
   const earLRef = useRef<SVGGElement | null>(null);
@@ -82,8 +85,8 @@ export function AnimalInterviewScene({
   const lidTopRRef = useRef<SVGPathElement | null>(null);
   const lidBotLRef = useRef<SVGPathElement | null>(null);
   const lidBotRRef = useRef<SVGPathElement | null>(null);
-  const wingLRef = useRef<SVGGElement | null>(null);
-  const wingRRef = useRef<SVGGElement | null>(null);
+  const armLRef = useRef<SVGGElement | null>(null);
+  const armRRef = useRef<SVGGElement | null>(null);
   const glassesRef = useRef<SVGGElement | null>(null);
   const upperBeakRef = useRef<SVGGElement | null>(null);
   const lowerBeakRef = useRef<SVGGElement | null>(null);
@@ -97,10 +100,14 @@ export function AnimalInterviewScene({
 
   const isBird = animalId === 'hoot';
 
-  // ResizeObserver keeps walls full-bleed with zero side bars and face/desk uncropped
+  // Responsive viewBox matching container aspect ratio
   useEffect(() => {
+    if (portraitBust) {
+      setViewBox('570 155 460 320');
+      return;
+    }
     if (compact) {
-      setViewBox('220 80 1160 660');
+      setViewBox('490 140 620 420');
       return;
     }
     const el = containerRef.current;
@@ -109,7 +116,9 @@ export function AnimalInterviewScene({
     const update = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        setViewBox(computeResponsiveViewBox(rect.width, rect.height));
+        const aspect = rect.width / rect.height;
+        const mode = aspect < 0.85 ? 'closeup' : 'full';
+        setViewBox(computeResponsiveViewBox(rect.width, rect.height, mode));
       }
     };
     update();
@@ -121,10 +130,12 @@ export function AnimalInterviewScene({
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [compact]);
+  }, [compact, portraitBust]);
 
-  // Single 60fps spring-damper animation controller
+  // Single 60fps spring-damper animation controller (skip loop entirely for static portraitBust cards)
   useEffect(() => {
+    if (portraitBust) return;
+
     const pose = createInitialSpringPose();
     const mql =
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -133,49 +144,49 @@ export function AnimalInterviewScene({
 
     let rafId = 0;
     let lastTs = 0;
-    let simTime = Math.random() * 12; // desync mini previews
+    let simTime = 0;
     let tabHidden = typeof document !== 'undefined' ? document.hidden : false;
 
-    // Random non-looping idle habit scheduler
+    // One idle habit at a time with 3.0s to 8.0s pauses
     let currentHabit: IdleHabit = 'breathe';
     let lastHabit: IdleHabit | null = null;
     let habitElapsed = 0;
-    let habitDuration = 2.6;
-    let nextHabitAt = simTime + (compact ? 1.8 + Math.random() * 2.5 : 2.8 + Math.random() * 3.4);
+    let habitDuration = 2.4;
+    let nextHabitAt = nextIdlePauseSeconds();
 
-    // Random natural blink scheduler
+    // Natural blinks
     let blinkTimer = 0;
     let blinking = false;
-    let nextBlinkAt = simTime + 1.8 + Math.random() * 2.8;
+    let nextBlinkAt = 2.2 + Math.random() * 3.0;
 
-    // Random eye glance scheduler
+    // Subtle eye glances
     let glanceX = 0;
     let glanceY = 0;
-    let nextGlanceAt = simTime + 2.2 + Math.random() * 3.2;
+    let nextGlanceAt = 3.0 + Math.random() * 3.5;
 
     const onVisibility = () => {
       tabHidden = document.hidden;
-      lastTs = 0; // avoid large dt spike on tab return
+      lastTs = 0;
     };
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibility);
     }
 
     const applyMouth = (openAmt: number, spreadAmt: number, roundAmt: number, upperLiftAmt: number) => {
-      const clampedOpen = Math.max(0, Math.min(1.05, openAmt));
-      const roundNarrow = Math.max(0, roundAmt) * 9;
-      const spreadWiden = spreadAmt * 9;
+      const clampedOpen = clamp(openAmt, 0, 1.05);
+      const roundNarrow = clamp(roundAmt, 0, 1) * 9;
+      const spreadWiden = clamp(spreadAmt, -0.5, 1) * 9;
 
       if (isBird) {
         if (upperBeakRef.current) {
           upperBeakRef.current.setAttribute(
             'transform',
-            `translate(0 ${(-upperLiftAmt * 12).toFixed(2)}) rotate(${(-upperLiftAmt * 7.5).toFixed(2)} 800 344)`
+            `translate(0 ${(-upperLiftAmt * 11).toFixed(2)}) rotate(${(-upperLiftAmt * 7).toFixed(2)} 800 344)`
           );
         }
         if (lowerBeakRef.current) {
-          const dropY = clampedOpen * 23;
-          const sx = Math.max(0.7, 1 + spreadWiden * 0.015 - roundAmt * 0.16);
+          const dropY = clampedOpen * 22;
+          const sx = clamp(1 + spreadWiden * 0.015 - roundAmt * 0.16, 0.72, 1.18);
           lowerBeakRef.current.setAttribute(
             'transform',
             `translate(800 350) scale(${sx.toFixed(3)} 1) translate(-800 ${(-350 + dropY).toFixed(2)})`
@@ -185,26 +196,22 @@ export function AnimalInterviewScene({
           if (clampedOpen < 0.06) {
             mouthInnerRef.current.setAttribute('opacity', '0');
           } else {
-            const halfW = Math.max(7, 16 + spreadWiden * 0.65 - roundNarrow * 0.85);
-            const drop = 10 + clampedOpen * 28;
+            const halfW = clamp(16 + spreadWiden * 0.65 - roundNarrow * 0.85, 7, 26);
+            const drop = 10 + clampedOpen * 26;
             mouthInnerRef.current.setAttribute(
               'd',
-              `M ${(800 - halfW).toFixed(1)} 354 Q 800 ${(352 + drop).toFixed(1)} ${(800 + halfW).toFixed(1)} 354 Q 800 ${(350 - upperLiftAmt * 10).toFixed(1)} ${(800 - halfW).toFixed(1)} 354 Z`
+              `M ${(800 - halfW).toFixed(1)} 354 Q 800 ${(352 + drop).toFixed(1)} ${(800 + halfW).toFixed(1)} 354 Q 800 ${(350 - upperLiftAmt * 9).toFixed(1)} ${(800 - halfW).toFixed(1)} 354 Z`
             );
-            mouthInnerRef.current.setAttribute('opacity', Math.min(1, clampedOpen * 2.2).toFixed(2));
+            mouthInnerRef.current.setAttribute('opacity', clamp(clampedOpen * 2.2, 0, 1).toFixed(2));
           }
         }
       } else {
-        // Mammal jaw / snout / smile
         if (upperBeakRef.current) {
-          upperBeakRef.current.setAttribute(
-            'transform',
-            `translate(0 ${(-upperLiftAmt * 5.5).toFixed(2)})`
-          );
+          upperBeakRef.current.setAttribute('transform', `translate(0 ${(-upperLiftAmt * 5).toFixed(2)})`);
         }
         if (lowerBeakRef.current) {
-          const dropY = clampedOpen * 22;
-          const sx = Math.max(0.68, 1 + spreadWiden * 0.02 - roundAmt * 0.24);
+          const dropY = clampedOpen * 21;
+          const sx = clamp(1 + spreadWiden * 0.02 - roundAmt * 0.24, 0.7, 1.2);
           lowerBeakRef.current.setAttribute(
             'transform',
             `translate(800 380) scale(${sx.toFixed(3)} 1) translate(-800 ${(-380 + dropY).toFixed(2)})`
@@ -214,31 +221,30 @@ export function AnimalInterviewScene({
           if (clampedOpen < 0.05) {
             mouthInnerRef.current.setAttribute('opacity', '0');
           } else {
-            const halfW = Math.max(9, 20 + spreadWiden - roundNarrow);
+            const halfW = clamp(20 + spreadWiden - roundNarrow, 9, 31);
             const topY = 380 - upperLiftAmt * 4;
-            const botY = 382 + clampedOpen * 26 + roundAmt * 6;
+            const botY = 382 + clampedOpen * 24 + roundAmt * 5;
             mouthInnerRef.current.setAttribute(
               'd',
-              `M ${(800 - halfW).toFixed(1)} ${topY.toFixed(1)} Q 800 ${(botY).toFixed(1)} ${(800 + halfW).toFixed(1)} ${topY.toFixed(1)} Q 800 ${(topY - 4 - roundAmt * 6).toFixed(1)} ${(800 - halfW).toFixed(1)} ${topY.toFixed(1)} Z`
+              `M ${(800 - halfW).toFixed(1)} ${topY.toFixed(1)} Q 800 ${botY.toFixed(1)} ${(800 + halfW).toFixed(1)} ${topY.toFixed(1)} Q 800 ${(topY - 4 - roundAmt * 5).toFixed(1)} ${(800 - halfW).toFixed(1)} ${topY.toFixed(1)} Z`
             );
-            mouthInnerRef.current.setAttribute('opacity', Math.min(1, clampedOpen * 2.4).toFixed(2));
+            mouthInnerRef.current.setAttribute('opacity', clamp(clampedOpen * 2.4, 0, 1).toFixed(2));
           }
         }
       }
     };
 
     const applyLids = (blinkVal: number, squintVal: number) => {
-      const topClose = Math.max(0, Math.min(1, blinkVal));
-      const botLift = Math.max(0, Math.min(0.65, squintVal * 0.45));
-      const topYL = 288 + topClose * 54;
-      const topYR = 288 + topClose * 54;
-      const ctrlTop = Math.max(284, topYL - 4 + topClose * 10);
+      const topClose = clamp(blinkVal, 0, 1);
+      const botLift = clamp(squintVal * 0.45, 0, 0.65);
+      const topY = 288 + topClose * 54;
+      const ctrlTop = Math.max(284, topY - 4 + topClose * 10);
 
       if (lidTopLRef.current) {
-        lidTopLRef.current.setAttribute('d', `M 712 284 L 784 284 L 784 ${topYL.toFixed(1)} Q 748 ${ctrlTop.toFixed(1)} 712 ${topYL.toFixed(1)} Z`);
+        lidTopLRef.current.setAttribute('d', `M 712 284 L 784 284 L 784 ${topY.toFixed(1)} Q 748 ${ctrlTop.toFixed(1)} 712 ${topY.toFixed(1)} Z`);
       }
       if (lidTopRRef.current) {
-        lidTopRRef.current.setAttribute('d', `M 816 284 L 888 284 L 888 ${topYR.toFixed(1)} Q 852 ${ctrlTop.toFixed(1)} 816 ${topYR.toFixed(1)} Z`);
+        lidTopRRef.current.setAttribute('d', `M 816 284 L 888 284 L 888 ${topY.toFixed(1)} Q 852 ${ctrlTop.toFixed(1)} 816 ${topY.toFixed(1)} Z`);
       }
       const botY = 350 - botLift * 30;
       const botCtrl = botY - botLift * 14;
@@ -264,61 +270,56 @@ export function AnimalInterviewScene({
       const mTarget = SIX_MOUTH_TARGETS[mShape] || SIX_MOUTH_TARGETS.closed;
       const isVoiced = mShape !== 'closed';
 
-      // Fast, snappy spring for audio-driven mouth shapes (zero sluggish lag, closes fast on silence)
-      const mouthStiff = mShape === 'closed' ? 420 : 320;
-      const mouthDamp = mShape === 'closed' ? 36 : 26;
-      const mOpen = stepSpring(pose.mouthOpen, mTarget.open, mouthStiff, mouthDamp, dt);
+      const mOpen = stepSpring(pose.mouthOpen, mTarget.open, mShape === 'closed' ? 420 : 320, mShape === 'closed' ? 36 : 26, dt);
       const mSpread = stepSpring(pose.mouthSpread, mTarget.spread, 280, 25, dt);
       const mRound = stepSpring(pose.mouthRound, mTarget.round, 280, 25, dt);
       const mUpper = stepSpring(pose.upperLift, mTarget.upperLift, 300, 26, dt);
       applyMouth(mOpen, mSpread, mRound, mUpper);
 
       if (isReduced) {
-        // Gentle static pose with accurate mouth sync and calm breathing disabled
         applyLids(0, st === 'happy' || st === 'encouraging' ? 0.45 : 0);
         if (torsoRef.current) torsoRef.current.setAttribute('transform', 'translate(0 0)');
         if (headGroupRef.current) headGroupRef.current.setAttribute('transform', 'translate(0 0)');
+        if (armLRef.current) armLRef.current.setAttribute('transform', 'translate(0 0)');
+        if (armRRef.current) armRRef.current.setAttribute('transform', 'translate(0 0)');
         if (cupGroupRef.current) cupGroupRef.current.setAttribute('transform', 'translate(0 0)');
         if (quillRef.current) quillRef.current.setAttribute('opacity', st === 'listening' ? '0.9' : '0');
         return;
       }
 
-      // Natural blinking
       if (!blinking && simTime >= nextBlinkAt) {
         blinking = true;
         blinkTimer = 0;
-        nextBlinkAt = simTime + (Math.random() < 0.2 ? 0.35 : 2.3 + Math.random() * 3.8);
+        nextBlinkAt = simTime + (Math.random() < 0.18 ? 0.35 : 2.6 + Math.random() * 4.0);
       }
       let blinkTarget = 0;
       if (blinking) {
         blinkTimer += dt;
-        const dur = 0.16;
-        if (blinkTimer >= dur) {
+        if (blinkTimer >= 0.16) {
           blinking = false;
         } else {
-          blinkTarget = Math.sin((blinkTimer / dur) * Math.PI);
+          blinkTarget = Math.sin((blinkTimer / 0.16) * Math.PI);
         }
       }
 
-      // Random eye glances while idle
       if (st === 'idle' && simTime >= nextGlanceAt) {
-        const centerBias = Math.random() < 0.55;
-        glanceX = centerBias ? 0 : (Math.random() - 0.5) * 11;
-        glanceY = centerBias ? 0 : (Math.random() - 0.5) * 5;
-        nextGlanceAt = simTime + 1.8 + Math.random() * 3.5;
+        const centerBias = Math.random() < 0.6;
+        glanceX = centerBias ? 0 : (Math.random() - 0.5) * 10;
+        glanceY = centerBias ? 0 : (Math.random() - 0.5) * 4.5;
+        nextGlanceAt = simTime + 2.4 + Math.random() * 3.8;
       }
 
-      // Forced habit (Admin preview) or random non-looping idle habit
+      // Single idle habit with strict 3-8s pause between habits
       const forced = forcedHabitRef.current;
       let activeHabit: IdleHabit = 'breathe';
       let habitProgress = 0;
 
       if (forced) {
         activeHabit = forced;
-        habitProgress = 0.5 + 0.35 * Math.sin(simTime * 2.2);
+        habitProgress = 0.5 + 0.35 * Math.sin(simTime * 2.1);
         if (forced === 'glance') {
-          glanceX = Math.sin(simTime * 1.9) * 8;
-          glanceY = Math.cos(simTime * 1.3) * 3;
+          glanceX = Math.sin(simTime * 1.8) * 7;
+          glanceY = Math.cos(simTime * 1.2) * 3;
         }
       } else if (st === 'idle') {
         if (currentHabit === 'breathe') {
@@ -328,19 +329,19 @@ export function AnimalInterviewScene({
             habitElapsed = 0;
             habitDuration =
               currentHabit === 'adjust_glasses' || currentHabit === 'sip_tea'
-                ? 2.8
+                ? 2.4
                 : currentHabit === 'ruffle'
-                  ? 1.65
+                  ? 1.5
                   : currentHabit === 'write'
-                    ? 3.1
-                    : 2.3;
+                    ? 2.6
+                    : 2.0;
           }
         } else {
           habitElapsed += dt;
           if (habitElapsed >= habitDuration) {
             currentHabit = 'breathe';
             habitElapsed = 0;
-            nextHabitAt = simTime + (compact ? 2.4 + Math.random() * 3.2 : 3.2 + Math.random() * 4.5);
+            nextHabitAt = simTime + nextIdlePauseSeconds();
           } else {
             activeHabit = currentHabit;
             habitProgress = habitElapsed / habitDuration;
@@ -362,101 +363,80 @@ export function AnimalInterviewScene({
         glanceY,
       });
 
-      // Step every spring channel cleanly from current value (no snaps!)
-      const bY = stepSpring(pose.breathY, target.breathY, 72, 13, dt);
-      const bSy = stepSpring(pose.bodyScaleY, target.bodyScaleY, 68, 12, dt);
-      const bLean = stepSpring(pose.bodyLean, target.bodyLean, 65, 13, dt);
-      const hX = stepSpring(pose.headX, target.headX, 90, 14, dt);
-      const hY = stepSpring(pose.headY, target.headY, 95, 14, dt);
-      const hRot = stepSpring(pose.headRot, target.headRot, 85, 13, dt);
-      const eL = stepSpring(pose.earL, target.earL, 120, 14, dt);
-      const eR = stepSpring(pose.earR, target.earR, 120, 14, dt);
+      const bY = clamp(stepSpring(pose.breathY, target.breathY, 72, 13, dt), -8, 8);
+      const bSy = clamp(stepSpring(pose.bodyScaleY, target.bodyScaleY, 68, 12, dt), JOINT_LIMITS.bodyScaleY[0], JOINT_LIMITS.bodyScaleY[1]);
+      const bLean = clamp(stepSpring(pose.bodyLean, target.bodyLean, 65, 13, dt), JOINT_LIMITS.bodyLean[0], JOINT_LIMITS.bodyLean[1]);
+      const hX = clamp(stepSpring(pose.headX, target.headX, 90, 14, dt), JOINT_LIMITS.headX[0], JOINT_LIMITS.headX[1]);
+      const hY = clamp(stepSpring(pose.headY, target.headY, 95, 14, dt), JOINT_LIMITS.headY[0], JOINT_LIMITS.headY[1]);
+      const hRot = clamp(stepSpring(pose.headRot, target.headRot, 85, 13, dt), JOINT_LIMITS.headRot[0], JOINT_LIMITS.headRot[1]);
+      const eL = clamp(stepSpring(pose.earL, target.earL, 120, 14, dt), JOINT_LIMITS.earRot[0], JOINT_LIMITS.earRot[1]);
+      const eR = clamp(stepSpring(pose.earR, target.earR, 120, 14, dt), JOINT_LIMITS.earRot[0], JOINT_LIMITS.earRot[1]);
       const brL = stepSpring(pose.browL, target.browL, 125, 15, dt);
       const brR = stepSpring(pose.browR, target.browR, 125, 15, dt);
       const brTL = stepSpring(pose.browTiltL, target.browTiltL, 120, 15, dt);
       const brTR = stepSpring(pose.browTiltR, target.browTiltR, 120, 15, dt);
-      const eyeX = stepSpring(pose.eyeX, target.eyeX, 170, 18, dt);
-      const eyeY = stepSpring(pose.eyeY, target.eyeY, 170, 18, dt);
+      const eyeX = clamp(stepSpring(pose.eyeX, target.eyeX, 170, 18, dt), JOINT_LIMITS.eyeX[0], JOINT_LIMITS.eyeX[1]);
+      const eyeY = clamp(stepSpring(pose.eyeY, target.eyeY, 170, 18, dt), JOINT_LIMITS.eyeY[0], JOINT_LIMITS.eyeY[1]);
       const blinkVal = stepSpring(pose.blink, blinkTarget, 420, 28, dt);
       const squintVal = stepSpring(pose.happySquint, target.happySquint, 110, 16, dt);
-      const wLR = stepSpring(pose.wingLRot, target.wingLRot, 92, 13, dt);
-      const wLY = stepSpring(pose.wingLY, target.wingLY, 92, 13, dt);
-      const wRR = stepSpring(pose.wingRRot, target.wingRRot, 92, 13, dt);
-      const wRY = stepSpring(pose.wingRY, target.wingRY, 92, 13, dt);
-      const gY = stepSpring(pose.glassesY, target.glassesY, 150, 16, dt);
-      const cupLift = stepSpring(pose.cupLift, target.cupLift, 90, 14, dt);
-      const ruffle = stepSpring(pose.ruffle, target.ruffle, 180, 18, dt);
-      const tailW = stepSpring(pose.tailWag, target.tailWag, 125, 14, dt);
-      const trunkR = stepSpring(pose.trunkRot, target.trunkRot, 85, 13, dt);
+      const aLR = clamp(stepSpring(pose.armLRot, target.armLRot, 92, 14, dt), JOINT_LIMITS.armLRot[0], JOINT_LIMITS.armLRot[1]);
+      const aLY = clamp(stepSpring(pose.armLY, target.armLY, 92, 14, dt), JOINT_LIMITS.armY[0], JOINT_LIMITS.armY[1]);
+      const aRR = clamp(stepSpring(pose.armRRot, target.armRRot, 92, 14, dt), JOINT_LIMITS.armRRot[0], JOINT_LIMITS.armRRot[1]);
+      const aRY = clamp(stepSpring(pose.armRY, target.armRY, 92, 14, dt), JOINT_LIMITS.armY[0], JOINT_LIMITS.armY[1]);
+      const gY = clamp(stepSpring(pose.glassesY, target.glassesY, 150, 16, dt), JOINT_LIMITS.glassesY[0], JOINT_LIMITS.glassesY[1]);
+      const cupLift = clamp(stepSpring(pose.cupLift, target.cupLift, 90, 14, dt), 0, 0.7);
+      const ruffle = clamp(stepSpring(pose.ruffle, target.ruffle, 180, 18, dt), 0, 1);
+      const tailW = clamp(stepSpring(pose.tailWag, target.tailWag, 125, 14, dt), JOINT_LIMITS.tailWag[0], JOINT_LIMITS.tailWag[1]);
+      const trunkR = clamp(stepSpring(pose.trunkRot, target.trunkRot, 85, 13, dt), JOINT_LIMITS.trunkRot[0], JOINT_LIMITS.trunkRot[1]);
 
-      // Apply transforms to SVG DOM refs
       if (torsoRef.current) {
-        const rx = ruffle * Math.sin(simTime * 34) * 3.5;
+        const rx = ruffle * Math.sin(simTime * 30) * 2.5;
         torsoRef.current.setAttribute(
           'transform',
-          `translate(${rx.toFixed(2)} ${bY.toFixed(2)}) rotate(${bLean.toFixed(2)} 800 640) translate(800 640) scale(${(1 + ruffle * 0.025).toFixed(4)} ${bSy.toFixed(4)}) translate(-800 -640)`
+          `translate(${rx.toFixed(2)} ${bY.toFixed(2)}) rotate(${bLean.toFixed(2)} 800 660) translate(800 660) scale(${(1 + ruffle * 0.016).toFixed(4)} ${bSy.toFixed(4)}) translate(-800 -660)`
         );
       }
       if (headGroupRef.current) {
         headGroupRef.current.setAttribute(
           'transform',
-          `translate(${hX.toFixed(2)} ${hY.toFixed(2)}) rotate(${hRot.toFixed(2)} 800 426)`
+          `translate(${hX.toFixed(2)} ${hY.toFixed(2)}) rotate(${hRot.toFixed(2)} 800 444)`
         );
       }
-      if (earLRef.current) {
-        earLRef.current.setAttribute('transform', `rotate(${eL.toFixed(2)} 708 232)`);
-      }
-      if (earRRef.current) {
-        earRRef.current.setAttribute('transform', `rotate(${eR.toFixed(2)} 892 232)`);
-      }
-      if (browLRef.current) {
-        browLRef.current.setAttribute('transform', `translate(0 ${brL.toFixed(2)}) rotate(${brTL.toFixed(2)} 748 274)`);
-      }
-      if (browRRef.current) {
-        browRRef.current.setAttribute('transform', `translate(0 ${brR.toFixed(2)}) rotate(${brTR.toFixed(2)} 852 274)`);
-      }
-      if (pupilsRef.current) {
-        pupilsRef.current.setAttribute('transform', `translate(${eyeX.toFixed(2)} ${eyeY.toFixed(2)})`);
-      }
+      if (earLRef.current) earLRef.current.setAttribute('transform', `rotate(${eL.toFixed(2)} 708 232)`);
+      if (earRRef.current) earRRef.current.setAttribute('transform', `rotate(${eR.toFixed(2)} 892 232)`);
+      if (browLRef.current) browLRef.current.setAttribute('transform', `translate(0 ${brL.toFixed(2)}) rotate(${brTL.toFixed(2)} 748 274)`);
+      if (browRRef.current) browRRef.current.setAttribute('transform', `translate(0 ${brR.toFixed(2)}) rotate(${brTR.toFixed(2)} 852 274)`);
+      if (pupilsRef.current) pupilsRef.current.setAttribute('transform', `translate(${eyeX.toFixed(2)} ${eyeY.toFixed(2)})`);
       applyLids(blinkVal, squintVal);
 
-      if (wingLRef.current) {
-        wingLRef.current.setAttribute('transform', `translate(0 ${wLY.toFixed(2)}) rotate(${wLR.toFixed(2)} 682 468)`);
+      // Arms pivot strictly from shoulder sockets (696, 482) and (904, 482)
+      if (armLRef.current) {
+        armLRef.current.setAttribute('transform', `translate(0 ${(bY * 0.45 + aLY).toFixed(2)}) rotate(${aLR.toFixed(2)} 696 482)`);
       }
-      if (wingRRef.current) {
-        wingRRef.current.setAttribute('transform', `translate(0 ${wRY.toFixed(2)}) rotate(${wRR.toFixed(2)} 918 468)`);
+      if (armRRef.current) {
+        armRRef.current.setAttribute('transform', `translate(0 ${(bY * 0.45 + aRY).toFixed(2)}) rotate(${aRR.toFixed(2)} 904 482)`);
       }
-      if (glassesRef.current) {
-        glassesRef.current.setAttribute('transform', `translate(0 ${gY.toFixed(2)})`);
-      }
-      if (tailRef.current) {
-        tailRef.current.setAttribute('transform', `rotate(${tailW.toFixed(2)} 910 578)`);
-      }
-      if (trunkRef.current) {
-        trunkRef.current.setAttribute('transform', `rotate(${trunkR.toFixed(2)} 800 364)`);
-      }
+      if (glassesRef.current) glassesRef.current.setAttribute('transform', `translate(0 ${gY.toFixed(2)})`);
+      if (tailRef.current) tailRef.current.setAttribute('transform', `rotate(${tailW.toFixed(2)} 912 576)`);
+      if (trunkRef.current) trunkRef.current.setAttribute('transform', `rotate(${trunkR.toFixed(2)} 800 366)`);
       if (cupGroupRef.current) {
-        // Lift cup cleanly toward character during sip_tea
-        const cx = -cupLift * 365;
-        const cy = -cupLift * 245;
-        const cr = -cupLift * 14;
         cupGroupRef.current.setAttribute(
           'transform',
-          `translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${cr.toFixed(2)} 1288 668)`
+          `translate(${(-cupLift * 180).toFixed(1)} ${(-cupLift * 145).toFixed(1)}) rotate(${(-cupLift * 10).toFixed(2)} 1306 670)`
         );
       }
       if (steamRef.current) {
         const lift = (simTime * 14) % 24;
         steamRef.current.setAttribute('transform', `translate(${(Math.sin(simTime * 1.4) * 3).toFixed(1)} ${(-lift).toFixed(1)})`);
-        steamRef.current.setAttribute('opacity', (0.14 + Math.sin(simTime * 1.6) * 0.1).toFixed(2));
+        steamRef.current.setAttribute('opacity', (0.14 + Math.sin(simTime * 1.6) * 0.08).toFixed(2));
       }
       if (lampGlowRef.current) {
-        lampGlowRef.current.setAttribute('opacity', (0.36 + Math.sin(simTime * 1.3) * 0.05).toFixed(2));
+        lampGlowRef.current.setAttribute('opacity', (0.34 + Math.sin(simTime * 1.2) * 0.04).toFixed(2));
       }
       if (quillRef.current) {
         if (target.showQuill) {
-          const qx = Math.sin(simTime * 7.2) * 14;
-          const qy = Math.cos(simTime * 14.4) * 3;
+          const qx = Math.sin(simTime * 6.5) * 10;
+          const qy = Math.cos(simTime * 13) * 2.5;
           quillRef.current.setAttribute('opacity', '1');
           quillRef.current.setAttribute('transform', `translate(${qx.toFixed(1)} ${qy.toFixed(1)})`);
         } else {
@@ -472,7 +452,7 @@ export function AnimalInterviewScene({
         document.removeEventListener('visibilitychange', onVisibility);
       }
     };
-  }, [animalId, compact, isBird]);
+  }, [animalId, compact, isBird, portraitBust]);
 
   const charRefs = useMemo(
     () => ({
@@ -487,8 +467,8 @@ export function AnimalInterviewScene({
       lidTopRRef,
       lidBotLRef,
       lidBotRRef,
-      wingLRef,
-      wingRRef,
+      armLRef,
+      armRRef,
       glassesRef,
       upperBeakRef,
       lowerBeakRef,
@@ -504,16 +484,23 @@ export function AnimalInterviewScene({
       ref={containerRef}
       className={`relative w-full h-full overflow-hidden select-none bg-[#231812] ${className}`}
       role="img"
-      aria-label={`${profile.name}, ${profile.species}, in ${profile.officeName}`}
+      aria-label={`${profile.name}, ${profile.species}`}
     >
       <svg
         viewBox={viewBox}
         preserveAspectRatio="xMidYMid slice"
         className="w-full h-full block"
       >
+        {/* 1. Chair & Office Walls */}
         <OfficeBackdropLayer animalId={animalId} uid={uid} />
-        <AnimalCharacterSvg animalId={animalId} uid={uid} refs={charRefs} />
-        <OfficeDeskLayer
+        {/* 2 & 3. Connected Body, Neck & Head */}
+        <AnimalBodyAndHeadLayer animalId={animalId} uid={uid} refs={charRefs} />
+        {/* 4. Desk Surface & Edge */}
+        <OfficeDeskLayer animalId={animalId} uid={uid} />
+        {/* 5. Connected Arms & Resting Hands in front of Desk Edge */}
+        <AnimalArmsAndHandsLayer animalId={animalId} refs={charRefs} />
+        {/* 6. Foreground Desk Props & Nameplate */}
+        <OfficePropsLayer
           animalId={animalId}
           name={profile.name}
           uid={uid}

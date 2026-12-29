@@ -83,11 +83,11 @@ const OFFICE_THEMES: Record<AnimalId, OfficeTheme> = {
   },
 };
 
+/** Layer 1: Walls, shelving, window, drapes, and tufted chair. */
 export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid: string }) {
   const th = OFFICE_THEMES[animalId];
-  // Wide extended coordinates (-900..2500 x -220..1180) guarantee zero side/top/bottom bars on any aspect ratio
   return (
-    <g id={`office-bg-${animalId}`}>
+    <g id={`office-bg-${animalId}`} data-layer="chair">
       <defs>
         <linearGradient id={`${uid}-wall`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={th.wallTop} />
@@ -117,8 +117,8 @@ export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid
           <stop offset="100%" stopColor="#7C5314" />
         </linearGradient>
         <radialGradient id={`${uid}-lamp-halo`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#FFE7AC" stopOpacity="0.48" />
-          <stop offset="60%" stopColor="#F2B857" stopOpacity="0.14" />
+          <stop offset="0%" stopColor="#FFE7AC" stopOpacity="0.44" />
+          <stop offset="60%" stopColor="#F2B857" stopOpacity="0.12" />
           <stop offset="100%" stopColor="#F2B857" stopOpacity="0" />
         </radialGradient>
         <filter id={`${uid}-shadow`} x="-15%" y="-15%" width="130%" height="130%">
@@ -126,44 +126,21 @@ export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid
         </filter>
       </defs>
 
-      {/* Ceiling extension & main continuous wall */}
       <rect x="-900" y="-220" width="3400" height="248" fill={th.wallBot} />
       <rect x="-900" y="24" width="3400" height="1156" fill={`url(#${uid}-wall)`} />
       <rect x="-900" y="0" width="3400" height="28" fill={th.crown} />
       <rect x="-900" y="28" width="3400" height="6" fill="#000000" opacity="0.22" />
 
-      {/* Repeating architectural wall paneling extending well beyond 1600px on both sides */}
       {[-760, -450, -140, 420, 700, 980, 1620, 1930, 2240].map((px) => (
         <g key={px}>
-          <rect
-            x={px}
-            y="78"
-            width="244"
-            height="384"
-            rx="4"
-            fill={th.panel}
-            stroke={th.panelBorder}
-            strokeWidth="3"
-          />
-          <rect
-            x={px + 18}
-            y="96"
-            width="208"
-            height="348"
-            rx="2"
-            fill="none"
-            stroke="#000000"
-            strokeOpacity="0.16"
-            strokeWidth="2.5"
-          />
+          <rect x={px} y="78" width="244" height="384" rx="4" fill={th.panel} stroke={th.panelBorder} strokeWidth="3" />
+          <rect x={px + 18} y="96" width="208" height="348" rx="2" fill="none" stroke="#000000" strokeOpacity="0.16" strokeWidth="2.5" />
         </g>
       ))}
 
-      {/* Continuous dado rail + wainscot base */}
       <rect x="-900" y="486" width="3400" height="16" fill={th.dado} />
       <rect x="-900" y="502" width="3400" height="6" fill="#000000" opacity="0.22" />
 
-      {/* Extended far-left & far-right side bookshelves so ultrawide monitors look richly furnished */}
       {[-420, 1680].map((sx, sideIdx) => (
         <g key={sx} opacity="0.92">
           <rect x={sx} y="66" width="300" height="572" rx="6" fill={th.deskFront} stroke={th.panelBorder} strokeWidth="4" />
@@ -178,30 +155,19 @@ export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid
               const by = 198 + row * 128 - bh;
               const palette = ['#7C2B28', '#294E3E', '#2B4263', '#B58336', '#5F3A52', '#CBB692'];
               return (
-                <rect
-                  key={`${row}-${b}`}
-                  x={bx}
-                  y={by}
-                  width="30"
-                  height={bh}
-                  rx="2"
-                  fill={palette[(b + row + sideIdx) % palette.length]}
-                  opacity="0.86"
-                />
+                <rect key={`${row}-${b}`} x={bx} y={by} width="30" height={bh} rx="2" fill={palette[(b + row + sideIdx) % palette.length]} opacity="0.86" />
               );
             })
           )}
         </g>
       ))}
 
-      {/* Core Left Shelf / Character Accent */}
       <g filter={`url(#${uid}-shadow)`}>
         <rect x="64" y="64" width="316" height="572" rx="8" fill={th.deskFront} stroke={th.panelBorder} strokeWidth="4.5" />
         <rect x="80" y="80" width="284" height="540" fill="#17110D" opacity="0.82" />
         {[198, 326, 454, 582].map((sy) => (
           <rect key={sy} x="78" y={sy} width="288" height="14" fill={th.deskMid} />
         ))}
-        {/* Books */}
         {[
           [94, 102, 24, 96, '#7C2B28'], [122, 114, 28, 84, '#294E3E'],
           [154, 96, 22, 102, '#2B4263'], [180, 118, 32, 80, '#B58336'],
@@ -218,7 +184,6 @@ export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid
           </g>
         ))}
 
-        {/* Animal-specific shelf keepsake */}
         {animalId === 'bruno' ? (
           <g transform="translate(142 284)">
             <path d="M -22 42 L 22 42 L 10 30 L -10 30 Z" fill={`url(#${uid}-brass)`} />
@@ -246,7 +211,6 @@ export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid
         )}
       </g>
 
-      {/* Character-specific wall art right of center */}
       <g filter={`url(#${uid}-shadow)`}>
         {animalId === 'zara' ? (
           <g transform="translate(1058 148)">
@@ -290,7 +254,6 @@ export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid
         )}
       </g>
 
-      {/* Arched / Modern Sunlit Window (NO translucent polygon light-beam shapes over objects!) */}
       <g id={`office-window-${animalId}`}>
         <path d="M 1300 472 L 1300 185 A 120 120 0 0 1 1540 185 L 1540 472 Z" fill={`url(#${uid}-sky)`} />
         <path d="M 1300 422 Q 1352 346 1412 396 Q 1472 326 1540 388 L 1540 472 L 1300 472 Z" fill={th.foliage} opacity="0.52" />
@@ -306,15 +269,13 @@ export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid
         <line x1="1300" y1="224" x2="1540" y2="224" stroke={th.deskFront} strokeWidth="7" />
         <line x1="1300" y1="348" x2="1540" y2="348" stroke={th.deskFront} strokeWidth="7" />
         <rect x="1282" y="468" width="276" height="22" rx="4" fill={th.deskMid} />
-        {/* Soft drapes */}
         <path d="M 1272 60 Q 1326 184 1296 472 L 1258 472 Q 1274 260 1258 60 Z" fill={th.curtain} />
         <path d="M 1568 60 Q 1514 184 1544 472 L 1582 472 Q 1566 260 1582 60 Z" fill={th.curtain} />
       </g>
 
-      {/* Soft contact shadow behind wingback chair */}
       <ellipse cx="800" cy="640" rx="260" ry="38" fill="#0B0604" opacity="0.35" />
 
-      {/* Tufted Chair Behind Character */}
+      {/* Chair behind character */}
       <g filter={`url(#${uid}-shadow)`}>
         <path d="M 556 322 Q 560 220 652 204 L 675 580 L 580 580 Q 542 440 556 322 Z" fill={th.chairDark} />
         <path d="M 1044 322 Q 1040 220 948 204 L 925 580 L 1020 580 Q 1058 440 1044 322 Z" fill={th.chairDark} />
@@ -336,7 +297,42 @@ export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid
   );
 }
 
-export function OfficeDeskLayer({
+/** Layer 4: Desk surface & front cabinetry (strictly BELOW resting hands & props). */
+export function OfficeDeskLayer({ animalId, uid }: { animalId: AnimalId; uid: string }) {
+  const th = OFFICE_THEMES[animalId];
+  return (
+    <g id={`office-desk-${animalId}`} data-layer="desk">
+      <rect x="-900" y="622" width="3400" height="20" fill="#0B0604" opacity="0.26" />
+      <rect x="-900" y="636" width="3400" height="84" fill={`url(#${uid}-desk-top)`} />
+      <g stroke="#000000" strokeOpacity="0.14" strokeWidth="2">
+        <line x1="-800" y1="660" x2="2400" y2="660" />
+        <line x1="-700" y1="688" x2="2300" y2="688" />
+        <line x1="-850" y1="708" x2="2450" y2="708" />
+      </g>
+      <rect x="-900" y="716" width="3400" height="22" fill={th.deskFront} />
+      <rect x="-900" y="716" width="3400" height="4" fill={th.deskEdge} opacity="0.58" />
+      <rect x="-900" y="738" width="3400" height="442" fill={`url(#${uid}-desk-front)`} />
+      {[-420, 90, 560, 1130, 1620].map((px, i) => (
+        <rect
+          key={px}
+          x={px}
+          y="766"
+          width={i === 2 ? 480 : 380}
+          height="108"
+          rx="6"
+          fill="#000000"
+          fillOpacity="0.18"
+          stroke={th.deskEdge}
+          strokeOpacity="0.25"
+          strokeWidth="2.5"
+        />
+      ))}
+    </g>
+  );
+}
+
+/** Layer 6: Desk foreground props (strictly AFTER resting hands so layer order is exact). */
+export function OfficePropsLayer({
   animalId,
   name,
   uid,
@@ -355,39 +351,10 @@ export function OfficeDeskLayer({
 }) {
   const th = OFFICE_THEMES[animalId];
   return (
-    <g id={`office-desk-${animalId}`}>
-      {/* Subtle contact shadow right along desk edge */}
-      <rect x="-900" y="622" width="3400" height="20" fill="#0B0604" opacity="0.26" />
-      {/* Continuous wide desk surface extending seamlessly across ultrawide screens */}
-      <rect x="-900" y="636" width="3400" height="84" fill={`url(#${uid}-desk-top)`} />
-      <g stroke="#000000" strokeOpacity="0.14" strokeWidth="2">
-        <line x1="-800" y1="660" x2="2400" y2="660" />
-        <line x1="-700" y1="688" x2="2300" y2="688" />
-        <line x1="-850" y1="708" x2="2450" y2="708" />
-      </g>
-      <rect x="-900" y="716" width="3400" height="22" fill={th.deskFront} />
-      <rect x="-900" y="716" width="3400" height="4" fill={th.deskEdge} opacity="0.58" />
-      {/* Desk front cabinetry extending well below 900 for portrait phones */}
-      <rect x="-900" y="738" width="3400" height="442" fill={`url(#${uid}-desk-front)`} />
-      {[-420, 90, 560, 1130, 1620].map((px, i) => (
-        <rect
-          key={px}
-          x={px}
-          y="766"
-          width={i === 2 ? 480 : 380}
-          height="108"
-          rx="6"
-          fill="#000000"
-          fillOpacity="0.18"
-          stroke={th.deskEdge}
-          strokeOpacity="0.25"
-          strokeWidth="2.5"
-        />
-      ))}
-
-      {/* Desk Lamp / Lantern (soft radial halo behind shade, ZERO translucent beam cones over objects) */}
+    <g id={`office-props-${animalId}`} data-layer="props">
+      {/* Desk Lamp / Lantern */}
       <g transform="translate(278 654)">
-        <circle ref={lampGlowRef} cx="20" cy="-76" r="150" fill={`url(#${uid}-lamp-halo)`} opacity="0.4" />
+        <circle ref={lampGlowRef} cx="20" cy="-76" r="150" fill={`url(#${uid}-lamp-halo)`} opacity="0.38" />
         <ellipse cx="0" cy="8" rx="68" ry="18" fill="#0B0604" opacity="0.38" />
         <ellipse cx="0" cy="2" rx="62" ry="16" fill={`url(#${uid}-brass)`} stroke="#5B3B0C" strokeWidth="2" />
         <path d="M 0 -4 L 0 -106 Q 0 -132 24 -132" fill="none" stroke={`url(#${uid}-brass)`} strokeWidth="14" strokeLinecap="round" />
@@ -404,31 +371,31 @@ export function OfficeDeskLayer({
         )}
       </g>
 
-      {/* Stacked notepad & papers */}
-      <g transform="translate(972 656)">
-        <polygon points="-24,24 148,18 164,46 -8,52" fill="#0B0604" opacity="0.32" />
-        <polygon points="-20,16 146,10 158,38 -8,44" fill="#EFE4CC" stroke="#B7A384" strokeWidth="1.5" />
-        <polygon points="-14,6 152,0 162,28 -4,34" fill="#FAF2E2" stroke="#C4B191" strokeWidth="1.5" />
+      {/* Stacked notepad & papers — seated cleanly to the right of resting hands */}
+      <g transform="translate(1038 660)">
+        <polygon points="-24,24 136,18 152,46 -8,52" fill="#0B0604" opacity="0.3" />
+        <polygon points="-20,16 134,10 146,38 -8,44" fill="#EFE4CC" stroke="#B7A384" strokeWidth="1.5" />
+        <polygon points="-14,6 140,0 150,28 -4,34" fill="#FAF2E2" stroke="#C4B191" strokeWidth="1.5" />
         <g stroke="#8E795E" strokeWidth="2" opacity="0.52">
-          <line x1="12" y1="12" x2="128" y2="9" />
-          <line x1="16" y1="20" x2="112" y2="17" />
-          <line x1="18" y1="27" x2="132" y2="24" />
+          <line x1="12" y1="12" x2="116" y2="9" />
+          <line x1="16" y1="20" x2="100" y2="17" />
+          <line x1="18" y1="27" x2="120" y2="24" />
         </g>
       </g>
 
       {/* Animated writing quill/pen */}
       <g ref={quillRef} opacity="0">
-        <g transform="translate(1018 650) rotate(-30)">
+        <g transform="translate(1078 652) rotate(-28)">
           <path d="M 0 0 Q -12 -46 6 -92 Q 30 -50 12 0 Z" fill="#F8F1E1" stroke="#C6B598" strokeWidth="2" />
           <path d="M 6 -92 L 2 24" stroke="#8C6238" strokeWidth="3.5" strokeLinecap="round" />
           <polygon points="0,20 4,20 2,34" fill="#2C1D13" />
         </g>
       </g>
 
-      {/* Drink cup / mug / glass (animated gently during sip_tea idle habit!) */}
+      {/* Drink cup / mug / glass */}
       <g ref={cupGroupRef}>
-        <g transform="translate(1288 668)">
-          <ellipse cx="0" cy="16" rx="46" ry="12" fill="#0B0604" opacity="0.38" />
+        <g transform="translate(1306 670)">
+          <ellipse cx="0" cy="16" rx="46" ry="12" fill="#0B0604" opacity="0.36" />
           <ellipse cx="0" cy="10" rx="42" ry="10" fill={th.cupColor} stroke="#A89F92" strokeWidth="1.8" />
           <path d="M -27 -24 L 27 -24 L 21 10 Q 0 18 -21 10 Z" fill={th.cupColor} stroke="#A89F92" strokeWidth="1.8" />
           <path d="M 24 -16 Q 46 -16 42 0 Q 38 8 21 4" fill="none" stroke={th.cupColor} strokeWidth="6" />
@@ -440,19 +407,19 @@ export function OfficeDeskLayer({
         </g>
       </g>
 
-      {/* Brass nameplate */}
-      <g transform="translate(800 694)">
-        <polygon points="-132,20 132,20 116,-18 -116,-18" fill="#24140B" stroke={`url(#${uid}-brass)`} strokeWidth="3" />
-        <polygon points="-120,12 120,12 106,-11 -106,-11" fill={`url(#${uid}-brass)`} opacity="0.16" />
+      {/* Brass nameplate on desk front below hands */}
+      <g transform="translate(800 726)">
+        <polygon points="-122,18 122,18 108,-14 -108,-14" fill="#24140B" stroke={`url(#${uid}-brass)`} strokeWidth="2.8" />
+        <polygon points="-110,11 110,11 98,-9 -98,-9" fill={`url(#${uid}-brass)`} opacity="0.16" />
         <text
           x="0"
           y="7"
           textAnchor="middle"
           fill="#F5D67F"
           fontFamily="Georgia, 'Times New Roman', serif"
-          fontSize="24"
+          fontSize="21"
           fontWeight="700"
-          letterSpacing="3.2"
+          letterSpacing="3"
         >
           {name.toUpperCase()}
         </text>

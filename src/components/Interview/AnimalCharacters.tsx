@@ -12,8 +12,8 @@ export interface CharacterRigRefs {
   lidTopRRef: React.RefObject<SVGPathElement | null>;
   lidBotLRef: React.RefObject<SVGPathElement | null>;
   lidBotRRef: React.RefObject<SVGPathElement | null>;
-  wingLRef: React.RefObject<SVGGElement | null>;
-  wingRRef: React.RefObject<SVGGElement | null>;
+  armLRef: React.RefObject<SVGGElement | null>;
+  armRRef: React.RefObject<SVGGElement | null>;
   glassesRef: React.RefObject<SVGGElement | null>;
   upperBeakRef: React.RefObject<SVGGElement | null>;
   lowerBeakRef: React.RefObject<SVGGElement | null>;
@@ -43,7 +43,7 @@ interface SpeciesPalette {
   earStyle: 'tuft' | 'fox' | 'elephant' | 'dog' | 'cat' | 'lion' | 'panda';
 }
 
-const PALETTES: Record<AnimalId, SpeciesPalette> = {
+export const SPECIES_PALETTES: Record<AnimalId, SpeciesPalette> = {
   hoot: {
     furMain: '#A67549', furMid: '#764B2B', furDark: '#472B17',
     faceLight: '#F9ECDC', irisTop: '#FFD666', irisBot: '#944908',
@@ -95,7 +95,12 @@ const PALETTES: Record<AnimalId, SpeciesPalette> = {
   },
 };
 
-export function AnimalCharacterSvg({
+/**
+ * Layer 2 (Body + Connected Neck) & Layer 3 (Head).
+ * Strictly drawn ABOVE the chair and BELOW the desk so the torso seats cleanly behind the desk.
+ * Zero detached parts, zero floating feet.
+ */
+export function AnimalBodyAndHeadLayer({
   animalId,
   uid,
   refs,
@@ -104,9 +109,9 @@ export function AnimalCharacterSvg({
   uid: string;
   refs: CharacterRigRefs;
 }) {
-  const pal = PALETTES[animalId];
+  const pal = SPECIES_PALETTES[animalId];
   return (
-    <g id={`character-${animalId}`}>
+    <g id={`character-${animalId}`} data-layer="body-and-head">
       <defs>
         <radialGradient id={`${uid}-fur-body`} cx="50%" cy="32%" r="68%">
           <stop offset="0%" stopColor={pal.furMain} />
@@ -127,7 +132,7 @@ export function AnimalCharacterSvg({
           <stop offset="100%" stopColor={pal.outfitDark} />
         </linearGradient>
         <linearGradient id={`${uid}-rim`} x1="1" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FFEAC0" stopOpacity="0.62" />
+          <stop offset="0%" stopColor="#FFEAC0" stopOpacity="0.58" />
           <stop offset="100%" stopColor="#FFEAC0" stopOpacity="0" />
         </linearGradient>
         <linearGradient id={`${uid}-brass-g`} x1="0" y1="0" x2="1" y2="1">
@@ -160,44 +165,51 @@ export function AnimalCharacterSvg({
         </g>
       )}
 
-      {/* Back wings / shoulder silhouette */}
-      <g id="owl-wings-back" data-layer="wings-back">
-        <ellipse cx="800" cy="542" rx="158" ry="120" fill={pal.furDark} opacity="0.55" />
-      </g>
+      {/* Animated Torso + Connected Neck + Chest */}
+      <g ref={refs.torsoRef} id="animal-torso-rig" data-layer="body">
+        {/* Solid shoulder/upper-torso silhouette connected deeply behind desk (extends to y=680) */}
+        <path
+          d="M 656 482 Q 664 434 736 426 L 864 426 Q 936 434 944 482 L 952 676 L 648 676 Z"
+          fill={`url(#${uid}-fur-body)`}
+          stroke={pal.furDark}
+          strokeWidth="3"
+        />
 
-      {/* Animated Torso */}
-      <g ref={refs.torsoRef} id="owl-torso-rig">
-        {/* Layer: Body */}
-        <g id="owl-body" data-layer="body">
-          <path
-            d="M 672 440 Q 654 540 688 644 Q 800 664 912 644 Q 946 540 928 440 Q 800 410 672 440 Z"
-            fill={`url(#${uid}-fur-body)`}
-          />
-          <path d="M 906 436 Q 940 526 914 624" fill="none" stroke={`url(#${uid}-rim)`} strokeWidth="11" strokeLinecap="round" />
-          {/* Layered breast feathers for Hoot */}
-          {pal.isBird && (
-            <g stroke={pal.furDark} strokeWidth="2.4" fill="none" opacity="0.34" strokeLinecap="round">
-              <path d="M 696 478 Q 710 492 724 478 M 876 478 Q 890 492 904 478" />
-              <path d="M 688 524 Q 702 538 716 524 M 884 524 Q 898 538 912 524" />
-              <path d="M 694 574 Q 708 588 722 574 M 878 574 Q 892 588 906 574" />
-            </g>
-          )}
-        </g>
+        {/* Connected Neck Column overlapping BOTH chest & head chin so head tilt NEVER opens a gap */}
+        <path
+          d="M 744 394 L 856 394 L 866 476 L 734 476 Z"
+          fill={pal.furMid}
+          stroke={pal.furDark}
+          strokeWidth="2.5"
+        />
 
-        {/* Layer: Tailored Waistcoat / Blazer / Sweater */}
-        <g id="owl-waistcoat" data-layer="waistcoat">
-          <path d="M 744 432 L 800 546 L 856 432 Q 800 416 744 432 Z" fill="#FAF4E8" />
-          <path d="M 742 426 L 800 462 L 774 474 L 728 442 Z" fill="#FFFDF7" stroke="#DDD0B8" strokeWidth="1.5" />
-          <path d="M 858 426 L 800 462 L 826 474 L 872 442 Z" fill="#FFFDF7" stroke="#DDD0B8" strokeWidth="1.5" />
+        {/* Subtle chest feathering for Hoot */}
+        {pal.isBird && (
+          <g stroke={pal.furDark} strokeWidth="2.4" fill="none" opacity="0.32" strokeLinecap="round">
+            <path d="M 692 486 Q 706 500 720 486 M 880 486 Q 894 500 908 486" />
+            <path d="M 684 536 Q 698 550 712 536 M 888 536 Q 902 550 916 536" />
+            <path d="M 688 588 Q 702 602 716 588 M 884 588 Q 898 602 912 588" />
+          </g>
+        )}
+
+        {/* Warm right rim light on torso */}
+        <path d="M 922 454 Q 944 530 936 626" fill="none" stroke={`url(#${uid}-rim)`} strokeWidth="10" strokeLinecap="round" />
+
+        {/* Tailored Waistcoat / Blazer / Shirt reaching cleanly behind desk top */}
+        <g id="animal-waistcoat" data-layer="waistcoat">
+          <path d="M 744 434 L 800 546 L 856 434 Q 800 418 744 434 Z" fill="#FAF4E8" />
+          <path d="M 740 426 L 800 462 L 774 476 L 726 442 Z" fill="#FFFDF7" stroke="#DDD0B8" strokeWidth="1.5" />
+          <path d="M 860 426 L 800 462 L 826 476 L 874 442 Z" fill="#FFFDF7" stroke="#DDD0B8" strokeWidth="1.5" />
           <path
-            d="M 704 440 L 748 434 L 800 542 L 852 434 L 896 440 Q 912 544 892 642 L 708 642 Q 688 544 704 440 Z"
+            d="M 696 444 L 748 434 L 800 542 L 852 434 L 904 444 Q 926 550 918 676 L 682 676 Q 674 550 696 444 Z"
             fill={`url(#${uid}-outfit)`}
             stroke={pal.outfitDark}
             strokeWidth="3"
           />
-          <path d="M 748 434 L 800 542 L 784 550 L 726 448 Z" fill={pal.outfitTrim} opacity="0.52" />
-          <path d="M 852 434 L 800 542 L 816 550 L 874 448 Z" fill={pal.outfitTrim} opacity="0.52" />
-          {/* Neckwear accent per animal */}
+          <path d="M 748 434 L 800 542 L 784 550 L 724 448 Z" fill={pal.outfitTrim} opacity="0.52" />
+          <path d="M 852 434 L 800 542 L 816 550 L 876 448 Z" fill={pal.outfitTrim} opacity="0.52" />
+
+          {/* Species neckwear */}
           {animalId === 'hoot' || animalId === 'pip' ? (
             <g transform="translate(800 462)">
               <path d="M -8 0 L -40 -17 Q -46 0 -40 17 Z" fill={pal.accent} stroke="#380E10" strokeWidth="2" />
@@ -218,7 +230,8 @@ export function AnimalCharacterSvg({
           ) : (
             <path d="M 762 454 Q 800 478 838 454" fill="none" stroke={pal.accent} strokeWidth="9" strokeLinecap="round" />
           )}
-          {/* Buttons + watch chain */}
+
+          {/* Brass buttons + Hoot pocket chain */}
           <circle cx="800" cy="560" r="5.5" fill={`url(#${uid}-brass-g)`} />
           <circle cx="800" cy="592" r="5.5" fill={`url(#${uid}-brass-g)`} />
           <circle cx="800" cy="624" r="5.5" fill={`url(#${uid}-brass-g)`} />
@@ -227,73 +240,13 @@ export function AnimalCharacterSvg({
           )}
         </g>
 
-        {/* Layer: Left Wing / Arm with articulated hand-feathers or paws */}
-        <g ref={refs.wingLRef} id="owl-wing-left" data-layer="wing-left">
-          <path
-            d="M 696 448 Q 624 480 616 574 Q 612 634 664 654 Q 698 660 704 590 Q 708 524 696 448 Z"
-            fill={pal.isBird ? pal.furMid : animalId === 'pip' ? '#2A2A2F' : pal.outfitMain}
-            stroke={pal.furDark}
-            strokeWidth="3"
-          />
-          {pal.isBird ? (
-            <g>
-              <g stroke={pal.furDark} strokeWidth="2.4" fill="none" opacity="0.5" strokeLinecap="round">
-                <path d="M 664 494 Q 638 532 634 574" />
-                <path d="M 680 510 Q 656 548 652 598" />
-              </g>
-              {/* Proper articulated wing-hand feather fingers */}
-              <g fill={pal.furMain} stroke={pal.furDark} strokeWidth="2">
-                <ellipse cx="642" cy="642" rx="10" ry="20" transform="rotate(14 642 642)" />
-                <ellipse cx="658" cy="648" rx="9" ry="22" transform="rotate(4 658 648)" />
-                <ellipse cx="674" cy="644" rx="9" ry="18" transform="rotate(-10 674 644)" />
-              </g>
-            </g>
-          ) : (
-            <g>
-              <circle cx="656" cy="638" r="26" fill={animalId === 'pip' ? '#26262B' : pal.furMain} stroke={pal.furDark} strokeWidth="2.5" />
-              <circle cx="656" cy="642" r="10" fill={pal.faceLight} opacity="0.55" />
-            </g>
-          )}
-        </g>
+        {/* Shoulder caps anchoring arms smoothly to torso */}
+        <circle cx="696" cy="482" r="34" fill={pal.isBird ? pal.furMid : animalId === 'pip' ? '#2A2A2F' : pal.outfitMain} stroke={pal.outfitDark} strokeWidth="2.5" />
+        <circle cx="904" cy="482" r="34" fill={pal.isBird ? pal.furMid : animalId === 'pip' ? '#2A2A2F' : pal.outfitMain} stroke={pal.outfitDark} strokeWidth="2.5" />
 
-        {/* Layer: Right Wing / Arm */}
-        <g ref={refs.wingRRef} id="owl-wing-right" data-layer="wing-right">
-          <path
-            d="M 904 448 Q 976 480 984 574 Q 988 634 936 654 Q 902 660 896 590 Q 892 524 904 448 Z"
-            fill={pal.isBird ? pal.furMid : animalId === 'pip' ? '#2A2A2F' : pal.outfitMain}
-            stroke={pal.furDark}
-            strokeWidth="3"
-          />
-          {pal.isBird ? (
-            <g>
-              <g stroke={pal.furDark} strokeWidth="2.4" fill="none" opacity="0.5" strokeLinecap="round">
-                <path d="M 936 494 Q 962 532 966 574" />
-                <path d="M 920 510 Q 944 548 948 598" />
-              </g>
-              <g fill={pal.furMain} stroke={pal.furDark} strokeWidth="2">
-                <ellipse cx="958" cy="642" rx="10" ry="20" transform="rotate(-14 958 642)" />
-                <ellipse cx="942" cy="648" rx="9" ry="22" transform="rotate(-4 942 648)" />
-                <ellipse cx="926" cy="644" rx="9" ry="18" transform="rotate(10 926 644)" />
-              </g>
-            </g>
-          ) : (
-            <g>
-              <circle cx="944" cy="638" r="26" fill={animalId === 'pip' ? '#26262B' : pal.furMain} stroke={pal.furDark} strokeWidth="2.5" />
-              <circle cx="944" cy="642" r="10" fill={pal.faceLight} opacity="0.55" />
-            </g>
-          )}
-          <path d="M 932 464 Q 978 518 972 596" fill="none" stroke={`url(#${uid}-rim)`} strokeWidth="6" strokeLinecap="round" />
-        </g>
-
-        {/* Layer: Feet */}
-        <g id="owl-feet" data-layer="feet">
-          <ellipse cx="744" cy="638" rx="22" ry="12" fill={pal.isBird ? '#D3912E' : pal.furDark} stroke={pal.furDark} strokeWidth="2" />
-          <ellipse cx="856" cy="638" rx="22" ry="12" fill={pal.isBird ? '#D3912E' : pal.furDark} stroke={pal.furDark} strokeWidth="2" />
-        </g>
-
-        {/* Animated Head Rig */}
-        <g ref={refs.headGroupRef} id="owl-head-rig">
-          {/* Lion sculpted mane behind head */}
+        {/* Layer 3: Head Rig pivoting firmly at neck base (800, 444) */}
+        <g ref={refs.headGroupRef} id="animal-head-rig" data-layer="head">
+          {/* Lion mane */}
           {pal.hasMane && (
             <g id="lion-mane">
               <path
@@ -310,8 +263,8 @@ export function AnimalCharacterSvg({
             </g>
           )}
 
-          {/* Layer: Ear Tufts / Species Ears */}
-          <g id="owl-ear-tufts" data-layer="ear-tufts">
+          {/* Species Ears */}
+          <g id="animal-ears" data-layer="ears">
             <g ref={refs.earLRef}>
               {pal.earStyle === 'tuft' && (
                 <path d="M 738 232 Q 700 180 662 150 Q 682 216 708 258 Z" fill={pal.furDark} stroke="#2B1609" strokeWidth="2.5" />
@@ -379,14 +332,12 @@ export function AnimalCharacterSvg({
             </g>
           </g>
 
-          {/* Layer: Head */}
-          <g id="owl-head" data-layer="head">
-            <ellipse cx="800" cy="328" rx="134" ry="122" fill={`url(#${uid}-fur-head)`} stroke={pal.furDark} strokeWidth="3" />
-            <path d="M 896 248 Q 934 316 912 390" fill="none" stroke={`url(#${uid}-rim)`} strokeWidth="9" strokeLinecap="round" />
-          </g>
+          {/* Head Cranium */}
+          <ellipse cx="800" cy="328" rx="134" ry="122" fill={`url(#${uid}-fur-head)`} stroke={pal.furDark} strokeWidth="3" />
+          <path d="M 896 248 Q 934 316 912 390" fill="none" stroke={`url(#${uid}-rim)`} strokeWidth="9" strokeLinecap="round" />
 
-          {/* Layer: Facial Disc / Cheek Fur / Eye Patches */}
-          <g id="owl-facial-disc" data-layer="facial-disc">
+          {/* Facial Disc / Cheeks / Eye Patches */}
+          <g id="animal-facial-disc">
             {pal.isBird ? (
               <path
                 d="M 800 426 Q 714 420 688 352 Q 674 292 724 252 Q 768 234 800 264 Q 832 234 876 252 Q 926 292 912 352 Q 886 420 800 426 Z"
@@ -407,7 +358,6 @@ export function AnimalCharacterSvg({
                 opacity="0.95"
               />
             )}
-            {/* Subtle blush / whiskers for cat & fox */}
             {(animalId === 'misha' || animalId === 'zara') && (
               <g stroke="#2F2626" strokeWidth="2.5" opacity="0.45" strokeLinecap="round">
                 <line x1="696" y1="362" x2="646" y2="354" />
@@ -422,16 +372,16 @@ export function AnimalCharacterSvg({
           <circle cx="748" cy="316" r="28" fill="#FFFDF7" stroke="#6E5238" strokeWidth="2.2" />
           <circle cx="852" cy="316" r="28" fill="#FFFDF7" stroke="#6E5238" strokeWidth="2.2" />
 
-          {/* Layer: Irises (rich double-ring reflection) */}
-          <g id="owl-irises" data-layer="irises">
+          {/* Irises with double reflection */}
+          <g id="animal-irises">
             <circle cx="748" cy="316" r="22" fill={`url(#${uid}-iris)`} />
             <circle cx="748" cy="316" r="18" fill="none" stroke="#FFF4D0" strokeWidth="1.2" opacity="0.45" />
             <circle cx="852" cy="316" r="22" fill={`url(#${uid}-iris)`} />
             <circle cx="852" cy="316" r="18" fill="none" stroke="#FFF4D0" strokeWidth="1.2" opacity="0.45" />
           </g>
 
-          {/* Layer: Pupils */}
-          <g ref={refs.pupilsRef} id="owl-pupils" data-layer="pupils">
+          {/* Pupils */}
+          <g ref={refs.pupilsRef} id="animal-pupils">
             <g clipPath={`url(#${uid}-eye-l-clip)`}>
               <circle cx="748" cy="316" r={animalId === 'misha' ? 9 : 11.5} fill="#14100D" />
               <circle cx="741" cy="308" r="5.5" fill="#FFFFFF" opacity="0.96" />
@@ -444,8 +394,8 @@ export function AnimalCharacterSvg({
             </g>
           </g>
 
-          {/* Layer: Eyelids */}
-          <g id="owl-eyelids" data-layer="eyelids">
+          {/* Eyelids */}
+          <g id="animal-eyelids">
             <g clipPath={`url(#${uid}-eye-l-clip)`}>
               <path ref={refs.lidTopLRef} d="M 712 288 Q 748 284 784 288 Z" fill={pal.eyelid} />
               <path ref={refs.lidBotLRef} d="M 712 350 L 784 350 Z" fill={pal.faceLight} />
@@ -456,8 +406,8 @@ export function AnimalCharacterSvg({
             </g>
           </g>
 
-          {/* Layer: Brows */}
-          <g id="owl-brows" data-layer="brows">
+          {/* Brows */}
+          <g id="animal-brows">
             <g ref={refs.browLRef}>
               <path d="M 702 282 Q 738 258 784 276" fill="none" stroke={pal.furDark} strokeWidth="11" strokeLinecap="round" />
             </g>
@@ -466,8 +416,8 @@ export function AnimalCharacterSvg({
             </g>
           </g>
 
-          {/* Layer: Glasses (for Hoot & Misha — gently nudged during adjust_glasses idle habit!) */}
-          <g ref={refs.glassesRef} id="owl-glasses" data-layer="glasses" opacity={pal.hasGlasses ? 1 : 0}>
+          {/* Glasses (Hoot & Misha) */}
+          <g ref={refs.glassesRef} id="animal-glasses" opacity={pal.hasGlasses ? 1 : 0}>
             <line x1="680" y1="312" x2="710" y2="314" stroke="#B68731" strokeWidth="4.5" strokeLinecap="round" />
             <line x1="920" y1="312" x2="890" y2="314" stroke="#B68731" strokeWidth="4.5" strokeLinecap="round" />
             <path d="M 784 314 Q 800 302 816 314" fill="none" stroke={`url(#${uid}-brass-g)`} strokeWidth="5.5" strokeLinecap="round" />
@@ -479,7 +429,7 @@ export function AnimalCharacterSvg({
           {/* Mouth interior behind beak/jaw */}
           <path ref={refs.mouthInnerRef} d="M 786 376 Q 800 376 814 376 Z" fill="#421917" opacity="0" />
 
-          {/* Layer: Lower Beak / Jaw */}
+          {/* Lower Beak / Jaw */}
           <g ref={refs.lowerBeakRef} id="owl-lower-beak" data-layer="lower-beak">
             {pal.isBird ? (
               <path d="M 781 350 Q 800 392 819 350 Q 800 345 781 350 Z" fill="#B8761A" stroke="#6D3E08" strokeWidth="2.4" />
@@ -488,8 +438,8 @@ export function AnimalCharacterSvg({
             )}
           </g>
 
-          {/* Layer: Upper Beak / Snout / Nose */}
-          <g ref={refs.upperBeakRef} id="owl-upper-beak" data-layer="upper-beak">
+          {/* Upper Beak / Snout / Nose */}
+          <g ref={refs.upperBeakRef} id="animal-upper-beak">
             {pal.isBird ? (
               <g>
                 <path d="M 776 348 Q 800 318 824 348 Q 800 374 776 348 Z" fill="#E8AA3C" stroke="#6D3E08" strokeWidth="2.4" />
@@ -510,22 +460,94 @@ export function AnimalCharacterSvg({
           {pal.hasTrunk && (
             <g ref={refs.trunkRef} id="elephant-trunk">
               <path
-                d="M 768 352 Q 778 446 798 468 Q 818 474 822 454 Q 812 434 832 352 Z"
+                d="M 768 352 Q 778 430 798 448 Q 818 454 822 436 Q 812 418 832 352 Z"
                 fill={pal.furMid}
                 stroke={pal.furDark}
                 strokeWidth="3.5"
               />
               <g stroke={pal.furDark} strokeWidth="2" opacity="0.4" fill="none" strokeLinecap="round">
-                <path d="M 782 378 Q 800 384 818 378" />
-                <path d="M 784 402 Q 800 408 816 402" />
-                <path d="M 786 426 Q 800 432 814 426" />
+                <path d="M 782 376 Q 800 382 818 376" />
+                <path d="M 784 398 Q 800 404 816 398" />
+                <path d="M 786 420 Q 800 426 814 420" />
               </g>
-              {/* Small gentle ivory tusks */}
               <path d="M 760 376 Q 748 408 758 424 Q 770 406 774 378 Z" fill="#FFF7E2" stroke="#D1C2A5" strokeWidth="2" />
               <path d="M 840 376 Q 852 408 842 424 Q 830 406 826 378 Z" fill="#FFF7E2" stroke="#D1C2A5" strokeWidth="2" />
             </g>
           )}
         </g>
+      </g>
+    </g>
+  );
+}
+
+/**
+ * Layer 5 (Arms + Resting Hands drawn IN FRONT of the desk edge).
+ * Arms start solidly inside the shoulders (696, 482) & (904, 482), curve outside
+ * the chest (never crossing chest or face), and rest clasped together on/over the
+ * desk surface (y=656..692) with soft contact shadows. No loose fingers!
+ */
+export function AnimalArmsAndHandsLayer({
+  animalId,
+  refs,
+}: {
+  animalId: AnimalId;
+  refs: CharacterRigRefs;
+}) {
+  const pal = SPECIES_PALETTES[animalId];
+  const sleeveColor = pal.isBird ? pal.furMid : animalId === 'pip' ? '#2A2A2F' : pal.outfitMain;
+  const handColor = pal.isBird ? pal.furMain : animalId === 'pip' ? '#26262B' : pal.furMain;
+
+  return (
+    <g id={`hands-${animalId}`} data-layer="hands">
+      {/* Grounded contact shadow under clasped resting hands */}
+      <ellipse cx="800" cy="686" rx="108" ry="18" fill="#0B0604" opacity="0.34" />
+
+      {/* Left Arm + Forearm + Connected Resting Hand */}
+      <g ref={refs.armLRef} id="animal-arm-left" data-layer="arm-left">
+        {/* Continuous connected sleeve path from shoulder (696,482) to wrist (768,666) */}
+        <path
+          d="M 678 468 Q 626 528 634 616 Q 642 668 724 684 L 774 684 L 774 644 L 714 636 Q 690 628 692 592 Q 692 544 718 492 Z"
+          fill={sleeveColor}
+          stroke={pal.furDark}
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+        {pal.isBird && (
+          <path d="M 664 522 Q 648 574 662 624" fill="none" stroke={pal.furDark} strokeWidth="2.4" opacity="0.48" strokeLinecap="round" />
+        )}
+        {/* Cuff cleanly joining forearm to hand */}
+        <rect x="738" y="644" width="22" height="40" rx="6" fill={pal.isBird ? pal.furDark : '#FAF4E8'} stroke={pal.furDark} strokeWidth="2" opacity={pal.isBird ? 0.55 : 0.96} />
+        {/* Connected left hand resting on desk edge (unified silhouette, zero loose fingers) */}
+        <path
+          d="M 754 648 Q 782 640 806 654 Q 814 674 796 686 Q 768 692 752 680 Q 748 662 754 648 Z"
+          fill={handColor}
+          stroke={pal.furDark}
+          strokeWidth="2.6"
+        />
+        {/* Subtle sculpted finger/feather creases */}
+        <path d="M 778 656 Q 790 660 798 668 M 774 668 Q 786 672 794 679" fill="none" stroke={pal.furDark} strokeWidth="2" opacity="0.48" strokeLinecap="round" />
+      </g>
+
+      {/* Right Arm + Forearm + Connected Resting Hand */}
+      <g ref={refs.armRRef} id="animal-arm-right" data-layer="arm-right">
+        <path
+          d="M 922 468 Q 974 528 966 616 Q 958 668 876 684 L 826 684 L 826 644 L 886 636 Q 910 628 908 592 Q 908 544 882 492 Z"
+          fill={sleeveColor}
+          stroke={pal.furDark}
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+        {pal.isBird && (
+          <path d="M 936 522 Q 952 574 938 624" fill="none" stroke={pal.furDark} strokeWidth="2.4" opacity="0.48" strokeLinecap="round" />
+        )}
+        <rect x="840" y="644" width="22" height="40" rx="6" fill={pal.isBird ? pal.furDark : '#FAF4E8'} stroke={pal.furDark} strokeWidth="2" opacity={pal.isBird ? 0.55 : 0.96} />
+        <path
+          d="M 846 648 Q 818 640 794 654 Q 786 674 804 686 Q 832 692 848 680 Q 852 662 846 648 Z"
+          fill={handColor}
+          stroke={pal.furDark}
+          strokeWidth="2.6"
+        />
+        <path d="M 822 656 Q 810 660 802 668 M 826 668 Q 814 672 806 679" fill="none" stroke={pal.furDark} strokeWidth="2" opacity="0.48" strokeLinecap="round" />
       </g>
     </g>
   );
