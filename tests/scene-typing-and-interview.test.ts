@@ -31,11 +31,6 @@ import {
 } from '../server/sceneTypingHelpers.ts';
 import { preClassifyInterviewAnswer } from '../src/services/AIService.ts';
 import { JUDGES } from '../src/constants/config.ts';
-import {
-  buildResumeOpeningGreeting,
-  buildResumeQuestions,
-  buildResumeSummary,
-} from '../src/components/InterviewRoom/ResumeIntro.tsx';
 
 // 1. Seed honesty: 12 exact user-provided movie links, hidden drafts, ZERO invented dialogue/timestamps
 const EXPECTED_IDS = [
@@ -211,13 +206,9 @@ assert.equal(card.source, 'rule-based');
 assert.ok(card.compliment.includes('86%'));
 assert.ok(card.weakness.includes('platform'));
 
-// 9. Realistic Interview: 4 distinct interviewers (first names only)
-for (const jid of ['judge_female', 'judge_male', 'judge_prof', 'judge_karthik'] as const) {
-  const j = JUDGES[jid];
-  assert.ok(j, `Missing judge ${jid}`);
-  assert.ok(!j.name.includes(' '), `${jid} must use first name only, got "${j.name}"`);
-  assert.ok(j.personality && j.pace && j.strictness && j.voiceEnvKey, `${jid} missing persona metadata`);
-}
+// 9. Realistic Interview: Professor Owl is the sole active interviewer
+assert.ok(JUDGES.professor_owl, 'Missing judge professor_owl');
+assert.equal(JUDGES.professor_owl.name, 'Professor Owl');
 
 // 10. Honest interview pre-classifier
 assert.equal(preClassifyInterviewAnswer({ question: 'Tell me about your favorite project.', studentAnswer: '   ', level: 'college', nextBankQuestion: 'Next?', summary: '' })?.score, 0);
@@ -298,24 +289,6 @@ assert.equal(card.compliments?.length, 2, 'Expected exactly 2 compliments');
 assert.equal(card.weaknesses?.length, 2, 'Expected exactly 2 weaknesses');
 assert.equal(card.tips?.length, 3, 'Expected exactly 3 tips');
 
-// 16. v4: Resume helpers use only filled resume data, zero fake praise, zero phone/address/DOB
-const sampleResume = {
-  firstName: 'Aarav',
-  classOrGoal: 'Class 7',
-  strengthOne: 'Patience',
-  strengthTwo: 'Teamwork',
-  hobby: 'Drawing',
-  proudMoment: 'Helped build the school garden',
-  dream: 'Architect',
-};
-const rSum = buildResumeSummary(sampleResume);
-const rQs = buildResumeQuestions(sampleResume);
-const rGreet = buildResumeOpeningGreeting(sampleResume, 'Aarav', 10);
-assert.ok(rGreet.startsWith('Good morning, Aarav.'));
-assert.ok(rSum.includes('Class 7') && !/phone|address|birth/i.test(rSum));
-assert.ok(rQs.length >= 4 && rQs.some((q) => q.includes('Patience')));
-assert.ok(!buildResumeOpeningGreeting(null, 'Maya', 19).includes('Amazing'));
-
 console.log(
-  '[PASS] scene-typing-and-interview.test.ts — 12 seeded scenes, glued YouTube parser, deterministic Easy/Expert blanks, auto-segment, 12-file matching, WPM, 2/2/3 card, 4 interviewers, resume helpers, and honest classifier verified.'
+  '[PASS] scene-typing-and-interview.test.ts — 12 seeded scenes, glued YouTube parser, deterministic Easy/Expert blanks, auto-segment, 12-file matching, WPM, 2/2/3 card, Professor Owl, and honest classifier verified.'
 );

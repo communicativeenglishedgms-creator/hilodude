@@ -1,18 +1,14 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  ExternalLink,
   FlaskConical,
   MicOff,
   Play,
   RotateCcw,
   Send,
-  Sparkles,
   WifiOff,
   Zap,
 } from 'lucide-react';
-import type { AvatarActivity, AvatarEmotion, JudgeId } from '@/src/types';
-import { JUDGE_ROTATION } from '@/src/constants/config';
 import { getScenarioDetails, REAL_LIFE_SCENARIOS, type ScenarioDef } from '@/src/constants/scenarios';
 import {
   BUDDY_PERSONALITIES,
@@ -28,16 +24,11 @@ import {
   type ConversationMode,
   type EngineTurnResult,
 } from '@/src/services/RealLifeConversationEngine';
-import { JudgeAvatar } from '@/src/components/Avatar/JudgeAvatar';
-import { IllustratedOffice } from '@/src/components/InterviewRoom/IllustratedOffice';
+import { OwlAdminPreview } from '@/src/components/Interview/OwlAdminPreview';
 import { HAT_TRICK_PRESETS, triggerAdminHatTrickPreview } from '@/src/services/HatTrickService';
 import { SideCharacterAvatar } from '@/src/components/Avatar/SideCharacters';
 import { AnimatedSceneBackdrop } from '@/src/components/RealLifeTalk/AnimatedSceneBackdrop';
 import ScenarioSession, { type ScenarioReportData } from '@/src/components/RealLifeTalk/ScenarioSession';
-
-const ALL_JUDGES: JudgeId[] = JUDGE_ROTATION;
-const ALL_ACTIVITIES: AvatarActivity[] = ['idle', 'listening', 'thinking', 'speaking', 'writing', 'sipping'];
-const ALL_EMOTIONS: AvatarEmotion[] = ['neutral', 'interested', 'pleased', 'thoughtful', 'encouraging', 'happy'];
 
 const PRESET_INPUTS: Array<{ label: string; text: string; kind: string }> = [
   { label: 'Polite Opening', text: 'Good morning! Excuse me, could you help me please?', kind: 'normal' },
@@ -65,11 +56,6 @@ export function AdminTestingLab() {
   const [primaryP, setPrimaryP] = useState<BuddyPersonalityId>('funny');
   const [secondaryP, setSecondaryP] = useState<BuddyPersonalityId | null>('cool');
   const [sampleScore, setSampleScore] = useState(82);
-
-  // Judge rig tester state
-  const [judgeId, setJudgeId] = useState<JudgeId>('judge_male');
-  const [activity, setActivity] = useState<AvatarActivity>('speaking');
-  const [emotion, setEmotion] = useState<AvatarEmotion>('pleased');
 
   const simScene = useMemo(
     () => REAL_LIFE_SCENARIOS.find((s) => s.id === simSceneId) || REAL_LIFE_SCENARIOS[0],
@@ -157,7 +143,7 @@ export function AdminTestingLab() {
           { id: 'scenarios', label: 'All 20 Scenarios' },
           { id: 'engine', label: 'Conversation Simulator' },
           { id: 'buddies', label: '10 Buddy Vibes & Pairs' },
-          { id: 'judges', label: '8 Judges & Rig' },
+          { id: 'judges', label: 'Professor Owl Preview' },
         ].map((t) => (
           <button
             key={t.id}
@@ -424,91 +410,8 @@ export function AdminTestingLab() {
         </div>
       )}
 
-      {/* 4. ALL 8 JUDGES & ANIMATION RIG */}
-      {subTab === 'judges' && (
-        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="font-display font-bold text-xl flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-purple-600" /> Live Judge Rig Tester
-              </h3>
-              <p className="text-xs text-slate-500">Verify arm bend direction, capsule sleeves, cuffs, and facial states across all 8 judges.</p>
-            </div>
-            <a
-              href="#judge-test"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
-            >
-              Open Full Rig Harness <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {ALL_JUDGES.map((j) => (
-              <button
-                key={j}
-                type="button"
-                onClick={() => setJudgeId(j)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                  judgeId === j ? 'bg-indigo-600 text-white border-indigo-800' : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700'
-                }`}
-              >
-                {j.replace('judge_', '')}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap gap-3">
-            <select
-              value={activity}
-              onChange={(e) => setActivity(e.target.value as AvatarActivity)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"
-            >
-              {ALL_ACTIVITIES.map((a) => (
-                <option key={a} value={a}>Activity: {a}</option>
-              ))}
-            </select>
-            <select
-              value={emotion}
-              onChange={(e) => setEmotion(e.target.value as AvatarEmotion)}
-              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"
-            >
-              {ALL_EMOTIONS.map((em) => (
-                <option key={em} value={em}>Emotion: {em}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden h-72 relative">
-              <IllustratedOffice
-                judgeId={judgeId}
-                activity={activity}
-                emotion={emotion}
-                viseme={activity === 'speaking' ? 'aa' : 'rest'}
-                reducedMotion={lowPerf}
-                className="w-full h-full rounded-none border-0"
-              />
-              <span className="sr-only">2D Interview Office Preview</span>
-            </div>
-            <div className="rounded-2xl border-2 border-slate-800 bg-gradient-to-b from-amber-50 to-slate-200 dark:from-slate-800 dark:to-slate-950 p-3 relative">
-              <JudgeAvatar
-                judgeId={judgeId}
-                activity={activity}
-                emotion={emotion}
-                viseme={activity === 'speaking' ? 'aa' : 'rest'}
-                micLevel={activity === 'listening' ? 0.55 : 0}
-                reducedMotion={lowPerf}
-                className="w-full h-64"
-              />
-              <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/65 text-[10px] font-bold text-white">
-                2D Rig Closeup
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 4. PROFESSOR OWL PREVIEW */}
+      {subTab === 'judges' && <OwlAdminPreview />}
     </div>
   );
 }

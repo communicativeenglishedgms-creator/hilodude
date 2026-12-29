@@ -31,6 +31,7 @@ export type BuddyId =
   | 'star_kid';
 
 export type JudgeId =
+  | 'professor_owl'
   | 'judge_male'
   | 'judge_female'
   | 'judge_prof'
@@ -44,7 +45,7 @@ export type JudgeId =
 // New interviews always save 'english'. Old saved DB rows stay typed cleanly as string for read compatibility.
 export type TopicType = 'english' | (string & {});
 
-export type QuestionLimit = 5 | 6 | 8 | 12 | null; // null = Unlimited
+export type QuestionLimit = 3 | 5 | 6 | 8 | 12 | null; // null = Unlimited
 
 export type AvatarEmotion =
   | 'neutral'
@@ -242,6 +243,7 @@ export type InterviewTrack = 'school' | 'college' | 'job' | 'daily_life';
 
 export interface InterviewSetupConfig {
   topicType: TopicType;
+  topicId?: string;
   interviewTrack?: InterviewTrack;
   subject?: string;
   questionLimit: QuestionLimit;
@@ -544,8 +546,6 @@ export interface AppSettings {
   customBuddies: CustomBuddyAsset[];
   dailyAiInterviewLimit?: number;
   dailyFishSoftLimit?: number;
-  portraitCalibration?: Record<string, Record<string, number | boolean>>;
-  ananya3dConfig?: Record<string, number>;
 }
 
 export interface BankQuestion {

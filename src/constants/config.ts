@@ -140,113 +140,22 @@ export function normalizeBuddyId(raw: string | null | undefined): BuddyId {
   return 'balu';
 }
 
-// 4 featured distinct interviewers (first names only, no surnames/caste names)
-export const JUDGES: Record<JudgeId, JudgeMeta> = {
-  judge_female: {
-    id: 'judge_female',
-    name: 'Ananya',
-    title: 'Warm Teacher',
-    department: 'Everyday English & Confidence',
-    voicePitch: 1.06,
+// Professor Owl is the sole interviewer until additional animal interviewers are approved.
+export const JUDGES: Partial<Record<JudgeId, JudgeMeta>> & { professor_owl: JudgeMeta } = {
+  professor_owl: {
+    id: 'professor_owl',
+    name: 'Professor Owl',
+    title: 'Academic Interviewer',
+    department: 'Clear Speaking & Interviews',
+    voicePitch: 0.96,
     voiceRate: 0.96,
-    personality: 'Encouraging mentor who checks clarity gently and rewards concrete examples.',
-    pace: 'relaxed',
-    strictness: 'gentle',
-    voiceEnvKey: 'FISH_VOICE_ANANYA',
-  },
-  judge_male: {
-    id: 'judge_male',
-    name: 'Rohan',
-    title: 'Friendly Manager',
-    department: 'Workplace & Campus Speaking',
-    voicePitch: 0.94,
-    voiceRate: 1.02,
-    personality: 'Curious, conversational lead who probes vague claims with realistic follow-ups.',
+    personality: 'Warm, articulate academic mentor who listens carefully and asks sharp, kind follow-ups.',
     pace: 'steady',
     strictness: 'balanced',
-    voiceEnvKey: 'FISH_VOICE_ROHAN',
-  },
-  judge_prof: {
-    id: 'judge_prof',
-    name: 'Nandhini',
-    title: 'Calm Senior Chair',
-    department: 'Formal Panel Interviews',
-    voicePitch: 1.0,
-    voiceRate: 0.94,
-    personality: 'Composed academic chair who remembers earlier statements and tests depth.',
-    pace: 'steady',
-    strictness: 'balanced',
-    voiceEnvKey: 'FISH_VOICE_NANDHINI',
-  },
-  judge_karthik: {
-    id: 'judge_karthik',
-    name: 'Karthik',
-    title: 'Direct Hiring Lead',
-    department: 'Jobs, Case & Pressure Rounds',
-    voicePitch: 0.86,
-    voiceRate: 1.08,
-    personality: 'Brisk, fair hiring lead who spots off-topic answers immediately and asks for proof.',
-    pace: 'brisk',
-    strictness: 'firm',
-    voiceEnvKey: 'FISH_VOICE_KARTHIK',
-  },
-  judge_meera: {
-    id: 'judge_meera',
-    name: 'Meera',
-    title: 'Speaking Mentor',
-    department: 'Humanities Interview Board',
-    voicePitch: 1.05,
-    voiceRate: 0.96,
-    voiceEnvKey: 'FISH_VOICE_MEERA',
-  },
-  judge_imran: {
-    id: 'judge_imran',
-    name: 'Imran',
-    title: 'Panel Lead & Mentor',
-    department: 'Executive Speaking Forum',
-    voicePitch: 0.86,
-    voiceRate: 0.96,
-    voiceEnvKey: 'FISH_VOICE_IMRAN',
-  },
-  judge_priya: {
-    id: 'judge_priya',
-    name: 'Priya',
-    title: 'Career Coach',
-    department: 'Career Readiness Panel',
-    voicePitch: 1.08,
-    voiceRate: 1.0,
-    voiceEnvKey: 'FISH_VOICE_PRIYA',
-  },
-  judge_harpreet: {
-    id: 'judge_harpreet',
-    name: 'Harpreet',
-    title: 'Public Speaking Chair',
-    department: 'Oral Fluency Committee',
-    voicePitch: 0.9,
-    voiceRate: 0.96,
-    voiceEnvKey: 'FISH_VOICE_HARPREET',
-  },
-  judge_lakshmi: {
-    id: 'judge_lakshmi',
-    name: 'Lakshmi',
-    title: 'Senior Educator',
-    department: 'Young Scholars Panel',
-    voicePitch: 1.1,
-    voiceRate: 0.98,
-    voiceEnvKey: 'FISH_VOICE_LAKSHMI',
   },
 };
 
-export const JUDGE_ROTATION: JudgeId[] = [
-  'judge_male',
-  'judge_female',
-  'judge_prof',
-  'judge_meera',
-  'judge_imran',
-  'judge_priya',
-  'judge_harpreet',
-  'judge_lakshmi',
-];
+export const JUDGE_ROTATION: JudgeId[] = ['professor_owl'];
 
 export const FILLER_WORDS = [
   'um',

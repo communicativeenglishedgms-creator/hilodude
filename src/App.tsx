@@ -14,7 +14,6 @@ import { GrammarFixPage } from '@/src/pages/GrammarFixPage';
 import { ProgressPage } from '@/src/pages/ProgressPage';
 import { ProfilePage } from '@/src/pages/ProfilePage';
 import { AdminPage } from '@/src/pages/AdminPage';
-import { JudgeTestPage } from '@/src/pages/JudgeTestPage';
 import { LearnHub } from '@/src/components/Learn/LearnHub';
 import { ServerSetupScreen } from '@/src/components/Setup/ServerSetupScreen';
 import { LevelUpModal } from '@/src/components/Progression/LevelUpModal';
@@ -43,7 +42,6 @@ export default function App() {
     scenePlayerOpen,
   } = useAppStore();
 
-  const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useKeyboardShortcuts([
@@ -90,12 +88,6 @@ export default function App() {
   }, [boot]);
 
   useEffect(() => {
-    const onHash = () => setHash(window.location.hash);
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
-
-  useEffect(() => {
     window.scrollTo(0, 0);
   }, [route]);
 
@@ -121,17 +113,7 @@ export default function App() {
       />
     );
   } else if (role === 'admin') {
-    view =
-      hash === '#judge-test' ? (
-        <JudgeTestPage
-          onExit={() => {
-            window.location.hash = '';
-            setHash('');
-          }}
-        />
-      ) : (
-        <AdminPage />
-      );
+    view = <AdminPage />;
   } else if (!user) {
     view = <LoginPage />;
   } else if (!user.onboardingDone || route === 'onboarding') {

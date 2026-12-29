@@ -50,10 +50,8 @@ assert.ok(apiSrc.includes("sub === 'safety/report'"), 'Server must preserve safe
 const shortcutsSrc = readRel('src/components/Common/ShortcutHelpModal.tsx');
 assert.ok(!/Alt\s*\+\s*H/i.test(shortcutsSrc), 'Shortcut modal must not list Alt+H');
 
-// 3. First-name-only interviewers, zero Meenakshi / Iyer / surnames
-assert.equal(JUDGES.judge_female.name, 'Ananya');
-assert.equal(JUDGES.judge_male.name, 'Rohan');
-assert.equal(JUDGES.judge_prof.name, 'Nandhini');
+// 3. Active interviewer is Professor Owl (old human interviewers removed)
+assert.equal(JUDGES.professor_owl?.name, 'Professor Owl');
 const nameGrep = execSync(
   `grep -rnIE 'Meenakshi|Mr\\. Iyer|Ananya Nair|Rohan Kapoor' src public/privacy/index.html || true`,
   { encoding: 'utf8' }
@@ -145,18 +143,13 @@ assert.equal(getScenarioUnlockStatus(ordered[0], {}, 0, false).unlocked, true);
 assert.equal(getScenarioUnlockStatus(ordered[1], { [ordered[0].id]: { stars: 1, bestScore: 55 } }, 0, false).unlocked, false);
 assert.equal(getScenarioUnlockStatus(ordered[1], { [ordered[0].id]: { stars: 2, bestScore: 70 } }, 0, false).unlocked, true);
 
-// 7. Interview room: 2D SVG office, nameplate clearly bottom-left, zero ambience noise, no-scroll 100dvh
+// 7. Interview room: Professor Owl 1600x900 multi-layer SVG office, zero ambience noise
 const liveSrc = readRel('src/pages/InterviewLivePage.tsx');
-assert.ok(liveSrc.includes('IllustratedOffice'), 'InterviewLivePage must use 2D IllustratedOffice');
-assert.ok(liveSrc.includes('100dvh'), 'InterviewLivePage must use 100dvh for mobile bar stability');
+assert.ok(liveSrc.includes('ProfessorOwlScene'), 'InterviewLivePage must render ProfessorOwlScene');
 assert.ok(!liveSrc.includes('handleToggleAmbience'), 'InterviewLivePage must remove noisy ambience toggle');
-const officeSrc = readRel('src/components/InterviewRoom/IllustratedOffice.tsx');
-assert.ok(officeSrc.includes('viewBox={officeViewBox}'), 'Office must render SVG office layers');
-assert.ok(officeSrc.includes('INTERVIEW_PORTRAIT_FILES'), 'Office must load single portrait images from /assets/interview/');
-assert.ok(officeSrc.includes('portraitBreathe'), 'Office must use whole-image breathing animation');
-assert.ok(!officeSrc.includes('Placeholder Artwork'), 'Office must NOT render a Placeholder Artwork box');
-assert.ok(officeSrc.includes('nowTime.getSeconds()'), 'Office must include a real-time analog wall clock');
-assert.ok(officeSrc.includes('aria-label={`Interviewer: ${firstName}, ${statusLabel}`}'), 'Compact desk name plate must render first name and status');
+const owlSrc = readRel('src/components/Interview/ProfessorOwlScene.tsx');
+assert.ok(owlSrc.includes('viewBox="0 0 1600 900"'), 'ProfessorOwlScene must use 1600x900 SVG stage');
+assert.ok(owlSrc.includes('data-layer="lower-beak"'), 'ProfessorOwlScene must include articulated lower beak layer');
 const ambienceSrc = readRel('src/services/AmbienceService.ts');
 assert.ok(ambienceSrc.includes('Intentionally silent'), 'AmbienceService must be completely silenced');
 

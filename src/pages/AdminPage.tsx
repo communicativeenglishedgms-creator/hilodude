@@ -32,8 +32,7 @@ import { PYQManagerTab } from '@/src/components/AdminPanel/PYQManagerTab';
 import { AdminTestingLab } from '@/src/components/Admin/AdminTestingLab';
 import { AdminSafetyReportsTab } from '@/src/components/Admin/AdminHrAndSafetyTabs';
 import { AdminStudentsTab } from '@/src/components/AdminPanel/AdminStudentsTab';
-import { PortraitCalibrationPanel } from '@/src/components/Admin/PortraitCalibrationPanel';
-import { Ananya3DAdminPanel } from '@/src/components/Admin/Ananya3DAdminPanel';
+import { OwlAdminPreview } from '@/src/components/Interview/OwlAdminPreview';
 import { downloadCsv, downloadJson, formatInterviewLabel, formatShortDate, uid } from '@/src/utils/helpers';
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
@@ -75,14 +74,6 @@ export function AdminPage() {
     cached: number;
     failed: number;
   } | null>(null);
-  const [portraitChecks, setPortraitChecks] = useState<
-    Record<string, 'checking' | 'ok' | 'missing'>
-  >({
-    ananya: 'checking',
-    rohan: 'checking',
-    nandhini: 'checking',
-    karthik: 'checking',
-  });
   const [voiceTestResults, setVoiceTestResults] = useState<
     Record<
       string,
@@ -112,20 +103,6 @@ export function AdminPage() {
       setData(res);
       setCaps(capRes);
       setDraftSettings(res.settings);
-      // Probe public interviewer portrait PNGs in the browser so Admin sees missing files accurately on Vercel CDN
-      (['ananya', 'rohan', 'nandhini', 'karthik'] as const).forEach((slug) => {
-        const probe = new Image();
-        probe.onload = () => {
-          setPortraitChecks((prev) => ({
-            ...prev,
-            [slug]: probe.naturalWidth >= 16 ? 'ok' : 'missing',
-          }));
-        };
-        probe.onerror = () => {
-          setPortraitChecks((prev) => ({ ...prev, [slug]: 'missing' }));
-        };
-        probe.src = `/assets/interview/${slug}.png`;
-      });
       setSettings(res.settings);
     } catch {
       pushToast('Failed to load admin overview.', 'error');
@@ -343,32 +320,12 @@ export function AdminPage() {
               </div>
 
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Interviewer Portraits (public/assets/interview/)</p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(['ananya', 'rohan', 'nandhini', 'karthik'] as const).map((slug) => {
-                    const st = portraitChecks[slug];
-                    return (
-                      <div
-                        key={slug}
-                        className={`rounded-xl border px-2.5 py-2 text-xs font-semibold flex items-center justify-between ${
-                          st === 'ok'
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200'
-                            : st === 'missing'
-                              ? 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200'
-                              : 'bg-slate-50 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        <span className="truncate">{slug}.png</span>
-                        <span className="text-[10px] font-bold uppercase ml-1">{st === 'ok' ? 'OK' : st === 'missing' ? 'Missing' : '...'}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-                <p className="text-[11px] text-slate-500">Missing files show a clean initials avatar to learners automatically.</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Active Interviewer</p>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">Professor Owl (SVG + Kokoro bm_george)</p>
+                <p className="text-xs text-slate-500">Old human portraits, videos, and 3D rigs have been removed. All historical reports remain readable.</p>
               </div>
             </div>
-            <Ananya3DAdminPanel />
-            <PortraitCalibrationPanel />
+            <OwlAdminPreview />
             {caps && (
               <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -497,12 +454,14 @@ export function AdminPage() {
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {[
-                      ...Object.values(JUDGES).map((j) => ({
-                        id: j.id,
-                        name: j.name,
-                        group: 'Interviewer',
-                        envKey: j.voiceEnvKey || '',
-                      })),
+                      ...Object.values(JUDGES)
+                        .filter((j): j is NonNullable<typeof j> => Boolean(j))
+                        .map((j) => ({
+                          id: j.id,
+                          name: j.name,
+                          group: 'Interviewer',
+                          envKey: j.voiceEnvKey || '',
+                        })),
                       ...Object.entries(SIDE_CHARACTER_META).map(([id, m]) => ({
                         id,
                         name: m.name,

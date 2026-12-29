@@ -28,7 +28,7 @@ interface InteractiveProps {
 
 function speakLine(text: string, slow = false) {
   SpeechService.speak(text, {
-    voiceProfileId: 'judge_female',
+    voiceProfileId: 'professor_owl',
     lang: 'en-IN',
     rate: slow ? 0.78 : 1.0,
   });

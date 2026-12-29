@@ -1,7 +1,6 @@
 import type { Viseme } from '@/src/types';
-import type { MouthShape } from '@/src/constants/portraitRig';
 
-export type { MouthShape };
+export type MouthShape = 'closed' | 'mid' | 'open' | 'round';
 export type VoiceMode = 'neural' | 'browser';
 
 export interface VoiceProfile {
@@ -17,103 +16,15 @@ export interface VoiceProfile {
 }
 
 export const VOICE_PROFILES: Record<string, VoiceProfile> = {
-  judge_female: {
-    id: 'judge_female',
-    label: 'Ananya (Warm Teacher)',
-    accent: 'en-IN',
-    neuralVoiceId: 'judge_female',
-    lang: 'en-IN',
-    pitch: 1.06,
-    rate: 1.0,
-    preferFemale: true,
-    emotion: 'warm',
-  },
-  judge_male: {
-    id: 'judge_male',
-    label: 'Rohan (Friendly Manager)',
-    accent: 'en-IN',
-    neuralVoiceId: 'judge_male',
-    lang: 'en-IN',
-    pitch: 0.94,
-    rate: 1.0,
-    preferFemale: false,
-    emotion: 'friendly',
-  },
-  judge_prof: {
-    id: 'judge_prof',
-    label: 'Nandhini (Calm Senior Chair)',
-    accent: 'en-IN',
-    neuralVoiceId: 'judge_prof',
-    lang: 'en-IN',
-    pitch: 1.0,
-    rate: 0.94,
-    preferFemale: true,
-    emotion: 'calm',
-  },
-  judge_karthik: {
-    id: 'judge_karthik',
-    label: 'Karthik (Direct Hiring Lead)',
-    accent: 'en-IN',
-    neuralVoiceId: 'judge_karthik',
-    lang: 'en-IN',
-    pitch: 0.86,
-    rate: 1.08,
-    preferFemale: false,
-    emotion: 'neutral',
-  },
-  judge_meera: {
-    id: 'judge_meera',
-    label: 'Meera (Speaking Mentor)',
-    accent: 'en-IN',
-    neuralVoiceId: 'judge_meera',
-    lang: 'en-IN',
-    pitch: 1.05,
-    rate: 0.96,
-    preferFemale: true,
-    emotion: 'warm',
-  },
-  judge_imran: {
-    id: 'judge_imran',
-    label: 'Imran (Panel Lead & Mentor)',
-    accent: 'en-IN',
-    neuralVoiceId: 'judge_imran',
-    lang: 'en-IN',
-    pitch: 0.86,
+  professor_owl: {
+    id: 'professor_owl',
+    label: 'Professor Owl (British Warm)',
+    accent: 'en-GB',
+    neuralVoiceId: 'professor_owl',
+    lang: 'en-GB',
+    pitch: 0.96,
     rate: 0.96,
     preferFemale: false,
-    emotion: 'calm',
-  },
-  judge_priya: {
-    id: 'judge_priya',
-    label: 'Priya (Career Coach)',
-    accent: 'en-IN',
-    neuralVoiceId: 'judge_priya',
-    lang: 'en-IN',
-    pitch: 1.08,
-    rate: 1.0,
-    preferFemale: true,
-    emotion: 'friendly',
-  },
-  judge_harpreet: {
-    id: 'judge_harpreet',
-    label: 'Harpreet (Public Speaking Chair)',
-    accent: 'en-IN',
-    neuralVoiceId: 'judge_harpreet',
-    lang: 'en-IN',
-    pitch: 0.9,
-    rate: 0.96,
-    preferFemale: false,
-    emotion: 'neutral',
-  },
-  judge_lakshmi: {
-    id: 'judge_lakshmi',
-    label: 'Lakshmi (Senior Educator)',
-    accent: 'en-IN',
-    neuralVoiceId: 'judge_lakshmi',
-    lang: 'en-IN',
-    pitch: 1.1,
-    rate: 0.98,
-    preferFemale: true,
     emotion: 'warm',
   },
   npc_warm: {
@@ -896,7 +807,7 @@ class SpeechServiceImpl {
         .map((s) => s.trim())
         .filter(Boolean);
       if (sentences.length > 1) {
-        const charId = opts.voiceProfileId || voiceId || 'judge_female';
+        const charId = opts.voiceProfileId || voiceId || 'professor_owl';
         // Preload & decode remaining sentences ahead of time so transitions stay gapless (<500ms)
         this.prefetchLines(sentences.slice(1), charId);
         let idx = 0;
@@ -944,7 +855,7 @@ class SpeechServiceImpl {
     text: string,
     opts: SpeakOptions & { rate: number; pitch: number; lang: string; preferFemale: boolean; isLastSentence?: boolean }
   ): Promise<void> {
-    const characterId = opts.voiceProfileId || opts.voiceId || 'judge_female';
+    const characterId = opts.voiceProfileId || opts.voiceId || 'professor_owl';
     const cacheKey = `${characterId}|${text.trim().toLowerCase()}`;
     const isLast = opts.isLastSentence !== false;
 
