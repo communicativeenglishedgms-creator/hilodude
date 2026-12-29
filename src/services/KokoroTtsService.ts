@@ -1,4 +1,7 @@
-import { PROFESSOR_OWL_CONFIG, type BeakShape } from '@/src/constants/professorOwl';
+import {
+  KOKORO_SHARED_CONFIG,
+  type MouthBeakShape,
+} from '@/src/constants/animalCast';
 
 export type LegacyMouthShape = 'closed' | 'mid' | 'open' | 'round';
 
@@ -8,6 +11,7 @@ export interface KokoroProgressState {
   loadedBytes: number;
   totalBytes: number;
   device?: string;
+  weakDevice?: boolean;
   error?: string;
 }
 
@@ -28,8 +32,17 @@ export interface SpeakQueueOptions {
 
 type ProgressListener = (state: KokoroProgressState) => void;
 type SpeakingListener = (speaking: boolean) => void;
-type BeakListener = (shape: BeakShape) => void;
+type BeakListener = (shape: MouthBeakShape) => void;
 type MouthListener = (shape: LegacyMouthShape) => void;
+type LevelListener = (level: number) => void;
+
+export function isWeakDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const mem = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 8;
+  const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 4;
+  return mem <= 2 || cores <= 2;
+}
 
 export function splitIntoSentences(text: string): string[] {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
@@ -41,36 +54,46 @@ export function splitIntoSentences(text: string): string[] {
   return parts.length > 0 ? parts : [clean];
 }
 
-function beakToLegacyMouth(shape: BeakShape): LegacyMouthShape {
+function shapeToLegacyMouth(shape: MouthBeakShape): LegacyMouthShape {
   if (shape === 'wide' || shape === 'open') return 'open';
-  if (shape === 'mid') return 'round';
+  if (shape === 'round' || shape === 'mid') return 'round';
   if (shape === 'slight') return 'mid';
   return 'closed';
 }
 
 /**
- * Classifies live playing audio into 5 distinct beak shapes using RMS energy
- * and low/mid frequency balance. Closes immediately on silence.
+ * Classifies live playing audio into 6 distinct mouth/beak shapes
+ * ('closed' | 'slight' | 'mid' | 'open' | 'round' | 'wide') using RMS energy
+ * plus low/mid/high frequency balance. Closes immediately on silence.
  */
-function classifyBeakShape(
+export function classifyMouthBeakShape(
   rms: number,
   freqData: Uint8Array,
-  current: BeakShape
-): BeakShape {
-  if (rms < 0.018) return 'closed';
+  current: MouthBeakShape
+): MouthBeakShape {
+  if (rms < 0.017) return 'closed';
 
   let low = 0;
   let mid = 0;
+  let high = 0;
   const lowEnd = Math.max(4, Math.floor(freqData.length * 0.14));
-  const midEnd = Math.max(lowEnd + 4, Math.floor(freqData.length * 0.48));
+  const midEnd = Math.max(lowEnd + 4, Math.floor(freqData.length * 0.46));
+  const highEnd = Math.max(midEnd + 4, Math.floor(freqData.length * 0.85));
+
   for (let i = 1; i < lowEnd; i++) low += freqData[i];
   for (let i = lowEnd; i < midEnd; i++) mid += freqData[i];
+  for (let i = midEnd; i < highEnd; i++) high += freqData[i];
+
   const lowAvg = low / Math.max(1, lowEnd - 1);
   const midAvg = mid / Math.max(1, midEnd - lowEnd);
+  const highAvg = high / Math.max(1, highEnd - midEnd);
 
-  if (rms >= 0.16) return 'wide';
-  if (rms >= 0.105) return lowAvg > midAvg * 1.25 ? 'open' : 'wide';
-  if (rms >= 0.062) return lowAvg > midAvg * 1.35 ? 'open' : 'mid';
+  // Strong low-fundamental vowel energy -> rounded 'oh'/'oo' shape
+  const isRounded = lowAvg > midAvg * 1.42 && lowAvg > highAvg * 1.8 && rms >= 0.048 && rms < 0.15;
+  if (rms >= 0.165) return 'wide';
+  if (isRounded) return 'round';
+  if (rms >= 0.105) return lowAvg > midAvg * 1.15 ? 'open' : 'wide';
+  if (rms >= 0.062) return midAvg > highAvg * 1.25 ? 'mid' : 'open';
   if (rms >= 0.036) return current === 'wide' ? 'mid' : 'slight';
   return 'slight';
 }
@@ -82,11 +105,13 @@ class KokoroTtsManager {
     progress: 0,
     loadedBytes: 0,
     totalBytes: 0,
+    weakDevice: false,
   };
   private progressListeners = new Set<ProgressListener>();
   private speakingListeners = new Set<SpeakingListener>();
   private beakListeners = new Set<BeakListener>();
   private mouthListeners = new Set<MouthListener>();
+  private levelListeners = new Set<LevelListener>();
   private pending = new Map<
     number,
     { resolve: (res: { pcm: Float32Array; sampleRate: number; elapsedMs: number }) => void; reject: (err: Error) => void }
@@ -95,7 +120,8 @@ class KokoroTtsManager {
   private loadPromise: Promise<boolean> | null = null;
   private generationToken = 0;
   private isSpeaking = false;
-  private currentBeak: BeakShape = 'closed';
+  private currentBeak: MouthBeakShape = 'closed';
+  private currentLevel = 0;
   private audioSink: PcmAudioSink | null = null;
   private playbackCtx: AudioContext | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
@@ -112,12 +138,16 @@ class KokoroTtsManager {
     return this.isSpeaking;
   }
 
-  public getBeakShape(): BeakShape {
+  public getBeakShape(): MouthBeakShape {
     return this.currentBeak;
   }
 
   public getMouthShape(): LegacyMouthShape {
-    return beakToLegacyMouth(this.currentBeak);
+    return shapeToLegacyMouth(this.currentBeak);
+  }
+
+  public getAudioLevel(): number {
+    return this.currentLevel;
   }
 
   public getLastLatencyMs(): number | null {
@@ -148,6 +178,12 @@ class KokoroTtsManager {
     return () => this.mouthListeners.delete(cb);
   }
 
+  public onAudioLevel(cb: LevelListener): () => void {
+    this.levelListeners.add(cb);
+    cb(this.currentLevel);
+    return () => this.levelListeners.delete(cb);
+  }
+
   public setAudioSink(sink: PcmAudioSink | null): void {
     this.audioSink = sink;
   }
@@ -164,12 +200,18 @@ class KokoroTtsManager {
     this.speakingListeners.forEach((cb) => cb(val));
   }
 
-  private setBeak(shape: BeakShape) {
+  private setBeak(shape: MouthBeakShape) {
     if (this.currentBeak === shape) return;
     this.currentBeak = shape;
     this.beakListeners.forEach((cb) => cb(shape));
-    const legacy = beakToLegacyMouth(shape);
+    const legacy = shapeToLegacyMouth(shape);
     this.mouthListeners.forEach((cb) => cb(legacy));
+  }
+
+  private setLevel(lvl: number) {
+    const clamped = Math.max(0, Math.min(1, lvl));
+    this.currentLevel = clamped;
+    this.levelListeners.forEach((cb) => cb(clamped));
   }
 
   private stopBeakLoop() {
@@ -177,6 +219,7 @@ class KokoroTtsManager {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.setLevel(0);
     this.setBeak('closed');
   }
 
@@ -185,11 +228,12 @@ class KokoroTtsManager {
     if (typeof requestAnimationFrame !== 'function') return;
     const freqData = new Uint8Array(analyser.frequencyBinCount);
     const timeData = new Uint8Array(analyser.fftSize);
-    let lastShape: BeakShape = 'closed';
+    let lastShape: MouthBeakShape = 'closed';
     let lastChangeTs = 0;
 
     const tick = (now: number) => {
       if (!this.activeSource && !this.activeTestOsc) {
+        this.setLevel(0);
         this.setBeak('closed');
         this.rafId = null;
         return;
@@ -202,9 +246,10 @@ class KokoroTtsManager {
       }
       const rms = Math.sqrt(sumSq / timeData.length);
       analyser.getByteFrequencyData(freqData);
+      this.setLevel(Math.min(1, rms * 5.2));
 
-      const nextShape = classifyBeakShape(rms, freqData, lastShape);
-      const minHoldMs = nextShape === 'closed' ? 35 : 48;
+      const nextShape = classifyMouthBeakShape(rms, freqData, lastShape);
+      const minHoldMs = nextShape === 'closed' ? 30 : 42;
       if (nextShape !== lastShape && now - lastChangeTs >= minHoldMs) {
         lastShape = nextShape;
         lastChangeTs = now;
@@ -258,7 +303,7 @@ class KokoroTtsManager {
         if (msg.phase === 'load') {
           this.setState({
             status: 'failed',
-            error: String(msg.message || 'Voice download failed'),
+            error: String(msg.message || 'Voice download unavailable'),
           });
         } else {
           const id = Number(msg.id);
@@ -297,8 +342,20 @@ class KokoroTtsManager {
     }
   }
 
-  public ensureLoaded(): Promise<boolean> {
+  /**
+   * Shared cached download for all 7 animal cast voices (downloads Kokoro-82M once).
+   * Weak devices skip download cleanly and use labelled Browser voice.
+   */
+  public ensureLoaded(opts?: { allowWeakDevice?: boolean }): Promise<boolean> {
     if (this.state.status === 'ready') return Promise.resolve(true);
+    if (!opts?.allowWeakDevice && isWeakDevice()) {
+      this.setState({
+        status: 'failed',
+        weakDevice: true,
+        error: 'Lightweight device detected — using Browser voice.',
+      });
+      return Promise.resolve(false);
+    }
     if (this.loadPromise) return this.loadPromise;
     const worker = this.ensureWorker();
     if (!worker) {
@@ -320,8 +377,8 @@ class KokoroTtsManager {
       });
       worker.postMessage({
         type: 'load',
-        modelId: PROFESSOR_OWL_CONFIG.kokoroModelId,
-        dtype: PROFESSOR_OWL_CONFIG.kokoroDtype,
+        modelId: KOKORO_SHARED_CONFIG.modelId,
+        dtype: KOKORO_SHARED_CONFIG.dtype,
       });
     });
     return this.loadPromise;
@@ -329,7 +386,7 @@ class KokoroTtsManager {
 
   private synthesizeSentence(
     text: string,
-    voice: string = PROFESSOR_OWL_CONFIG.kokoroVoice,
+    voice: string = 'bm_george',
     speed = 1.0
   ): Promise<{ pcm: Float32Array; sampleRate: number; elapsedMs: number }> {
     const worker = this.ensureWorker();
@@ -339,13 +396,7 @@ class KokoroTtsManager {
     const id = this.nextReqId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      worker.postMessage({
-        type: 'generate',
-        id,
-        text,
-        voice,
-        speed,
-      });
+      worker.postMessage({ type: 'generate', id, text, voice, speed });
     });
   }
 
@@ -366,7 +417,7 @@ class KokoroTtsManager {
     if (!this.analyser) {
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.55;
+      analyser.smoothingTimeConstant = 0.52;
       analyser.connect(ctx.destination);
       this.analyser = analyser;
     }
@@ -397,8 +448,8 @@ class KokoroTtsManager {
   }
 
   /**
-   * Plays a short speech-cadence audio test through the exact same AnalyserNode
-   * so Admin can verify all 5 beak shapes open cleanly and close on silence.
+   * Plays a syllable-varied test tone through the exact same AnalyserNode
+   * so Admin can verify all 6 mouth/beak shapes open smoothly and close on silence.
    */
   public playTalkTest(onDone?: () => void): void {
     this.stop();
@@ -411,7 +462,7 @@ class KokoroTtsManager {
     if (!this.analyser) {
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.55;
+      analyser.smoothingTimeConstant = 0.52;
       analyser.connect(ctx.destination);
       this.analyser = analyser;
     }
@@ -422,14 +473,13 @@ class KokoroTtsManager {
     const now = ctx.currentTime;
     gain.gain.setValueAtTime(0.0001, now);
 
-    // Vary amplitude across 6 syllables to exercise slight, mid, open, wide, and crisp silent closes
     const pulses: Array<[number, number, number, number]> = [
-      [0.05, 0.14, 0.08, 165],
-      [0.32, 0.18, 0.18, 185],
-      [0.62, 0.24, 0.34, 200],
-      [1.04, 0.14, 0.12, 175],
-      [1.30, 0.28, 0.42, 195],
-      [1.76, 0.18, 0.22, 160],
+      [0.05, 0.14, 0.08, 175], // slight
+      [0.30, 0.19, 0.18, 220], // mid
+      [0.60, 0.22, 0.20, 125], // round (low-frequency)
+      [0.96, 0.24, 0.30, 260], // open
+      [1.34, 0.28, 0.44, 210], // wide
+      [1.76, 0.15, 0.13, 185], // slight -> close
     ];
     for (const [start, dur, amp, freq] of pulses) {
       osc.frequency.setValueAtTime(freq, now + start);
@@ -500,7 +550,7 @@ class KokoroTtsManager {
     const token = ++this.generationToken;
     const isActive = () => token === this.generationToken;
     const speed = typeof opts.speed === 'number' && Number.isFinite(opts.speed) ? opts.speed : 1.0;
-    const voice = opts.voice || PROFESSOR_OWL_CONFIG.kokoroVoice;
+    const voice = opts.voice || 'bm_george';
 
     if (this.state.status !== 'ready') {
       const ok = await this.ensureLoaded();
@@ -537,9 +587,7 @@ class KokoroTtsManager {
           await this.playWithWebAudio(audio.pcm, audio.sampleRate, isActive);
         }
 
-        if (nextPromise) {
-          currentPromise = nextPromise;
-        }
+        if (nextPromise) currentPromise = nextPromise;
       }
 
       if (isActive()) {

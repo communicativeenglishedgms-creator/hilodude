@@ -206,9 +206,9 @@ assert.equal(card.source, 'rule-based');
 assert.ok(card.compliment.includes('86%'));
 assert.ok(card.weakness.includes('platform'));
 
-// 9. Realistic Interview: Professor Owl is the sole active interviewer
+// 9. Realistic Interview: Hoot (wise owl) leads the 7-animal cast
 assert.ok(JUDGES.professor_owl, 'Missing judge professor_owl');
-assert.equal(JUDGES.professor_owl.name, 'Professor Owl');
+assert.equal(JUDGES.professor_owl.name, 'Hoot');
 
 // 10. Honest interview pre-classifier
 assert.equal(preClassifyInterviewAnswer({ question: 'Tell me about your favorite project.', studentAnswer: '   ', level: 'college', nextBankQuestion: 'Next?', summary: '' })?.score, 0);

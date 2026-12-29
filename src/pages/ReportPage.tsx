@@ -43,7 +43,7 @@ export function ReportPage() {
           No report selected yet
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Finish a conversation with Professor Owl or open a past session from Progress.
+          Finish a conversation with one of the interviewers or open a past session from Progress.
         </p>
         <button
           type="button"
@@ -106,7 +106,7 @@ export function ReportPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-10">
+    <div className="max-w-4xl mx-auto space-y-6 pb-10 overflow-x-clip">
       {/* Top Action Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button

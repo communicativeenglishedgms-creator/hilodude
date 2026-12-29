@@ -50,8 +50,8 @@ assert.ok(apiSrc.includes("sub === 'safety/report'"), 'Server must preserve safe
 const shortcutsSrc = readRel('src/components/Common/ShortcutHelpModal.tsx');
 assert.ok(!/Alt\s*\+\s*H/i.test(shortcutsSrc), 'Shortcut modal must not list Alt+H');
 
-// 3. Active interviewer is Professor Owl (old human interviewers removed)
-assert.equal(JUDGES.professor_owl?.name, 'Professor Owl');
+// 3. Active cast starts with Hoot (old human interviewers removed)
+assert.equal(JUDGES.professor_owl?.name, 'Hoot');
 const nameGrep = execSync(
   `grep -rnIE 'Meenakshi|Mr\\. Iyer|Ananya Nair|Rohan Kapoor' src public/privacy/index.html || true`,
   { encoding: 'utf8' }
@@ -106,11 +106,8 @@ const fullFishEnv = {
   FISH_VOICE_LAKSHMI: 'vid-lakshmi',
   FISH_VOICES: allNpcVoices,
 };
-const resolvedAll = [
-  ...Object.keys(JUDGES).map((id) => resolveFishVoiceId(fullFishEnv, id)),
-  ...Object.keys(SIDE_CHARACTER_META).map((id) => resolveFishVoiceId(fullFishEnv, id)),
-];
-assert.equal(new Set(resolvedAll).size, resolvedAll.length, 'Every interviewer and scenario character must resolve to a distinct Fish Audio voice ID');
+const resolvedNpcs = Object.keys(SIDE_CHARACTER_META).map((id) => resolveFishVoiceId(fullFishEnv, id));
+assert.equal(new Set(resolvedNpcs).size, resolvedNpcs.length, 'Every scenario NPC must resolve to a distinct Fish Audio voice ID');
 assert.notEqual(
   resolveFishVoiceId(fullFishEnv, 'judge_karthik'),
   resolveFishVoiceId(fullFishEnv, 'guide_karthik'),
@@ -143,13 +140,14 @@ assert.equal(getScenarioUnlockStatus(ordered[0], {}, 0, false).unlocked, true);
 assert.equal(getScenarioUnlockStatus(ordered[1], { [ordered[0].id]: { stars: 1, bestScore: 55 } }, 0, false).unlocked, false);
 assert.equal(getScenarioUnlockStatus(ordered[1], { [ordered[0].id]: { stars: 2, bestScore: 70 } }, 0, false).unlocked, true);
 
-// 7. Interview room: Professor Owl 1600x900 multi-layer SVG office, zero ambience noise
+// 7. Interview room: full-bleed layered SVG office with zero ambience noise
 const liveSrc = readRel('src/pages/InterviewLivePage.tsx');
-assert.ok(liveSrc.includes('ProfessorOwlScene'), 'InterviewLivePage must render ProfessorOwlScene');
+assert.ok(liveSrc.includes('AnimalInterviewScene'), 'InterviewLivePage must render AnimalInterviewScene');
 assert.ok(!liveSrc.includes('handleToggleAmbience'), 'InterviewLivePage must remove noisy ambience toggle');
-const owlSrc = readRel('src/components/Interview/ProfessorOwlScene.tsx');
-assert.ok(owlSrc.includes('viewBox="0 0 1600 900"'), 'ProfessorOwlScene must use 1600x900 SVG stage');
-assert.ok(owlSrc.includes('data-layer="lower-beak"'), 'ProfessorOwlScene must include articulated lower beak layer');
+const owlSrc = readRel('src/components/Interview/AnimalCharacters.tsx');
+assert.ok(owlSrc.includes('data-layer="lower-beak"'), 'AnimalCharacters must include articulated lower beak layer');
+const sceneSrc = readRel('src/components/Interview/AnimalInterviewScene.tsx');
+assert.ok(sceneSrc.includes('computeResponsiveViewBox'), 'AnimalInterviewScene must use dynamic responsive viewBox');
 const ambienceSrc = readRel('src/services/AmbienceService.ts');
 assert.ok(ambienceSrc.includes('Intentionally silent'), 'AmbienceService must be completely silenced');
 

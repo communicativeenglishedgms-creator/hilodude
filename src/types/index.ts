@@ -32,6 +32,12 @@ export type BuddyId =
 
 export type JudgeId =
   | 'professor_owl'
+  | 'animal_zara'
+  | 'animal_tara'
+  | 'animal_bruno'
+  | 'animal_misha'
+  | 'animal_leo'
+  | 'animal_pip'
   | 'judge_male'
   | 'judge_female'
   | 'judge_prof'
@@ -244,6 +250,7 @@ export type InterviewTrack = 'school' | 'college' | 'job' | 'daily_life';
 export interface InterviewSetupConfig {
   topicType: TopicType;
   topicId?: string;
+  animalId?: string;
   interviewTrack?: InterviewTrack;
   subject?: string;
   questionLimit: QuestionLimit;

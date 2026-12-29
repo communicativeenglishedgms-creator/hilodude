@@ -140,22 +140,26 @@ export function normalizeBuddyId(raw: string | null | undefined): BuddyId {
   return 'balu';
 }
 
-// Professor Owl is the sole interviewer until additional animal interviewers are approved.
-export const JUDGES: Partial<Record<JudgeId, JudgeMeta>> & { professor_owl: JudgeMeta } = {
-  professor_owl: {
-    id: 'professor_owl',
-    name: 'Professor Owl',
-    title: 'Academic Interviewer',
-    department: 'Clear Speaking & Interviews',
-    voicePitch: 0.96,
-    voiceRate: 0.96,
-    personality: 'Warm, articulate academic mentor who listens carefully and asks sharp, kind follow-ups.',
-    pace: 'steady',
-    strictness: 'balanced',
-  },
-};
+import { ANIMAL_CAST } from './animalCast';
 
-export const JUDGE_ROTATION: JudgeId[] = ['professor_owl'];
+export const JUDGES: Partial<Record<JudgeId, JudgeMeta>> & { professor_owl: JudgeMeta } = Object.assign(
+  {} as Partial<Record<JudgeId, JudgeMeta>> & { professor_owl: JudgeMeta },
+  ...ANIMAL_CAST.map((a) => ({
+    [a.judgeId]: {
+      id: a.judgeId as JudgeId,
+      name: a.name,
+      title: a.role,
+      department: a.officeName,
+      voicePitch: a.browserPitch,
+      voiceRate: a.browserRate,
+      personality: a.shortBio,
+      pace: a.speakingSpeed >= 1.03 ? 'brisk' : a.speakingSpeed <= 0.93 ? 'relaxed' : 'steady',
+      strictness: a.id === 'misha' || a.id === 'leo' ? 'firm' : a.id === 'tara' || a.id === 'pip' ? 'gentle' : 'balanced',
+    } satisfies JudgeMeta,
+  }))
+);
+
+export const JUDGE_ROTATION: JudgeId[] = ANIMAL_CAST.map((a) => a.judgeId as JudgeId);
 
 export const FILLER_WORDS = [
   'um',
