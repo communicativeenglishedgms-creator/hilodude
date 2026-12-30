@@ -1,0 +1,1286 @@
+# PROJECT: HILO DUDE — LIVING ENGLISH
+# THE SIGNATURE EXPERIENCE REDESIGN
+## MASSIVE PRODUCT DESIGN, CREATIVE ENGINEERING & IMPLEMENTATION DIRECTIVE
+
+You are not simply redesigning a grammar page.
+
+You are creating the signature experience of HILO DUDE.
+
+Your responsibility is to turn Living English into an exceptional, interactive, visually memorable language-learning environment.
+
+The final result must feel like a carefully crafted premium digital product, with excellent interaction design, sophisticated visual storytelling, meaningful animations, accurate educational content, and a consistent design identity.
+
+This is a real production application.
+
+You must modify the actual existing project.
+
+You must not create a disconnected prototype.
+
+You must not replace existing functionality with static mockups.
+
+You must not destroy working features.
+
+--------------------------------------------------
+01. THE PRODUCT VISION
+--------------------------------------------------
+
+PRODUCT:
+HILO DUDE
+
+SIGNATURE EXPERIENCE:
+LIVING ENGLISH
+
+CORE IDEA:
+
+"Don't just learn English. See how it works."
+
+The learner should not simply read grammar rules.
+
+They should interact with language.
+
+They should move objects, change time, rearrange sentences, adjust the tone of a request, correct mistakes, and immediately understand how their actions change meaning.
+
+The fundamental experience should be:
+
+ACTION → VISUAL CHANGE → SENTENCE CHANGE → UNDERSTANDING
+
+Every interaction must create an educational result.
+
+The product should make learners think:
+
+"I understand why this sentence changes."
+
+Not:
+
+"I just completed another grammar exercise."
+
+This is the defining difference between Living English and a conventional English-learning website.
+
+--------------------------------------------------
+02. NON-NEGOTIABLE PRODUCT PRINCIPLES
+--------------------------------------------------
+
+1. Every interaction must teach something.
+2. Every visual must have an educational purpose.
+3. Every animation must communicate a change.
+4. Every sentence must be grammatically correct.
+5. Every illustration must correspond to the actual sentence.
+6. Every control must work.
+7. Every screen must have a clear visual hierarchy.
+8. Every experiment must belong to one cohesive product.
+9. Every experience must work on desktop and mobile.
+10. The learner must never feel overwhelmed.
+
+Avoid generic AI-generated interface conventions.
+
+Avoid generic dashboard templates.
+
+Avoid artificial marketing language.
+
+Avoid unnecessary introductory paragraphs.
+
+Avoid excessive decorative cards.
+
+Avoid unnecessary feature labels.
+
+Avoid making the interface look like a collection of disconnected components.
+
+Use concise, natural, confident English.
+
+All learner-facing content must be written as polished educational product copy, not technical implementation notes.
+
+Never expose internal development instructions, model names, API keys, system prompts, debugging output, or developer commentary to learners.
+
+--------------------------------------------------
+03. CREATIVE DIRECTION
+--------------------------------------------------
+
+Create a sophisticated visual language.
+
+The reference feeling should combine:
+
+- Premium editorial websites.
+- Modern educational software.
+- Interactive digital exhibitions.
+- High-quality creative applications.
+- Carefully art-directed learning environments.
+
+Do not imitate another brand directly.
+
+Create a recognisable HILO DUDE visual identity.
+
+The interface must feel calm, intelligent, welcoming, and visually distinctive.
+
+VISUAL CHARACTER:
+
+Confident.
+Minimal.
+Precise.
+Interactive.
+Human-centred.
+Educational.
+Sophisticated.
+
+Do not make it childish.
+
+Do not make it corporate and lifeless.
+
+Do not make it look like an ordinary school portal.
+
+--------------------------------------------------
+04. SIGNATURE VISUAL IDENTITY
+--------------------------------------------------
+
+Create a complete visual system specifically for Living English.
+
+COLOUR:
+
+Choose one primary accent colour.
+
+Use it for:
+- Active experiment.
+- Primary action.
+- Selected interactive control.
+- Current timeline position.
+- Selected preposition.
+- Important sentence highlights.
+- Progress.
+
+Build the rest of the palette around restrained neutrals.
+
+Use:
+- Warm neutral background.
+- Deep charcoal typography.
+- Secondary muted text.
+- Subtle borders.
+- Carefully differentiated surface tones.
+
+Use semantic feedback colours only when necessary.
+
+STRICTLY AVOID:
+
+- Gradient typography.
+- Glow effects.
+- Glossy blobs.
+- Neon colours.
+- Excessive gradients.
+- Unnecessary glassmorphism.
+- Artificial luminous effects.
+- Decorative floating particles everywhere.
+
+TYPOGRAPHY:
+
+Use a strong editorial heading typeface and a readable body typeface.
+
+Suggested scale:
+
+Hero: 56–72px desktop.
+Main title: 40–48px.
+Experiment title: 30–36px.
+Section heading: 24–28px.
+Body: 16–18px.
+Secondary text: 14–15px.
+
+Adjust responsively.
+
+Do not use tiny typography for important instructions.
+
+Do not use all-caps as a default design treatment.
+
+Use natural capitalization.
+
+SPACING:
+
+Use a strict 4px spacing foundation.
+
+Build a consistent token system.
+
+Use appropriate whitespace.
+
+Do not make everything centered.
+
+Do not make every component a rounded pill.
+
+Use a controlled radius system.
+
+The design should feel precise, not randomly decorated.
+
+--------------------------------------------------
+05. THE SIGNATURE INTRODUCTION
+--------------------------------------------------
+
+Create a distinctive Living English introduction.
+
+Suggested content:
+
+LIVING ENGLISH
+
+"See what happens when words change."
+
+Supporting copy:
+
+"Move through five interactive experiments and discover how English changes with time, place, people, and meaning."
+
+Primary action:
+
+"Start exploring"
+
+Create an immersive hero composition.
+
+Do not use an ordinary centred heading above five generic cards.
+
+Use an asymmetrical editorial composition.
+
+LEFT SIDE:
+
+- Small Living English identity.
+- Main headline.
+- Supporting description.
+- One prominent primary action.
+- A compact five-experiment progress indicator.
+
+RIGHT SIDE:
+
+An interactive visual composition showing the relationship between words and meaning.
+
+Possible visual:
+
+A carefully constructed scene containing a sentence and its visual interpretation.
+
+As the learner explores, the composition subtly responds.
+
+The visual should suggest:
+
+- Time.
+- Position.
+- Movement.
+- Language.
+- Meaning.
+
+Use a combination of procedural 3D, SVG, CSS, and existing image assets where appropriate.
+
+The scene must not be a random floating-word animation.
+
+Every element must support the product concept.
+
+--------------------------------------------------
+06. THE FIVE-EXPERIMENT ARCHITECTURE
+--------------------------------------------------
+
+Create five connected learning experiments.
+
+01 — TIME SLIDER
+02 — PLACE IT
+03 — WHO DID WHAT
+04 — POLITENESS DIAL
+05 — BREAK AND FIX
+
+They must share the same visual framework.
+
+However, each experiment must have its own distinctive interaction.
+
+Do not make all five look identical.
+
+Use a shared layout structure and different interaction mechanics.
+
+Every experiment must contain:
+
+- Experiment identifier.
+- Clear title.
+- Learning objective.
+- Interactive visual scene.
+- Sentence display.
+- Explanation.
+- Accessible controls.
+- Optional Tamil help.
+- Functional speech action when supported.
+- Previous and next experiment navigation.
+
+The main visual workspace should receive the majority of the screen's attention.
+
+The supporting explanation should be secondary.
+
+--------------------------------------------------
+07. EXPERIMENT 01 — TIME SLIDER
+--------------------------------------------------
+
+THIS IS ONE OF THE TWO MOST IMPORTANT EXPERIENCES.
+
+Create a visually memorable, interactive tense-learning environment.
+
+TITLE:
+
+"Time changes the sentence."
+
+SUBTITLE:
+
+"Move through time. Watch the action change."
+
+LEARNING OBJECTIVE:
+
+Teach learners how English communicates past, present, and future actions.
+
+CORE INTERACTION:
+
+A three-position time controller:
+
+PAST — NOW — FUTURE
+
+The learner moves the controller.
+
+The sentence, verb, and visual environment respond together.
+
+This must feel like a real interactive experience, not a conventional form slider.
+
+A. THE SCENE
+
+Create a beautiful, coherent illustrated park environment.
+
+Include:
+- Asha.
+- A walking path.
+- Trees.
+- Park surroundings.
+- Carefully placed environmental details.
+
+Use consistent character proportions and illustration style.
+
+Asha must remain recognisably the same character throughout the experiment.
+
+Do not randomly change her appearance between states.
+
+B. TIME TRANSITIONS
+
+PAST:
+
+Sentence:
+"Asha walked to the park."
+
+Visual:
+Show the completed action.
+
+NOW:
+
+Sentence:
+"Asha is walking to the park."
+
+Visual:
+Show Asha actively walking.
+
+FUTURE:
+
+Sentence:
+"Asha will walk to the park."
+
+Visual:
+Communicate the upcoming action without implying that it has already happened.
+
+C. ANIMATION
+
+When moving from PAST to NOW:
+
+- Transition the scene smoothly.
+- Update Asha's pose.
+- Change the sentence.
+- Highlight the new verb.
+- Update the explanatory text.
+
+When moving from NOW to FUTURE:
+
+- Transition the scene.
+- Update the timeline.
+- Change the sentence.
+- Update the verb highlight.
+- Update the explanation.
+
+Use meaningful animation.
+
+Do not simply fade between three unrelated pictures.
+
+Preserve scene continuity.
+
+The learner should feel that the same situation is being viewed at different points in time.
+
+D. VISUAL TIMELINE
+
+Create a sophisticated horizontal timeline.
+
+PAST -------- NOW -------- FUTURE
+
+Use an animated position indicator.
+
+The active position must be obvious.
+
+Use a controlled transition.
+
+Support:
+- Mouse drag.
+- Touch drag.
+- Keyboard arrow keys.
+- Clickable timeline positions.
+
+The control must be accessible.
+
+Do not make it too small.
+
+E. SENTENCE PRESENTATION
+
+Display the sentence prominently.
+
+Example:
+
+"Asha is walking to the park."
+
+The changing verb should receive the accent treatment.
+
+Animate the changed words rather than unnecessarily animating the entire sentence.
+
+F. EXPLANATION
+
+Past:
+"The action happened before now."
+
+Now:
+"Use am, is, or are + verb-ing for an action happening at this moment."
+
+Future:
+"Use will + base verb to talk about a future action."
+
+Provide additional context where appropriate.
+
+G. ADDITIONAL FEATURES
+
+- Hear sentence, when TTS is available.
+- Tamil explanation.
+- Another example.
+- Previous experiment.
+- Next experiment.
+
+Do not invent speech playback if no functioning speech system is available.
+
+H. ADVANCED LEARNING
+
+Include a small optional comparison area.
+
+Example:
+
+walked
+is walking
+will walk
+
+Explain the difference without overwhelming the primary screen.
+
+I. QUALITY REQUIREMENT
+
+The learner must immediately understand the relationship between time, verb, and action.
+
+The visual scene must be educationally meaningful.
+
+--------------------------------------------------
+08. EXPERIMENT 02 — PLACE IT
+--------------------------------------------------
+
+THIS IS THE SECOND SIGNATURE INTERACTION.
+
+Create an interactive spatial-language environment.
+
+TITLE:
+
+"One small word. A different position."
+
+SUBTITLE:
+
+"Move the object and discover what each preposition means."
+
+LEARNING OBJECTIVE:
+
+Teach the meaning of:
+
+IN
+ON
+UNDER
+BEHIND
+
+A. VISUAL SCENE
+
+Create a beautifully illustrated 3D or layered 2.5D environment.
+
+Main objects:
+
+- One consistent cat character.
+- One clearly visible box.
+- A simple ground plane.
+- Soft environmental shadows.
+- Minimal background.
+
+The cat should be recognisable across all positions.
+
+The box should remain consistent.
+
+Do not change the visual identity of either object.
+
+B. FOUR POSITIONS
+
+IN:
+
+The cat is inside the box.
+
+ON:
+
+The cat is sitting on top of the box.
+
+UNDER:
+
+The cat is positioned below the box.
+
+BEHIND:
+
+The cat is behind the box.
+
+The visual layering must make each relationship obvious.
+
+For BEHIND, use appropriate depth and occlusion.
+
+For IN, ensure the cat actually appears inside the box rather than simply overlapping it.
+
+For UNDER, the cat must visibly occupy the space beneath the box.
+
+C. INTERACTION
+
+The learner selects a preposition.
+
+The cat moves into the corresponding position.
+
+The sentence updates immediately.
+
+IN:
+"The cat is in the box."
+
+ON:
+"The cat is on the box."
+
+UNDER:
+"The cat is under the box."
+
+BEHIND:
+"The cat is behind the box."
+
+D. ANIMATION
+
+Use smooth, physically understandable transitions.
+
+The cat must travel between positions in a coherent manner.
+
+Avoid random jumping.
+
+Avoid bouncing.
+
+Avoid unnecessary spinning.
+
+Use carefully controlled motion and depth.
+
+Use a short transition that makes the new spatial relationship easy to understand.
+
+E. INTERACTIVE CONTROLS
+
+Create four clearly accessible controls.
+
+in | on | under | behind
+
+Selected state must be obvious.
+
+Support:
+- Mouse.
+- Touch.
+- Keyboard.
+
+The visual scene should be the primary focus.
+
+The controls should not compete with the scene.
+
+F. EXPLANATION
+
+Show a concise explanation for each selection.
+
+IN:
+"Use in when something is inside a space or boundary."
+
+ON:
+"Use on when something is touching a surface."
+
+UNDER:
+"Use under when something is below another object."
+
+BEHIND:
+"Use behind when something is at the back of another object."
+
+G. ADDITIONAL INTERACTION
+
+Add a small challenge:
+
+"Where should the cat go?"
+
+Present a short instruction.
+
+Let the learner choose the correct position.
+
+Provide immediate feedback.
+
+Use validated answers.
+
+Do not make the challenge mandatory.
+
+H. QUALITY REQUIREMENT
+
+The scene must teach the concept even before the learner reads the text.
+
+The spatial relationship must be visually unambiguous.
+
+--------------------------------------------------
+09. EXPERIMENT 03 — WHO DID WHAT
+--------------------------------------------------
+
+TITLE:
+
+"Change the order. Change the meaning."
+
+LEARNING OBJECTIVE:
+
+Understand how English word order determines sentence meaning.
+
+Create an interactive sentence and character environment.
+
+Use:
+- Maya.
+- Ravi.
+- A note.
+
+Example:
+
+"Ravi hands a note to Maya."
+
+Allow the learner to change who performs the action and who receives it.
+
+Updated example:
+
+"Maya hands a note to Ravi."
+
+Show the corresponding visual action.
+
+Use clear sentence-role indicators:
+
+SUBJECT
+VERB
+OBJECT / RECIPIENT
+
+Highlight the active sentence parts.
+
+Animate the transition between sentence arrangements.
+
+Do not create grammatically incorrect sentences.
+
+Explain the relationship between subject, verb, and object.
+
+Add additional natural examples.
+
+Support optional Tamil explanations.
+
+--------------------------------------------------
+10. EXPERIMENT 04 — POLITENESS DIAL
+--------------------------------------------------
+
+TITLE:
+
+"Same request. Different tone."
+
+LEARNING OBJECTIVE:
+
+Understand how English requests change with tone and context.
+
+Create an interactive four-level tone controller.
+
+LEVEL 01:
+Direct.
+
+LEVEL 02:
+Polite.
+
+LEVEL 03:
+Considerate.
+
+LEVEL 04:
+Formal.
+
+Use the same request intention across all four levels.
+
+Example:
+
+"Give me some water."
+
+"Please give me some water."
+
+"Could you give me some water, please?"
+
+"Would you mind bringing me some water, please?"
+
+Create an illustrated listener.
+
+When the tone changes:
+
+- Sentence changes.
+- Explanation changes.
+- Listener response updates.
+- Tone indicator updates.
+
+Keep the character consistent.
+
+Avoid exaggerated facial expressions.
+
+Explain that politeness depends on social context and delivery.
+
+Make the controller interactive.
+
+--------------------------------------------------
+11. EXPERIMENT 05 — BREAK AND FIX
+--------------------------------------------------
+
+TITLE:
+
+"Find the word that makes it right."
+
+LEARNING OBJECTIVE:
+
+Recognise common grammar errors and correct them.
+
+Create an interactive sentence repair experience.
+
+Example:
+
+"She go to school every day."
+
+Options:
+
+go
+goes
+went
+
+Correct sentence:
+
+"She goes to school every day."
+
+When an option is selected:
+
+- Validate the answer.
+- Highlight the corrected word.
+- Explain the grammatical reason.
+- Show meaningful visual feedback.
+- Allow another attempt.
+
+Additional content categories:
+
+- Subject-verb agreement.
+- Basic tense.
+- Articles.
+- Prepositions.
+- Word order.
+
+Never display incorrect grammatical explanations.
+
+--------------------------------------------------
+12. A SHARED EXPERIMENT NAVIGATION SYSTEM
+--------------------------------------------------
+
+Build a consistent navigation system across all five experiments.
+
+Show:
+
+01 / 05
+02 / 05
+03 / 05
+04 / 05
+05 / 05
+
+Create a subtle visual progress line.
+
+Include:
+- Previous.
+- Next.
+- Current experiment.
+- Completed experiments when actually completed.
+
+Do not force the learner to finish an experiment before exploring another.
+
+Allow direct navigation.
+
+Persist progress using the existing project architecture if appropriate.
+
+Do not fabricate completion states.
+
+The navigation should feel like moving through one coherent experience.
+
+--------------------------------------------------
+13. A DISTINCTIVE WEBGL EXPERIENCE
+--------------------------------------------------
+
+Introduce a signature visual element using WebGL where technically appropriate.
+
+The purpose is to create an identifiable visual identity.
+
+Not to demonstrate technology for its own sake.
+
+Use Three.js or existing project rendering infrastructure where suitable.
+
+Possible visual concept:
+
+A carefully constructed three-dimensional language environment.
+
+Visual elements:
+- Sentence fragments.
+- Spatial relationships.
+- Layered words.
+- Three-dimensional objects.
+- Subtle perspective.
+- Controlled camera movement.
+
+The WebGL scene should connect visually with the learning experiments.
+
+However:
+
+Do not make the entire application dependent on WebGL.
+
+Do not assume a GLB asset exists.
+
+Do not invent model paths.
+
+Do not require unavailable external assets.
+
+Use procedural geometry, SVG, CSS, or existing verified assets.
+
+If WebGL fails, the learner must still receive the complete lesson.
+
+Use device-appropriate rendering quality.
+
+Respect reduced-motion preferences.
+
+--------------------------------------------------
+14. MOTION DESIGN SYSTEM
+--------------------------------------------------
+
+Create a coherent motion language.
+
+Suggested timing:
+
+Micro-interactions: 120–180ms.
+Control transitions: 180–260ms.
+Scene transitions: 350–550ms.
+Page transitions: 200–350ms.
+
+Use natural easing.
+
+Do not use bouncing animations.
+
+Do not animate every element.
+
+Use motion to explain changes.
+
+Required interactions:
+
+- Timeline movement.
+- Cat positioning.
+- Sentence changes.
+- Active experiment changes.
+- Progress updates.
+- Selection states.
+- Expandable explanations.
+- Page transitions.
+- Hover states.
+
+Implement scroll-linked motion only where it genuinely improves the experience.
+
+Add restrained parallax to selected visual elements.
+
+Never compromise readability.
+
+--------------------------------------------------
+15. SCROLL EXPERIENCE
+--------------------------------------------------
+
+Create a sophisticated scroll experience.
+
+Requirements:
+
+- Natural smooth scrolling.
+- Scroll progress indicator.
+- Section entrance transitions.
+- Controlled visual parallax.
+- Consistent vertical rhythm.
+- Clear section hierarchy.
+
+Do not hijack scrolling.
+
+Do not make the learner wait for animations before accessing content.
+
+Do not make important controls disappear during scrolling.
+
+--------------------------------------------------
+16. NAVIGATION AND PAGE TRANSITIONS
+--------------------------------------------------
+
+Build a consistent application navigation.
+
+Requirements:
+
+- Clear brand.
+- Natural labels.
+- One active-state treatment.
+- Smooth animated active indicator.
+- Responsive mobile layout.
+- Keyboard accessibility.
+
+Remove the unwanted Real-Life Missions entry where relevant.
+
+Do not use emoji in navigation.
+
+Do not make every navigation item a separate icon box.
+
+Page transitions must be smooth and fast.
+
+Preserve browser back and forward navigation.
+
+--------------------------------------------------
+17. TAMIL SUPPORT
+--------------------------------------------------
+
+Maintain HILO DUDE's bilingual learning identity.
+
+Every experiment should support optional Tamil help.
+
+Tamil explanations must be accurate and natural.
+
+Use a compact expandable explanation area.
+
+Do not permanently occupy large amounts of space with bilingual text.
+
+The default experience should remain clean.
+
+--------------------------------------------------
+18. AUDIO AND SPEAKING
+--------------------------------------------------
+
+Preserve existing working audio functionality.
+
+Provide a natural Say It Aloud interaction where supported.
+
+If an existing TTS system is available, reuse it.
+
+Do not invent an audio system.
+
+Do not claim that speech recognition is functioning unless it actually is.
+
+Do not introduce unnecessary paid APIs.
+
+Do not break existing voice features.
+
+--------------------------------------------------
+19. MOBILE EXPERIENCE
+--------------------------------------------------
+
+Mobile must not be an afterthought.
+
+Redesign the interactions for touch.
+
+TIME SLIDER:
+Large touch-friendly timeline.
+
+PLACE IT:
+Scene and object controls must fit the available screen.
+
+WHO DID WHAT:
+Readable sentence manipulation.
+
+POLITENESS DIAL:
+Accessible tone control.
+
+BREAK AND FIX:
+Comfortable option selection.
+
+No horizontal overflow.
+
+No tiny controls.
+
+No hover-only functionality.
+
+No unnecessarily heavy 3D scenes.
+
+--------------------------------------------------
+20. ACCESSIBILITY
+--------------------------------------------------
+
+Implement:
+
+- Semantic HTML.
+- Accessible controls.
+- Keyboard navigation.
+- Focus indicators.
+- Proper contrast.
+- ARIA labels where appropriate.
+- Screen-reader feedback.
+- Reduced-motion support.
+- Accessible slider values.
+- Correct button semantics.
+
+All five experiments must work without a mouse.
+
+--------------------------------------------------
+21. PERFORMANCE
+--------------------------------------------------
+
+The experience must be fast.
+
+Optimise:
+
+- JavaScript.
+- Images.
+- SVG.
+- Animation loops.
+- Three.js rendering.
+- Component rendering.
+- Event listeners.
+- Memory management.
+
+Use lazy loading appropriately.
+
+Avoid unnecessary dependencies.
+
+Avoid expensive rendering effects.
+
+Do not unnecessarily upgrade the existing framework.
+
+Preserve the existing production architecture.
+
+--------------------------------------------------
+22. AUTHENTIC PRODUCT VOICE
+--------------------------------------------------
+
+All learner-facing writing must sound natural, deliberate, and professionally edited.
+
+The product must not expose:
+
+- AI model names.
+- Internal prompts.
+- Development notes.
+- Debug information.
+- Placeholder generation text.
+- Fake testimonials.
+- Fake learning statistics.
+- Fake activity records.
+- Artificial claims.
+- Unimplemented features.
+
+Avoid repetitive formulaic copy.
+
+Use short, meaningful sentences.
+
+The interface should communicate with learners naturally.
+
+Do not use language such as "AI-powered magic" or similar promotional filler.
+
+Never claim that a human, institution, or expert reviewed content unless that is verified.
+
+Do not add fake creator identities or fake endorsements.
+
+--------------------------------------------------
+23. IMPLEMENTATION ARCHITECTURE
+--------------------------------------------------
+
+Work within the existing codebase.
+
+Before changing files:
+
+- Inspect existing routes.
+- Inspect component architecture.
+- Inspect design tokens.
+- Inspect state management.
+- Inspect API connections.
+- Inspect available assets.
+- Inspect existing audio features.
+- Inspect existing learning data.
+
+Build reusable components.
+
+Suggested component architecture, adapted to the actual project:
+
+LivingEnglish
+  LivingEnglishHero
+  ExperimentNavigation
+  ExperimentWorkspace
+    TimeSliderExperiment
+    PlaceItExperiment
+    WhoDidWhatExperiment
+    PolitenessDialExperiment
+    BreakAndFixExperiment
+  LearningExplanation
+  TamilHelp
+  SpeakingControls
+  ExperimentProgress
+  ExperimentFooterNavigation
+
+Use the existing project's conventions if different.
+
+Do not duplicate shared functionality.
+
+Do not create an unnecessarily complicated architecture.
+
+Use accurate TypeScript types.
+
+Use clean, maintainable components.
+
+Keep educational data separate from visual rendering where practical.
+
+Use validated sentence data.
+
+--------------------------------------------------
+24. TESTING
+--------------------------------------------------
+
+Test every experiment.
+
+TIME SLIDER:
+- Past works.
+- Now works.
+- Future works.
+- Sentence changes correctly.
+- Verb highlight changes.
+- Scene changes.
+- Keyboard interaction works.
+- Touch interaction works.
+
+PLACE IT:
+- In works.
+- On works.
+- Under works.
+- Behind works.
+- Visual positioning is accurate.
+- Sentence updates.
+- Controls work on mobile.
+
+WHO DID WHAT:
+- Subject changes.
+- Recipient changes.
+- Sentence remains grammatically correct.
+- Scene reflects sentence meaning.
+
+POLITENESS DIAL:
+- Four levels work.
+- Sentences are natural.
+- Explanations change.
+- Listener response is contextual.
+
+BREAK AND FIX:
+- Answers are validated.
+- Correct answer is accurate.
+- Feedback is meaningful.
+- Additional examples work.
+
+Also test:
+- Browser navigation.
+- Mobile layout.
+- Accessibility.
+- Reduced motion.
+- Loading.
+- Error states.
+- Production build.
+
+--------------------------------------------------
+25. FINAL ACCEPTANCE CRITERIA
+--------------------------------------------------
+
+The work is not complete until:
+
+[ ] Living English has a distinctive signature identity.
+
+[ ] The introduction communicates the product concept immediately.
+
+[ ] Time Slider is a coherent interactive time-learning environment.
+
+[ ] Place It is a coherent spatial-learning environment.
+
+[ ] Both signature experiments have meaningful animations.
+
+[ ] All five experiments use a consistent design system.
+
+[ ] All five experiments teach accurate English.
+
+[ ] Tamil support works.
+
+[ ] Existing audio features are preserved.
+
+[ ] Every control functions.
+
+[ ] Mobile interactions work.
+
+[ ] Keyboard interactions work.
+
+[ ] No fake functionality exists.
+
+[ ] No nonexistent 3D assets are required.
+
+[ ] WebGL has a fallback.
+
+[ ] No unnecessary visual effects exist.
+
+[ ] No generic template appearance remains.
+
+[ ] Existing unrelated HILO DUDE features remain operational.
+
+[ ] Production build succeeds.
+
+[ ] No critical runtime errors remain.
+
+--------------------------------------------------
+26. FINAL IMPLEMENTATION DIRECTIVE
+--------------------------------------------------
+
+Do not stop after auditing.
+
+Do not stop after creating the design system.
+
+Do not stop after creating the hero.
+
+Do not stop after making the interface look attractive.
+
+Implement the complete experience.
+
+Use the existing codebase.
+
+Build the actual interactive experiments.
+
+Connect every control.
+
+Verify every state transition.
+
+Test the final responsive implementation.
+
+Fix any problems discovered during testing.
+
+Make the final product feel cohesive, purposeful, polished, and production-ready.
+
+THE CENTRAL CREATIVE PRINCIPLE:
+
+"Make English visible."
+
+When time changes, the action should change.
+
+When position changes, the scene should change.
+
+When word order changes, the meaning should change.
+
+When tone changes, the conversation should change.
+
+When a mistake is corrected, understanding should improve.
+
+This is the signature identity of LIVING ENGLISH.
+
+This is what should make HILO DUDE memorable.
+
+Now execute the complete implementation in the existing HILO DUDE application.

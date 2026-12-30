@@ -26,7 +26,7 @@ export function HilodudeLogo({
         className={`${iconSize} ${
           inverted
             ? 'bg-white/15 text-white border border-white/25'
-            : 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
+            : 'bg-blue-700 text-white'
         } flex items-center justify-center shrink-0`}
         aria-hidden="true"
       >

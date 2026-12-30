@@ -20,10 +20,6 @@ import {
 } from '@/src/components/Home/HomeArtwork';
 import { LEARN_TAB_HANDOFF_KEY, type LearnTabId } from '@/src/components/Learn/LearnHub';
 
-/**
- * Calm scroll-reveal wrapper using compositor-only transform & opacity.
- * Immediately visible when reduced motion is enabled or IntersectionObserver is absent.
- */
 function ScrollScene({
   children,
   reducedMotion,
@@ -53,10 +49,10 @@ function ScrollScene({
           observer.disconnect();
         }
       },
-      { threshold: 0.08, rootMargin: '0px 0px -30px 0px' }
+      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
     );
     observer.observe(node);
-    const safety = window.setTimeout(() => setVisible(true), 500);
+    const safety = window.setTimeout(() => setVisible(true), 450);
     return () => {
       observer.disconnect();
       window.clearTimeout(safety);
@@ -80,12 +76,13 @@ function ScrollScene({
 }
 
 /**
- * Editorial Home page:
- * 1. Hero — live draggable Living English Time Slider demo + plain headline + single primary CTA
- * 2. Feature scroll scenes — Living English, Real-Life Missions, Speak, Cinema
+ * Editorial Home page — zero invented metrics.
+ * Order:
+ * 1. Hero — live draggable Living English Time Slider demo + headline + primary CTA
+ * 2. Scroll scenes — Living English, Speak, Cinema
  * 3. Word of the Day — clear illustrated daily word
- * 4. Progress — real streak, level, XP, and next badge (no invented numbers)
- * 5. How it works — 3 plain steps
+ * 4. Your progress — real streak, level, XP, next badge
+ * 5. How it works — 3 clear steps
  */
 export function HomePage() {
   const {
@@ -144,51 +141,51 @@ export function HomePage() {
   }
 
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-16 sm:space-y-20 pb-14">
-      {/* 1. HERO: Live draggable Living English demo right beside clear purpose copy */}
+    <div className="w-full space-y-16 sm:space-y-24 pb-12">
+      {/* 1. HERO: Live draggable Living English demo beside crisp editorial headline */}
       <section
         aria-label="Welcome"
-        className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center pt-2 sm:pt-4"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center pt-2 sm:pt-4"
       >
-        <div className="lg:col-span-5 space-y-5 text-left">
-          <p className="text-xs font-mono-num font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
-            HILO DUDE · Welcome back, {user.displayName}
+        <div className="lg:col-span-5 space-y-6 text-left">
+          <p className="text-xs font-mono-num font-semibold tracking-wider text-blue-700 dark:text-blue-400">
+            Welcome back, {user.displayName}
           </p>
 
-          <h1 className="font-display font-bold text-4xl sm:text-5xl tracking-tight leading-[1.06] text-slate-900 dark:text-white">
-            See how English works before you speak it.
+          <h1 className="font-display font-bold text-4xl sm:text-5xl lg:text-[3.5rem] tracking-tight leading-[1.05] text-slate-900 dark:text-white">
+            Don’t just learn English. See how it works.
           </h1>
 
           <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg">
-            Drag a sentence in time, read real everyday documents, speak with five interviewers, and practise movie lines at your own pace.
+            Move words in five interactive grammar experiments, practise speaking with five interviewers, and train your ear line by line with movie scenes.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-4 pt-1">
             <button
               type="button"
               onClick={() => openLearnTab('living')}
-              className="min-h-[50px] px-7 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white font-display font-bold text-base inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[48px] px-6 rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white font-semibold text-sm sm:text-base inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Open Living English</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>Explore Living English</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
 
             {resumableInterview ? (
               <button
                 type="button"
                 onClick={handleResumeInterview}
-                className="min-h-[50px] px-5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-sm font-semibold inline-flex items-center gap-2 hover:border-blue-600 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[48px] px-4 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Play className="w-4 h-4 fill-current" />
+                <Play className="w-4 h-4 fill-current shrink-0" />
                 <span>Resume interview</span>
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() => openLearnTab('missions')}
-                className="min-h-[50px] px-4 text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                onClick={() => openLearnTab('library')}
+                className="min-h-[48px] px-3 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
               >
-                Try Real-Life Missions
+                Open Lesson Library
               </button>
             )}
           </div>
@@ -201,23 +198,27 @@ export function HomePage() {
 
       {/* 2. FEATURE SCROLL SCENES */}
       <div aria-label="Main activities" className="space-y-16 sm:space-y-24">
-        {/* Scene A: Living English (interactive teaser) */}
+        {/* Scene 01: Living English (interactive Place It preview) */}
         <ScrollScene
           reducedMotion={reducedMotion}
           className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-slate-200 dark:border-slate-800 pt-12"
         >
-          <div className="lg:col-span-6 space-y-3 order-2 lg:order-1">
+          <div className="lg:col-span-7 space-y-3 order-2 lg:order-1">
             <PlaceItScene preposition={previewPrep} reducedMotion={reducedMotion} />
-            <div className="flex flex-wrap gap-2 justify-center" role="group" aria-label="Quick preposition preview">
+            <div
+              className="grid grid-cols-4 border border-slate-200 dark:border-slate-800 rounded-xl p-1 bg-white dark:bg-slate-900 gap-1"
+              role="group"
+              aria-label="Quick preposition preview"
+            >
               {(['in', 'on', 'under', 'behind'] as const).map((pos) => (
                 <button
                   key={pos}
                   type="button"
                   onClick={() => setPreviewPrep(pos)}
-                  className={`min-h-[38px] px-3.5 rounded-lg border text-xs font-mono-num font-semibold uppercase transition-colors cursor-pointer ${
+                  className={`min-h-[40px] rounded-lg text-xs font-mono-num font-semibold transition-colors cursor-pointer ${
                     previewPrep === pos
-                      ? 'border-blue-700 bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-400'
+                      ? 'bg-blue-700 text-white dark:bg-blue-600'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   {pos}
@@ -226,100 +227,35 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-6 space-y-4 order-1 lg:order-2">
+          <div className="lg:col-span-5 space-y-4 order-1 lg:order-2">
             <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">
               01 · Living English
             </p>
             <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight text-slate-900 dark:text-white">
-              Grammar you can push, swap, and repair.
+              Change the words. Change the meaning.
             </h2>
-            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg">
-              Five rule-based labs — Time Slider, Place It, Who Did What, Politeness Dial, and Break and Fix — with spoken audio and Tamil help on every sentence.
+            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              Five interactive labs — Time Slider, Place It, Who Did What, Politeness Dial, and Break and Fix — with spoken examples and optional Tamil help.
             </p>
             <button
               type="button"
               onClick={() => openLearnTab('living')}
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer min-h-[44px]"
             >
-              Explore all 5 labs
-              <ArrowUpRight className="w-4 h-4" />
+              Start experimenting
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
         </ScrollScene>
 
-        {/* Scene B: Real-Life Missions */}
+        {/* Scene 02: Speak */}
         <ScrollScene
           reducedMotion={reducedMotion}
           className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-slate-200 dark:border-slate-800 pt-12"
         >
           <div className="lg:col-span-5 space-y-4">
             <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">
-              02 · Real-Life Missions
-            </p>
-            <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight text-slate-900 dark:text-white">
-              Read tickets, emails, and labels without guessing.
-            </h2>
-            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-              Tap any part of a practice bus ticket, job email, medicine label, bank message, or interview invite to hear it and learn its meaning.
-            </p>
-            <button
-              type="button"
-              onClick={() => openLearnTab('missions')}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer min-h-[44px]"
-            >
-              Open practice documents
-              <ArrowUpRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="lg:col-span-7">
-            <div className="rounded-2xl border border-slate-300 dark:border-slate-700 bg-[#FDFCFA] dark:bg-slate-900 overflow-hidden">
-              <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-mono-num text-slate-500 dark:text-slate-400">
-                <span>Practice example · Express Bus Ticket</span>
-                <span>CMBT → Coimbatore</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
-                <div className="p-5 space-y-1">
-                  <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">Departure</p>
-                  <p className="font-display font-bold text-xl text-slate-900 dark:text-white font-mono-num">21:30</p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">Arrive 15 mins early</p>
-                </div>
-                <div className="p-5 space-y-1 bg-blue-50/70 dark:bg-blue-950/35">
-                  <p className="text-xs font-mono-num text-blue-700 dark:text-blue-400">Platform</p>
-                  <p className="font-display font-bold text-xl text-blue-900 dark:text-blue-100">Bay B · 4</p>
-                  <p className="text-xs text-blue-800/80 dark:text-blue-200/80">Where you board</p>
-                </div>
-                <div className="p-5 space-y-1">
-                  <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">Seat</p>
-                  <p className="font-display font-bold text-xl text-slate-900 dark:text-white font-mono-num">L12</p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">Lower window berth</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </ScrollScene>
-
-        {/* Scene C: Speak */}
-        <ScrollScene
-          reducedMotion={reducedMotion}
-          className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-slate-200 dark:border-slate-800 pt-12"
-        >
-          <div className="lg:col-span-7 order-2 lg:order-1">
-            <button
-              type="button"
-              onClick={() => setSpeakOpen(true)}
-              className="group block w-full rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden cursor-pointer hover:border-blue-600 transition-colors"
-              aria-label="Open Speak modes"
-            >
-              <div className={`w-full aspect-[16/9] ${reducedMotion ? '' : 'transition-transform duration-300 group-hover:scale-[1.02]'}`}>
-                <SpeakTileArt reducedMotion={reducedMotion} />
-              </div>
-            </button>
-          </div>
-
-          <div className="lg:col-span-5 space-y-4 order-1 lg:order-2">
-            <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">
-              03 · Speak
+              02 · Speak
             </p>
             <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight text-slate-900 dark:text-white">
               Answer out loud and get honest feedback.
@@ -333,19 +269,45 @@ export function HomePage() {
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer min-h-[44px]"
             >
               Choose a speaking room
-              <ArrowUpRight className="w-4 h-4" />
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
+
+          <div className="lg:col-span-7">
+            <button
+              type="button"
+              onClick={() => setSpeakOpen(true)}
+              className="group block w-full rounded-[18px] border border-slate-200 dark:border-slate-800 overflow-hidden cursor-pointer hover:border-blue-600 transition-colors"
+              aria-label="Open Speak modes"
+            >
+              <div className={`w-full aspect-[16/9] ${reducedMotion ? '' : 'transition-transform duration-300 group-hover:scale-[1.015]'}`}>
+                <SpeakTileArt reducedMotion={reducedMotion} />
+              </div>
             </button>
           </div>
         </ScrollScene>
 
-        {/* Scene D: Cinema */}
+        {/* Scene 03: Cinema */}
         <ScrollScene
           reducedMotion={reducedMotion}
           className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-slate-200 dark:border-slate-800 pt-12"
         >
-          <div className="lg:col-span-5 space-y-4">
+          <div className="lg:col-span-7 order-2 lg:order-1">
+            <button
+              type="button"
+              onClick={() => setRoute('scene-typing')}
+              className="group block w-full rounded-[18px] border border-slate-200 dark:border-slate-800 overflow-hidden cursor-pointer hover:border-blue-600 transition-colors"
+              aria-label="Open Movie Cinema"
+            >
+              <div className={`w-full aspect-[16/10] ${reducedMotion ? '' : 'transition-transform duration-300 group-hover:scale-[1.015]'}`}>
+                <CinemaTileArt reducedMotion={reducedMotion} />
+              </div>
+            </button>
+          </div>
+
+          <div className="lg:col-span-5 space-y-4 order-1 lg:order-2">
             <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">
-              04 · Cinema
+              03 · Cinema
             </p>
             <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight text-slate-900 dark:text-white">
               Train your ear line by line with movie scenes.
@@ -359,20 +321,7 @@ export function HomePage() {
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer min-h-[44px]"
             >
               Enter the cinema hall
-              <ArrowUpRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="lg:col-span-7">
-            <button
-              type="button"
-              onClick={() => setRoute('scene-typing')}
-              className="group block w-full rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden cursor-pointer hover:border-blue-600 transition-colors"
-              aria-label="Open Movie Cinema"
-            >
-              <div className={`w-full aspect-[16/10] ${reducedMotion ? '' : 'transition-transform duration-300 group-hover:scale-[1.02]'}`}>
-                <CinemaTileArt reducedMotion={reducedMotion} />
-              </div>
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
         </ScrollScene>
@@ -392,7 +341,7 @@ export function HomePage() {
       <ScrollScene
         reducedMotion={reducedMotion}
         ariaLabel="Your progress"
-        className="border-t border-slate-200 dark:border-slate-800 pt-12 space-y-5"
+        className="border-t border-slate-200 dark:border-slate-800 pt-12 space-y-6"
       >
         <div className="flex items-end justify-between gap-4">
           <h2 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 dark:text-white">
@@ -407,7 +356,7 @@ export function HomePage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden">
+        <div className="grid grid-cols-1 md:grid-cols-3 border border-slate-200 dark:border-slate-800 rounded-[18px] bg-white dark:bg-slate-900 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden">
           <div className="p-6 flex items-center gap-4">
             <StreakFlameArt reducedMotion={reducedMotion} active={user.streak > 0} />
             <div>
@@ -419,7 +368,7 @@ export function HomePage() {
           </div>
 
           <div className="p-6 flex flex-col justify-center">
-            <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">Level & experience</p>
+            <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">Level and experience</p>
             <p className="font-display font-bold text-2xl font-mono-num text-slate-900 dark:text-white">
               Level {user.level}
             </p>
@@ -449,7 +398,7 @@ export function HomePage() {
         </div>
       </ScrollScene>
 
-      {/* 5. HOW IT WORKS (no invented numbers, awards, or testimonials) */}
+      {/* 5. HOW IT WORKS */}
       <ScrollScene
         reducedMotion={reducedMotion}
         ariaLabel="How it works"
@@ -460,7 +409,7 @@ export function HomePage() {
             How it works
           </h2>
           <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            Built for clear daily practice using rule-based visual scenes, real reading tasks, and honest speaking feedback.
+            Built for clear daily practice using visual grammar experiments, structured lessons, and live speaking feedback.
           </p>
         </div>
 
@@ -468,10 +417,10 @@ export function HomePage() {
           <div className="space-y-2 border-t border-slate-300 dark:border-slate-700 pt-4">
             <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">01</p>
             <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white">
-              Move a word or tap a clause
+              Move words and watch meaning change
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-              Use Living English sliders and Real-Life Missions to connect words directly with what happens in the scene.
+              Explore time, position, word order, tone, and grammar repair inside Living English.
             </p>
           </div>
           <div className="space-y-2 border-t border-slate-300 dark:border-slate-700 pt-4">
@@ -480,7 +429,7 @@ export function HomePage() {
               Hear it clearly in English and Tamil
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-              Play any sentence aloud and toggle plain Tamil explanations whenever you want extra clarity.
+              Listen to any sentence aloud and expand optional Tamil explanations whenever you want extra clarity.
             </p>
           </div>
           <div className="space-y-2 border-t border-slate-300 dark:border-slate-700 pt-4">

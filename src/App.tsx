@@ -94,10 +94,12 @@ export default function App() {
   let view = null;
   if (!authReady) {
     view = (
-      <div className="min-h-screen flex items-center justify-center bg-[#F6F8FC] dark:bg-[#0B1120]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm font-semibold text-slate-500">Loading HILODUDE...</p>
+      <div className="min-h-screen flex items-center justify-center bg-[#f7f6f3] dark:bg-[#0b0f17]">
+        <div className="flex flex-col items-center gap-3" role="status" aria-live="polite">
+          <div className="w-8 h-8 border-2 border-blue-700 dark:border-blue-400 border-t-transparent rounded-full animate-spin" />
+          <p className="font-display text-sm font-semibold tracking-tight text-slate-700 dark:text-slate-300">
+            HILODUDE
+          </p>
         </div>
       </div>
     );

@@ -8,8 +8,8 @@ import { useAppStore } from '@/src/store/useAppStore';
 const TENSE_ORDER: TimeTense[] = ['past', 'now', 'future'];
 
 /**
- * Lightweight, immediately draggable Living English demo used in the Home page Hero.
- * Kept in its own module so the full LivingEnglishStudio stays cleanly code-split via React.lazy.
+ * Lightweight, immediately draggable Living English preview used in the Home page Hero.
+ * Isolated in its own module so LivingEnglishStudio and Three.js stay cleanly code-split.
  */
 export function HeroTimeSliderDemo() {
   const reducedMotion = useAppStore((s) => s.reducedMotion);
@@ -22,15 +22,15 @@ export function HeroTimeSliderDemo() {
   const fullSentence = `${active.sentenceBefore}${active.verb}${active.sentenceAfter}`;
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 p-4 sm:p-6 shadow-sm space-y-4">
+    <div className="rounded-[18px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 space-y-4">
       <div className="flex items-center justify-between gap-2 text-xs font-mono-num text-slate-500 dark:text-slate-400">
         <span>Living English · Time Slider</span>
-        <span>Drag to change time</span>
+        <span>{active.timeLabel}</span>
       </div>
 
       <TimeSliderScene tense={tense} scenarioId={scenario.id} reducedMotion={reducedMotion} />
 
-      <p className="font-display font-bold text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight text-center min-h-[2rem]">
+      <p className="font-display font-bold text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight text-left min-h-[2rem]">
         {active.sentenceBefore}
         <span className="text-blue-700 dark:text-blue-400 underline decoration-2 underline-offset-4">
           {active.verb}
@@ -47,6 +47,7 @@ export function HeroTimeSliderDemo() {
           value={step}
           onChange={(e) => setStep(Number(e.target.value))}
           aria-label="Drag between past, now, and future"
+          aria-valuetext={active.timeLabel}
           className="w-full h-2 accent-blue-700 dark:accent-blue-400 cursor-pointer"
         />
         <div className="grid grid-cols-3 text-xs font-semibold">
@@ -69,33 +70,33 @@ export function HeroTimeSliderDemo() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
         <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 flex-1 min-w-[180px]">
           {active.reason}
         </p>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => SpeechService.speak(fullSentence, { englishOnly: true, rate: 0.92 })}
             aria-label="Say this sentence aloud"
-            className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-blue-600 cursor-pointer"
+            className="min-h-[40px] px-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Volume2 className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
+            <Volume2 className="w-3.5 h-3.5 shrink-0" />
             Listen
           </button>
           <button
             type="button"
             onClick={() => setShowTamil((v) => !v)}
             aria-expanded={showTamil}
-            className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:border-blue-600 cursor-pointer"
+            className="min-h-[40px] px-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 cursor-pointer"
           >
-            Tamil
+            {showTamil ? 'Hide Tamil' : 'Tamil'}
           </button>
         </div>
       </div>
 
       {showTamil && (
-        <p className="font-tamil text-sm text-slate-800 dark:text-slate-100 bg-blue-50/70 dark:bg-blue-950/35 border border-blue-200 dark:border-blue-900 rounded-xl px-3.5 py-2.5">
+        <p className="font-tamil text-sm text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5">
           {active.tamil}
         </p>
       )}

@@ -79,12 +79,12 @@ for (const token of [
   'BadgeArtwork',
   'HeroTimeSliderDemo',
   'Living English',
-  'Real-Life Missions',
   'How it works',
   'IntersectionObserver',
 ]) {
   assert.ok(homeSrc.includes(token), `HomePage missing required element: ${token}`);
 }
+assert.ok(!homeSrc.includes('Real-Life Missions'), 'HomePage must not reference removed Real-Life Missions');
 assert.ok(!homeSrc.includes('7 animal interviewers'), 'HomePage must say 5 animal interviewers, not 7');
 assert.ok(!/\b(10,000\+|50,000\+|98% satisfaction|award-winning|featured in)\b/i.test(homeSrc), 'HomePage must contain zero invented stats, awards, or testimonials');
 

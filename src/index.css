@@ -8,24 +8,32 @@
     --font-mono: "IBM Plex Mono", ui-monospace, monospace;
     --hd-accent: #1d4ed8;
     --hd-accent-hover: #1e40af;
-    --hd-ink: #111827;
-    --hd-paper: #fafaf8;
+    --hd-ink: #14171a;
+    --hd-muted: #525866;
+    --hd-paper: #f7f6f3;
     --hd-surface: #ffffff;
-    --hd-rule: #e5e7eb;
+    --hd-surface-soft: #f0eee9;
+    --hd-rule: #e2e0da;
+    --hd-radius-sm: 8px;
+    --hd-radius-md: 12px;
+    --hd-radius-lg: 18px;
+    --hd-ease: cubic-bezier(0.16, 1, 0.3, 1);
     --pop-border: #1e293b;
-    --pop-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-    --pop-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-    --pop-radius: 18px;
+    --pop-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --pop-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --pop-radius: 16px;
     --world-accent: #1d4ed8;
-    --world-bg: #fafaf8;
+    --world-bg: #f7f6f3;
   }
 
   .dark {
     --hd-accent: #60a5fa;
     --hd-accent-hover: #3b82f6;
     --hd-ink: #f3f4f6;
+    --hd-muted: #9ca3af;
     --hd-paper: #0b0f17;
     --hd-surface: #111827;
+    --hd-surface-soft: #172032;
     --hd-rule: #1f2937;
     --pop-border: #334155;
     --pop-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
@@ -60,22 +68,12 @@
     @apply text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-100 dark:selection:bg-blue-900;
     font-size: 16px;
     line-height: 1.6;
-    background-color: #fafaf8;
-    background-image:
-      radial-gradient(ellipse 90% 420px at 50% -6%, rgba(29, 78, 216, 0.085), transparent 72%),
-      radial-gradient(ellipse 60% 340px at 88% 4%, rgba(14, 116, 144, 0.05), transparent 70%),
-      linear-gradient(180deg, #fafaf8 0%, #f5f5f2 100%);
-    background-attachment: fixed;
-    transition: background-color 350ms ease, color 250ms ease;
+    background-color: #f7f6f3;
+    transition: background-color 300ms ease, color 220ms ease;
   }
 
   .dark body {
     background-color: #0b0f17;
-    background-image:
-      radial-gradient(ellipse 90% 440px at 50% -8%, rgba(59, 130, 246, 0.14), transparent 70%),
-      radial-gradient(ellipse 55% 320px at 86% 6%, rgba(29, 78, 216, 0.09), transparent 68%),
-      linear-gradient(180deg, #0b0f17 0%, #0f1522 100%);
-    background-attachment: fixed;
   }
 
   @keyframes dayNightTwinkle {

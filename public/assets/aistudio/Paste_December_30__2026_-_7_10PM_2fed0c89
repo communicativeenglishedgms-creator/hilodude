@@ -1,0 +1,1157 @@
+# HILO DUDE — ULTIMATE PRODUCT REDESIGN & EXPERIENCE OVERHAUL
+## MASTER IMPLEMENTATION DIRECTIVE
+
+You are acting as a world-class product designer, senior frontend engineer, creative developer, motion designer, educational UX specialist, accessibility engineer, and design systems architect.
+
+Your assignment is to transform the existing HILO DUDE English-learning web application into a visually exceptional, premium, modern, interactive English-learning platform.
+
+LIVE WEBSITE:
+https://hilo-dude.vercel.app/
+
+This is an actual existing application. You MUST work with its existing source code, architecture, functionality, routes, database, authentication, and deployment setup.
+
+This is NOT a request to create a static landing page, a Dribbble concept, or a completely separate demo.
+
+You must improve the REAL APPLICATION.
+
+---
+
+# 01. FIRST: AUDIT THE ENTIRE EXISTING APPLICATION
+
+Before modifying anything:
+
+1. Inspect the complete existing project structure.
+2. Identify the current frontend framework and design system.
+3. Inspect all existing pages, routes, navigation, components, and learning sessions.
+4. Identify the actual content and functionality of every English-learning module.
+5. Inspect the current responsive layouts.
+6. Inspect existing animations and interaction systems.
+7. Identify duplicated components and inconsistent styling.
+8. Inspect existing APIs, database integrations, authentication, and application state.
+9. Identify all broken controls, unfinished screens, placeholder content, and dead links.
+10. Identify existing assets and reusable components.
+
+Do not assume that a feature exists simply because its name appears in the navigation.
+
+Do not replace working functionality with mockups.
+
+Do not remove useful features outside the requested scope.
+
+Create an implementation plan internally and then execute it.
+
+IMPORTANT:
+Preserve the existing HILO DUDE identity and its English-learning purpose while significantly upgrading its quality.
+
+# 02. REMOVE THE UNWANTED SECTION
+
+Completely remove the following section from the English-learning experience:
+
+REAL-LIFE MISSIONS
+
+"Read everyday documents with confidence."
+
+Requirements:
+
+- Remove the Real-Life Missions section from the relevant learning dashboard and session navigation.
+- Remove its promotional card and introductory copy.
+- Remove unnecessary empty space left behind.
+- Remove obsolete navigation references and links associated exclusively with this section.
+- Remove its promotional descriptions from other pages where appropriate.
+- Do not leave a blank section or an unfinished placeholder.
+- Do not accidentally delete unrelated real-life conversation lessons or interview practice.
+- If existing content is shared by other features, preserve the shared content.
+
+The result must feel intentional, as though this section was never part of the redesigned experience.
+
+# 03. REDESIGN THE LIVING ENGLISH EXPERIENCE
+
+This is a major priority.
+
+Existing section:
+
+LIVING ENGLISH
+
+"Move the words. Watch the scene change."
+
+The idea is excellent, but its presentation must become much more sophisticated, engaging, intuitive, and educational.
+
+Preserve its five core grammar experiments:
+
+01 — TIME SLIDER
+02 — PLACE IT
+03 — WHO DID WHAT
+04 — POLITENESS DIAL
+05 — BREAK AND FIX
+
+Do not turn this into five ordinary cards with text and buttons.
+
+Create an immersive interactive learning laboratory.
+
+The learner should manipulate language and immediately understand how English changes.
+
+The experience must be understandable to someone learning English for the first time.
+
+## 3.1 Living English introduction
+
+Replace the basic introductory presentation with a strong editorial-style introduction.
+
+Suggested headline:
+
+"Change the words. Change the meaning."
+
+Supporting copy:
+
+"Experiment with English. Move sentences, change situations, and discover how everyday language works."
+
+Design requirements:
+
+- Strong left-aligned headline.
+- Short supporting description.
+- One primary action: Start experimenting.
+- A visually interesting interactive illustration.
+- Clearly visible progress through five experiments.
+- A compact lesson-navigation system.
+- Generous whitespace.
+- Excellent typography.
+- A visually distinct learning workspace.
+
+Do not overwhelm learners with multiple competing buttons.
+
+The first screen should communicate exactly what this experience does.
+
+## 3.2 Experiment 01 — TIME SLIDER
+
+Learning objective:
+Understand how English verb tense changes according to time.
+
+Existing functionality:
+A slider changes between past, present, and future.
+
+Upgrade the entire experience.
+
+Visual concept:
+
+Create an interactive timeline with three distinct positions:
+
+PAST → NOW → FUTURE
+
+The learner drags a timeline control.
+
+As the control moves:
+
+- The sentence changes.
+- The highlighted verb changes.
+- The illustrated scene changes.
+- The explanation changes.
+- The active time position updates.
+- The animation responds smoothly.
+
+Example:
+
+PAST:
+"Asha walked to the park."
+
+NOW:
+"Asha is walking to the park."
+
+FUTURE:
+"Asha will walk to the park."
+
+Show the verb as the visual focus.
+
+When the learner changes the time position, animate the sentence transition rather than abruptly replacing everything.
+
+Illustration:
+
+Use a coherent park scene with Asha walking.
+
+The illustration should communicate the time difference through subtle scene changes.
+
+Provide:
+
+- Past, now, and future controls.
+- Mouse interaction.
+- Touch interaction.
+- Keyboard arrow-key support.
+- Clear active-state indication.
+- A short explanation.
+- A natural spoken example.
+- Optional Tamil explanation.
+- A working Try Another Example interaction.
+
+Correct the existing instructional explanation.
+
+Do not show an explanation that only applies to the present tense when the selected position is past or future.
+
+For NOW, explain the present continuous construction.
+
+For PAST, explain the appropriate past-tense construction.
+
+For FUTURE, explain the appropriate future construction.
+
+Add carefully selected examples.
+
+## 3.3 Experiment 02 — PLACE IT
+
+Learning objective:
+Understand English prepositions of place.
+
+Existing options:
+
+IN
+ON
+UNDER
+BEHIND
+
+Create an interactive spatial-learning scene.
+
+Visual concept:
+
+A simple, attractive three-dimensional or layered illustrated environment containing a box and a cat.
+
+The learner can select a preposition.
+
+The cat moves to the corresponding position.
+
+IN:
+Cat is inside the box.
+
+ON:
+Cat is on top of the box.
+
+UNDER:
+Cat is below the box.
+
+BEHIND:
+Cat is positioned behind the box.
+
+The scene must make the meaning immediately obvious.
+
+Requirements:
+
+- Smooth positional transitions.
+- Clear object layering.
+- Consistent illustration style.
+- Correct positioning.
+- Responsive scene dimensions.
+- Accessible controls.
+- Keyboard support.
+- Touch support.
+- Short explanations.
+- Additional examples.
+- Tamil help.
+- Working Try Next Spot functionality.
+
+Do not use arbitrary movement animations.
+
+Every movement must demonstrate the actual meaning of the preposition.
+
+The learner should understand the difference visually before reading the explanation.
+
+## 3.4 Experiment 03 — WHO DID WHAT
+
+Learning objective:
+Understand how English word order changes the meaning of a sentence.
+
+Existing pairs:
+
+- Dog and cat.
+- Maya and Ravi.
+- Chef and guest.
+
+Create an interactive sentence-construction experience.
+
+Example:
+
+"Ravi hands a note to Maya."
+
+Show:
+
+SUBJECT: Ravi
+ACTION: hands
+OBJECT/RECIPIENT: Maya
+
+When the learner swaps the relevant names, update the sentence meaning and visual scene.
+
+Example:
+
+"Maya hands a note to Ravi."
+
+Requirements:
+
+- Interactive subject and object selection.
+- Clearly differentiated sentence roles.
+- Animated sentence rearrangement.
+- Visual scene that accurately reflects the new sentence.
+- Clear explanation of subject, verb, and object.
+- More practical examples.
+- Try Another Pair.
+- Keyboard and touch accessibility.
+- Optional Tamil explanation.
+
+IMPORTANT:
+
+Do not teach that merely moving two words always creates a grammatically correct sentence.
+
+Validate sentence structures.
+
+Where the original sentence structure requires a different word order, construct the correct alternative rather than displaying an incorrect sentence.
+
+Use natural English capitalization.
+
+## 3.5 Experiment 04 — POLITENESS DIAL
+
+Learning objective:
+Understand how tone and phrasing affect everyday English requests.
+
+Existing example:
+
+"Give me water."
+
+Four levels:
+
+- Direct.
+- Polite.
+- More considerate.
+- Formal.
+
+Upgrade this into a sophisticated conversation simulation.
+
+Create a request-tone control.
+
+When the learner moves the dial:
+
+1. The sentence changes.
+2. The listener's response changes.
+3. The explanation changes.
+4. The conversational context changes appropriately.
+
+Use the same basic intention across all four versions.
+
+Example:
+
+DIRECT:
+"Give me some water."
+
+POLITE:
+"Please give me some water."
+
+CONSIDERATE:
+"Could you give me some water, please?"
+
+FORMAL:
+"Would you mind bringing me some water, please?"
+
+Show an illustrated listener.
+
+Use subtle changes in facial expression and conversational response.
+
+Do not make the listener behave in an exaggerated or cartoonishly negative way.
+
+Explain that politeness depends on context, relationship, culture, and tone.
+
+Never teach that a direct request is always rude.
+
+Provide:
+
+- Working four-level dial.
+- Live sentence updates.
+- Contextual explanations.
+- Listener responses.
+- Natural spoken examples.
+- Try Next Tone.
+- Tamil help.
+- Accessible controls.
+
+## 3.6 Experiment 05 — BREAK AND FIX
+
+Learning objective:
+Recognize and correct common English grammar errors.
+
+Existing word choices:
+
+go / goes / went
+
+Transform this into an interactive sentence-repair laboratory.
+
+Example:
+
+Incorrect:
+"She go to school every day."
+
+Options:
+
+go
+goes
+went
+
+Correct answer:
+"She goes to school every day."
+
+When the learner chooses:
+
+- Check the answer.
+- Explain why it is correct or incorrect.
+- Highlight the corrected word.
+- Update the example sentence.
+- Show a short grammatical explanation.
+- Give another sentence.
+- Provide a Tamil explanation when requested.
+
+Include a variety of appropriate examples covering:
+
+- Subject-verb agreement.
+- Basic tense errors.
+- Articles.
+- Prepositions.
+- Common word-order mistakes.
+
+Use carefully validated answer keys.
+
+Never mark an incorrect answer as correct.
+
+Do not introduce trick questions with ambiguous answers.
+
+The learner must understand why the correction works.
+
+## 3.7 COMMON LEARNING EXPERIENCE ACROSS ALL FIVE EXPERIMENTS
+
+Create one consistent interaction framework.
+
+Every experiment should contain:
+
+- Experiment number.
+- Clear title.
+- One-line learning objective.
+- Main interactive workspace.
+- Short instruction.
+- Primary interactive control.
+- Live sentence.
+- Explanation.
+- Optional Tamil help.
+- Say It Aloud action.
+- Try Another Example action.
+- Previous and Next navigation.
+
+However, avoid displaying every action as a large button.
+
+Use an intentional action hierarchy:
+
+1. One primary action.
+2. Secondary actions as understated text buttons.
+3. Optional help in a compact expandable area.
+
+Add a progress indicator:
+
+01 / 05
+02 / 05
+03 / 05
+04 / 05
+05 / 05
+
+Progress must reflect actual learner navigation.
+
+Persist progress using the existing application architecture where appropriate.
+
+Do not falsely display completion or progress that has not occurred.
+
+# 04. CREATE A COHESIVE VISUAL DESIGN SYSTEM
+
+The existing application must feel like one thoughtfully designed product.
+
+Do not design every section independently.
+
+Establish a consistent design system.
+
+## 4.1 Visual direction
+
+Target aesthetic:
+
+Premium educational technology.
+Modern editorial design.
+Interactive digital laboratory.
+Sophisticated creative software.
+Clean learning workspace.
+
+The application should feel carefully art-directed rather than assembled from generic UI components.
+
+Avoid the typical generic AI-generated dashboard appearance.
+
+Use a clear visual identity.
+
+## 4.2 Colour system
+
+Choose ONE primary accent colour.
+
+Use it consistently for:
+
+- Primary buttons.
+- Active navigation.
+- Selected states.
+- Progress indicators.
+- Important highlights.
+- Interactive controls.
+
+Use a restrained neutral foundation:
+
+- Warm off-white or light neutral backgrounds.
+- Dark charcoal text.
+- Muted secondary text.
+- Subtle borders.
+- Carefully selected surface variations.
+
+Use semantic colours only where necessary for correct/incorrect feedback.
+
+Do not introduce multiple competing accent colours.
+
+STRICTLY PROHIBITED:
+
+- Gradient text.
+- Glowing interfaces.
+- Glossy blobs.
+- Excessive gradients.
+- Neon colours.
+- Artificial glow effects.
+- Overly colourful dashboards.
+
+# 05. TYPOGRAPHY AND VISUAL HIERARCHY
+
+Establish a proper type scale.
+
+Suggested hierarchy:
+
+Display: 48–64px desktop.
+Page heading: 36–48px.
+Section heading: 26–32px.
+Card heading: 20–24px.
+Body: 16–18px.
+Supporting text: 14–15px.
+Small metadata: 12–13px.
+
+Adapt these values responsively.
+
+Use one strong display typeface and one highly readable body typeface, or a carefully selected unified type family.
+
+Requirements:
+
+- Clear distinction between headings and descriptions.
+- Comfortable line lengths.
+- Consistent font weights.
+- Proper line heights.
+- Natural sentence capitalization.
+- Readable instructional text.
+- Strong contrast.
+
+Do not use tiny uppercase text everywhere.
+
+Do not use excessive bold text.
+
+Do not make every element compete for attention.
+
+# 06. LAYOUT AND GRID SYSTEM
+
+Stop centering everything.
+
+Use a disciplined 12-column desktop grid.
+
+Suggested layout:
+
+- Main content maximum width: approximately 1200–1360px.
+- Desktop side margins: responsive.
+- Learning workspace: approximately 7–8 columns.
+- Supporting explanation: approximately 4–5 columns.
+- Consistent alignment across sections.
+
+Use a 4px spacing foundation.
+
+Spacing values should follow a consistent 4px-based system.
+
+Examples:
+
+4px
+8px
+12px
+16px
+24px
+32px
+40px
+48px
+64px
+80px
+96px
+
+Do not apply arbitrary padding to every component.
+
+Use spacing to establish hierarchy.
+
+Avoid making every corner excessively rounded.
+
+Use a controlled radius system:
+
+- Small controls: 6–8px.
+- Standard cards: 10–14px.
+- Large panels: 16–20px.
+- Fully rounded shapes only for elements that genuinely require them.
+
+No unnecessary pill-shaped containers.
+
+# 07. NAVIGATION REDESIGN
+
+Create a clean, premium navigation system.
+
+Requirements:
+
+- Clear brand identity.
+- Simple navigation labels.
+- Proper active-page indication.
+- Consistent alignment.
+- Responsive mobile navigation.
+- Smooth animated active indicator.
+- Accessible keyboard navigation.
+
+Remove the Real-Life Missions navigation entry where applicable.
+
+Do not introduce emoji into navigation.
+
+Do not place every navigation item inside an icon box.
+
+Do not use oversized navigation elements.
+
+The navigation must communicate the destination clearly.
+
+Create a restrained animated navigation indicator that moves smoothly between active items.
+
+# 08. WEBGL HERO AND INTERACTIVE VISUALS
+
+Introduce a visually distinctive WebGL experience where it genuinely adds value.
+
+The hero should communicate the idea of learning English through interaction.
+
+Concept:
+
+An elegant three-dimensional language environment.
+
+Possible visual elements:
+
+- Floating but stable sentence fragments.
+- Layered words.
+- Spatially arranged language elements.
+- A subtle three-dimensional learning environment.
+- Carefully controlled depth.
+- Smooth camera movement.
+- Scroll-responsive composition.
+
+The scene should feel intentional and sophisticated.
+
+It must not become a random collection of floating objects.
+
+Use WebGL, Three.js, or the existing rendering technology where appropriate.
+
+IMPORTANT ASSET RULES:
+
+- Do not assume an existing GLB model is available.
+- Do not depend on an unavailable 3D avatar.
+- Do not invent asset paths.
+- Prefer procedural geometry or existing verified assets.
+- Provide a proper fallback if WebGL is unavailable.
+
+Performance:
+
+- Lazy-load heavy visual modules.
+- Use efficient geometry.
+- Limit unnecessary draw calls.
+- Avoid excessive post-processing.
+- Avoid expensive real-time effects.
+- Respect reduced-motion preferences.
+- Provide a static or lightweight fallback on weaker devices.
+
+Do not make the learning content dependent on WebGL.
+
+# 09. ANIMATION AND MOTION DESIGN
+
+Build a consistent motion language.
+
+Animation must explain interactions, create continuity, and improve the experience.
+
+It must not exist merely to make everything move.
+
+## 9.1 Scroll-linked motion
+
+Use scroll position to control selected visual elements.
+
+Examples:
+
+- Hero visual movement.
+- Section introduction transitions.
+- Illustration depth.
+- Learning workspace reveals.
+- Progress indicator updates.
+
+Use restrained parallax on selected images and illustrations.
+
+Avoid excessive movement that makes reading difficult.
+
+## 9.2 Page transitions
+
+Implement elegant page transitions.
+
+Requirements:
+
+- Subtle entering and exiting states.
+- Consistent timing.
+- No long blank screens.
+- No unnecessary animation delays.
+- No broken browser back/forward navigation.
+- Preserve route correctness.
+
+## 9.3 Loading experience
+
+Create a polished loading experience.
+
+Requirements:
+
+- HILO DUDE branding.
+- Simple custom loading animation.
+- Clear loading feedback.
+- Appropriate skeleton states.
+- No fake percentage counters.
+- No indefinite loading screens.
+- Proper error and retry states.
+
+Only show the loader when content genuinely requires loading.
+
+## 9.4 Micro-interactions
+
+Add carefully designed feedback for:
+
+- Button presses.
+- Selected options.
+- Slider movement.
+- Drag interactions.
+- Correct answers.
+- Incorrect answers.
+- Progress changes.
+- Navigation changes.
+- Expandable explanations.
+- Hover states.
+
+Use smooth transitions.
+
+Avoid bouncing objects and exaggerated spring effects.
+
+No random floating animations.
+
+## 9.5 Animated backgrounds
+
+Use restrained background motion.
+
+Examples:
+
+- Very subtle moving visual layers.
+- Low-contrast geometric patterns.
+- Carefully controlled parallax.
+- Subtle atmospheric movement.
+
+Background animation must never interfere with text readability.
+
+No glossy blobs.
+No glow.
+No excessive particle effects.
+
+# 10. INTERACTION QUALITY
+
+Every control must work.
+
+This is mandatory.
+
+For every interactive element, verify:
+
+- Click functionality.
+- Keyboard functionality.
+- Touch functionality.
+- Correct state updates.
+- Correct feedback.
+- Proper disabled states.
+- Responsive layout.
+- No console errors.
+
+Do not create buttons that look functional but do nothing.
+
+Do not add decorative sliders that cannot change the lesson.
+
+Do not create fake progress.
+
+Do not create fake speech recognition.
+
+Do not claim an AI tutor is active when it is not connected.
+
+Use existing audio functionality where available.
+
+If speech playback is available, connect it properly.
+
+If speech playback is unavailable, do not pretend it works.
+
+# 11. SPEAKING AND TAMIL SUPPORT
+
+Preserve HILO DUDE's bilingual learning identity.
+
+The application should help learners understand English through practical explanations.
+
+Tamil support should be:
+
+- Optional.
+- Easy to access.
+- Properly readable.
+- Accurate.
+- Contextual.
+- Consistent.
+
+Do not place long Tamil explanations permanently across every screen.
+
+Use expandable help.
+
+Speaking actions must have clear behaviour.
+
+If an existing TTS system is available, reuse it.
+
+Do not introduce unnecessary paid APIs or services.
+
+Do not break existing voice features.
+
+# 12. RESPONSIVE DESIGN
+
+The experience must work across:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Desktop:
+
+Use spacious multi-column learning layouts.
+
+Tablet:
+
+Adapt the grid and navigation intelligently.
+
+Mobile:
+
+- Single-column content.
+- Large touch targets.
+- No horizontal overflow.
+- Readable text.
+- Properly sized interactive scenes.
+- Sticky navigation only when useful.
+- Compact lesson controls.
+- No hover-only interactions.
+
+The cat-and-box scene, time slider, politeness dial, and sentence manipulation must all work on touch devices.
+
+# 13. SCROLL EXPERIENCE
+
+Create a polished scrolling experience.
+
+Include:
+
+- Smooth but natural scrolling.
+- Scroll progress indicator.
+- Section transitions.
+- Carefully selected parallax imagery.
+- Proper section spacing.
+- Clear visual separation.
+- Responsive motion.
+
+The scroll progress indicator must reflect actual page position.
+
+Do not override normal browser scrolling unnecessarily.
+
+Avoid scroll hijacking.
+
+# 14. EDUCATIONAL CONTENT QUALITY
+
+Visual quality alone is insufficient.
+
+Review every English sentence and grammar explanation in the Living English experience.
+
+Requirements:
+
+- Correct grammar.
+- Natural everyday English.
+- Consistent examples.
+- Clear explanations.
+- No misleading rules.
+- Appropriate difficulty.
+- Consistent terminology.
+- Accurate Tamil translations.
+
+Every interaction should teach one identifiable concept.
+
+The learner should understand:
+
+1. What changed?
+2. Why did it change?
+3. What does the new sentence mean?
+4. When would someone use it?
+
+Use practical examples rather than unnecessarily academic language.
+
+# 15. ACCESSIBILITY
+
+Implement proper accessibility.
+
+Requirements:
+
+- Semantic HTML.
+- Proper heading hierarchy.
+- Accessible form controls.
+- Keyboard navigation.
+- Visible focus states.
+- ARIA labels where necessary.
+- Sufficient colour contrast.
+- Screen-reader-friendly feedback.
+- Reduced-motion support.
+- No colour-only correctness indicators.
+
+All five experiments must be usable without a mouse.
+
+# 16. PERFORMANCE AND TECHNICAL QUALITY
+
+Do not sacrifice performance for visual effects.
+
+Requirements:
+
+- Optimize image assets.
+- Lazy-load appropriate modules.
+- Minimize unnecessary JavaScript.
+- Avoid repeated rendering.
+- Avoid memory leaks.
+- Clean up animation loops.
+- Clean up event listeners.
+- Optimize Three.js scenes.
+- Avoid unnecessary dependencies.
+- Maintain existing API compatibility.
+- Preserve existing database functionality.
+- Avoid breaking authentication.
+- Avoid exposing secrets.
+- Preserve deployment configuration.
+
+Do not unnecessarily upgrade major dependencies.
+
+Do not rewrite the entire application when a targeted improvement is safer.
+
+Do not introduce dependencies without a genuine reason.
+
+# 17. CONTENT AND DESIGN CONSISTENCY
+
+The complete HILO DUDE application must feel like one product.
+
+Audit all major English-learning screens for consistency.
+
+Improve:
+
+- Page titles.
+- Section descriptions.
+- Navigation.
+- Learning cards.
+- Interactive workspaces.
+- Progress indicators.
+- Empty states.
+- Loading states.
+- Error states.
+- Buttons.
+- Form fields.
+- Dialogues.
+- Mobile layouts.
+
+Keep existing valuable learning functionality.
+
+Do not remove unrelated interview practice, vocabulary, grammar, speaking games, or Tamil-learning features.
+
+Do not invent additional modules or claim that unfinished functionality is complete.
+
+# 18. VISUAL QUALITY RULES — STRICT
+
+The following rules are mandatory.
+
+NO:
+- Gradient text.
+- Glow effects.
+- Glossy blobs.
+- Emoji in navigation.
+- Excessive pill-shaped containers.
+- Random bouncing animations.
+- Tiny all-caps text everywhere.
+- Generic icon boxes.
+- Fake buttons.
+- Fake statistics.
+- Fake progress.
+- Fake AI features.
+- Three competing primary buttons.
+- Unnecessary centered layouts.
+- Overcrowded dashboards.
+- Arbitrary decorative elements.
+- Excessive gradients.
+- Unnecessary animations.
+- Inconsistent spacing.
+- Unreadable text.
+- Generic template-style UI.
+
+YES:
+- Clear editorial hierarchy.
+- One primary accent colour.
+- Strong typography.
+- Asymmetric layouts where appropriate.
+- Thoughtful whitespace.
+- Four-pixel spacing foundation.
+- Precise interactions.
+- Purposeful motion.
+- Smooth transitions.
+- Beautiful illustrations.
+- Functional learning experiences.
+- Responsive layouts.
+- Consistent design language.
+- Excellent visual storytelling.
+
+Every page should have one dominant visual focus.
+
+Every section should have one clear purpose.
+
+Every screen should communicate what the learner should do next.
+
+# 19. IMPLEMENTATION ORDER
+
+Execute the work in this order.
+
+PHASE 1 — Audit
+Inspect the actual application, routes, components, architecture, and existing features.
+
+PHASE 2 — Design system
+Create shared tokens for colours, typography, spacing, radii, shadows, and motion.
+
+PHASE 3 — Remove unwanted content
+Remove Real-Life Missions and all obsolete references without affecting unrelated features.
+
+PHASE 4 — Living English
+Completely redesign and improve all five grammar experiments.
+
+PHASE 5 — Navigation and page layouts
+Establish consistent layouts and navigation across relevant screens.
+
+PHASE 6 — Visual experience
+Implement WebGL where appropriate, illustrations, scroll-linked motion, page transitions, and micro-interactions.
+
+PHASE 7 — Responsive implementation
+Verify desktop, tablet, and mobile.
+
+PHASE 8 — Accessibility and performance
+Optimize the application and verify accessibility.
+
+PHASE 9 — Testing
+Run production build, type checks, linting, and relevant tests.
+
+PHASE 10 — Final verification
+Inspect the actual implementation and fix visual and functional problems.
+
+Do not stop after producing a plan.
+
+Do not stop after creating a design concept.
+
+Implement the actual changes in the source code.
+
+# 20. ACCEPTANCE TESTS
+
+The work is not complete until these conditions are satisfied.
+
+[ ] Real-Life Missions has been removed from the intended application areas.
+
+[ ] Its promotional headline and description have been removed.
+
+[ ] No empty space or broken layout remains.
+
+[ ] Living English has a complete redesigned introduction.
+
+[ ] Time Slider works correctly for past, present, and future.
+
+[ ] Time Slider updates both sentence and scene.
+
+[ ] Place It correctly demonstrates all four prepositions.
+
+[ ] Who Did What correctly changes sentence meaning.
+
+[ ] Politeness Dial presents four natural request styles.
+
+[ ] Break and Fix validates answers correctly.
+
+[ ] All five experiments have consistent navigation.
+
+[ ] Tamil help works wherever implemented.
+
+[ ] Speaking controls work wherever implemented.
+
+[ ] Keyboard controls work.
+
+[ ] Touch controls work.
+
+[ ] Progress reflects actual interaction.
+
+[ ] Navigation is responsive.
+
+[ ] No horizontal overflow exists on mobile.
+
+[ ] Animations respect reduced-motion settings.
+
+[ ] WebGL has a working fallback.
+
+[ ] No unavailable GLB asset is assumed.
+
+[ ] No fake functionality has been introduced.
+
+[ ] Existing unrelated features remain operational.
+
+[ ] No broken routes.
+
+[ ] No critical browser-console errors.
+
+[ ] Production build succeeds.
+
+[ ] Deployment configuration remains intact.
+
+# 21. FINAL QUALITY EXPECTATION
+
+I want a product that feels intentionally designed by a highly experienced product design team.
+
+Do not make it look like a standard school website.
+
+Do not make it look like a generic AI dashboard.
+
+Do not simply add animations to the existing layout.
+
+Rethink how the learner experiences the product.
+
+The Living English section should feel like an interactive language laboratory where every movement teaches something.
+
+The entire website should have a recognisable visual identity, excellent visual hierarchy, carefully controlled motion, and consistent interactions.
+
+The most important principle:
+
+**DESIGN WITH PURPOSE. ANIMATE WITH PURPOSE. TEACH WITH PURPOSE.**
+
+# 22. FINAL REPORT
+
+After implementation, provide a concise but complete report containing:
+
+1. What was removed.
+2. What was redesigned.
+3. What was added.
+4. What existing features were preserved.
+5. What files were changed.
+6. What dependencies were added, if any.
+7. What tests were executed.
+8. Whether the production build succeeded.
+9. Any remaining limitations.
+10. Whether the implementation is ready for deployment.
+
+Never report a feature as completed unless it has actually been implemented and verified.
+
+Now inspect the existing HILO DUDE source code and execute this complete redesign.
