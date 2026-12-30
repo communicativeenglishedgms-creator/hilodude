@@ -8,8 +8,10 @@ import {
   GraduationCap,
   MessageCircle,
   PlayCircle,
+  Scale,
   Square,
   Star,
+  Users,
   Volume2,
 } from 'lucide-react';
 import type { JudgeId, QuestionLimit } from '@/src/types';
@@ -49,12 +51,14 @@ function saveFavAnimal(id: AnimalId | null) {
 }
 
 const PRIMARY_TOPICS = [
-  { id: 'everyday', label: 'Daily Talk', icon: MessageCircle },
-  { id: 'job', label: 'Job', icon: Briefcase },
+  { id: 'hr', label: 'HR', icon: MessageCircle },
   { id: 'academic', label: 'College', icon: GraduationCap },
+  { id: 'job', label: 'Job', icon: Briefcase },
+  { id: 'teamwork', label: 'Teamwork', icon: Users },
+  { id: 'opinions', label: 'Debate', icon: Scale },
 ] as const;
 
-const EXTRA_TOPIC_IDS = ['career', 'opinions', 'workplace'] as const;
+const EXTRA_TOPIC_IDS = ['everyday'] as const;
 
 /**
  * Two-screen interview setup.
@@ -71,7 +75,7 @@ export function InterviewSetupPage() {
   const [step, setStep] = useState<1 | 2>(1);
   const [favAnimalId, setFavAnimalId] = useState<AnimalId | null>(() => readFavAnimal());
   const [selectedAnimalId, setSelectedAnimalId] = useState<AnimalId>(() => readFavAnimal() || 'hoot');
-  const [topicId, setTopicId] = useState<string>('everyday');
+  const [topicId, setTopicId] = useState<string>('hr');
   const [showMoreTopics, setShowMoreTopics] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [questionCount, setQuestionCount] = useState<3 | 6 | 9 | 12>(6);
@@ -302,8 +306,8 @@ export function InterviewSetupPage() {
         What shall we talk about?
       </h1>
 
-      {/* 3 big topic buttons with icons */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {/* 5 core interview rounds: HR, College, Job, Teamwork, Debate */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
         {PRIMARY_TOPICS.map(({ id, label, icon: Icon }) => {
           const active = topicId === id;
           return (

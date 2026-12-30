@@ -47,11 +47,40 @@ export function isWeakDevice(): boolean {
 export function splitIntoSentences(text: string): string[] {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   if (!clean) return [];
-  const parts = clean
+  // Protect common abbreviations so they never trigger premature sentence breaks
+  const shielded = clean.replace(/\b(Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|vs|etc|e\.g|i\.e)\./gi, '$1\u2024');
+  const rawParts = shielded
     .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
+    .map((s) => s.replace(/\u2024/g, '.').trim())
     .filter(Boolean);
-  return parts.length > 0 ? parts : [clean];
+
+  // Split extra-long sentences (>165 chars) on natural clause boundaries to avoid cuts/stalls
+  const out: string[] = [];
+  for (const part of rawParts) {
+    if (part.length <= 165) {
+      out.push(part);
+      continue;
+    }
+    let remaining = part;
+    while (remaining.length > 165) {
+      const slice = remaining.slice(0, 165);
+      const breakIdx = Math.max(
+        slice.lastIndexOf('; '),
+        slice.lastIndexOf(', '),
+        slice.lastIndexOf(' — '),
+        slice.lastIndexOf(' ')
+      );
+      if (breakIdx > 40) {
+        out.push(remaining.slice(0, breakIdx + 1).trim());
+        remaining = remaining.slice(breakIdx + 1).trim();
+      } else {
+        out.push(slice.trim());
+        remaining = remaining.slice(165).trim();
+      }
+    }
+    if (remaining) out.push(remaining);
+  }
+  return out.length > 0 ? out : [clean];
 }
 
 function shapeToLegacyMouth(shape: MouthBeakShape): LegacyMouthShape {
@@ -301,10 +330,13 @@ class KokoroTtsManager {
         }
       } else if (msg.type === 'error') {
         if (msg.phase === 'load') {
+          const reason = String(msg.message || 'Voice download unavailable');
           this.setState({
             status: 'failed',
-            error: String(msg.message || 'Voice download unavailable'),
+            error: reason,
           });
+          this.pending.forEach((p) => p.reject(new Error(reason)));
+          this.pending.clear();
         } else {
           const id = Number(msg.id);
           const p = this.pending.get(id);
@@ -379,7 +411,7 @@ class KokoroTtsManager {
           this.setState({ status: 'failed', error: 'Voice download timed out — using Browser voice.' });
           finish(false);
         }
-      }, 18000);
+      }, 12000);
       const off = this.onProgress((st) => {
         if (st.status === 'ready') finish(true);
         else if (st.status === 'failed') finish(false);
@@ -473,7 +505,11 @@ class KokoroTtsManager {
       this.activeSource = src;
       this.startBeakLoop(this.analyser!);
       src.onended = finish;
-      src.start();
+      try {
+        src.start();
+      } catch {
+        finish();
+      }
     });
   }
 

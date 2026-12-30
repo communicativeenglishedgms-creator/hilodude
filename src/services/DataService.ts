@@ -817,7 +817,7 @@ export const DataService = {
 
   async saveSceneAttempt(payload: {
     levelId: string;
-    mode?: 'easy' | 'expert';
+    mode?: import('@/src/types/sceneTyping').ScenePlayMode;
     accuracy: number;
     wpm?: number;
     score: number;
@@ -832,6 +832,9 @@ export const DataService = {
     ok: boolean;
     attempt: import('@/src/types/sceneTyping').SceneAttemptRecord;
     xpGain?: number;
+    xpAlreadyClaimed?: boolean;
+    xpNote?: string;
+    xpMultiplier?: number;
     user?: User;
   }> {
     return apiFetch(

@@ -1,25 +1,28 @@
 import { useMemo } from 'react';
 
-export type CinemaMode = 'type_along' | 'challenge';
+export type CinemaMode = 'fill_blanks' | 'full_hints' | 'listen_type';
 
 export const CINEMA_MODE_OPTIONS: Array<{
   id: CinemaMode;
   label: string;
   shortDesc: string;
-  apiMode: 'easy' | 'expert';
+  multiplier: 1 | 1.5 | 2;
+  apiMode: 'fill_blanks' | 'full_hints' | 'listen_type';
 }> = [
-  { id: 'type_along', label: 'Type along', shortDesc: 'Full line lights up', apiMode: 'easy' },
-  { id: 'challenge', label: 'Challenge', shortDesc: 'No hints · +40% XP', apiMode: 'expert' },
+  { id: 'fill_blanks', label: 'Fill the Blanks', shortDesc: 'Missing words only · XP ×1', multiplier: 1, apiMode: 'fill_blanks' },
+  { id: 'full_hints', label: 'Full Line with Hints', shortDesc: 'First letter & length · XP ×1.5', multiplier: 1.5, apiMode: 'full_hints' },
+  { id: 'listen_type', label: 'Listen and Type', shortDesc: 'Audio only · XP ×2', multiplier: 2, apiMode: 'listen_type' },
 ];
 
 export function normalizeCinemaMode(raw?: string | null): CinemaMode {
   const val = String(raw || '').trim().toLowerCase();
-  if (val === 'challenge' || val === 'expert') return 'challenge';
-  return 'type_along';
+  if (val === 'listen_type' || val === 'listen' || val === 'challenge' || val === 'expert') return 'listen_type';
+  if (val === 'full_hints' || val === 'hints' || val === 'full_line') return 'full_hints';
+  return 'fill_blanks';
 }
 
-export function cinemaModeToApiMode(m: CinemaMode): 'easy' | 'expert' {
-  return m === 'challenge' ? 'expert' : 'easy';
+export function cinemaModeToApiMode(m: CinemaMode): 'fill_blanks' | 'full_hints' | 'listen_type' {
+  return m;
 }
 
 const SAVED_WORDS_KEY = 'hilodude_saved_cinema_words_v1';

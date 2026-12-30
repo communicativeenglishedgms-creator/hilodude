@@ -22,18 +22,16 @@ function readRel(p: string) {
   return fs.readFileSync(path.resolve(process.cwd(), p), 'utf8');
 }
 
-// 1. Exact 7 cast members, names, and verified distinct Kokoro voices
+// 1. Exact 5 offered cast members, names, and verified distinct Kokoro voices
 const EXPECTED_CAST: Array<[string, string, string]> = [
   ['hoot', 'Hoot', 'bm_george'],
   ['zara', 'Zara', 'af_bella'],
   ['tara', 'Tara', 'af_heart'],
   ['bruno', 'Bruno', 'am_puck'],
-  ['misha', 'Misha', 'bf_emma'],
   ['leo', 'Leo', 'am_michael'],
-  ['pip', 'Pip', 'bm_fable'],
 ];
 
-assert.equal(ANIMAL_CAST.length, 7);
+assert.equal(ANIMAL_CAST.length, 5);
 assert.equal(ALL_INTERVIEW_STATES.length, 8);
 
 const kokoroBundle = readRel('node_modules/kokoro-js/dist/kokoro.web.js');
@@ -50,6 +48,18 @@ for (const [id, name, voice] of EXPECTED_CAST) {
   assert.ok(JUDGES[jid]);
   assert.equal(JUDGES[jid]?.name, name);
   assert.ok(JUDGE_ROTATION.includes(jid));
+}
+
+// Legacy reports referencing removed interviewers (misha, pip) must still resolve cleanly
+assert.equal(getAnimalById('misha').name, 'Misha');
+assert.equal(getAnimalById('pip').name, 'Pip');
+assert.ok(!ANIMAL_CAST.some((a) => a.id === 'misha' || a.id === 'pip'));
+
+// 5 core interview rounds with large question sets (>= 16 Qs each)
+for (const roundId of ['hr', 'academic', 'job', 'teamwork', 'opinions']) {
+  const topic = INTERVIEW_TOPICS.find((t) => t.id === roundId);
+  assert.ok(topic, `Missing round: ${roundId}`);
+  assert.ok(topic.questions.length >= 16, `Expected >= 16 questions in ${roundId}, got ${topic.questions.length}`);
 }
 
 // 2. Exact SVG layer order: chair -> body & head -> desk -> resting hands -> props

@@ -1540,6 +1540,7 @@ Return JSON only:
         if (action === 'turn') {
           const modeLabel = String(payload?.roundMode || payload?.interviewerStyle || 'Friendly').slice(0, 40);
           const currentQ = String(payload?.currentQuestion || '').slice(0, 220);
+          const attemptCount = Math.max(1, Number(payload?.attemptCount || 1));
           const recentTurns = Array.isArray(payload?.recentTurns)
             ? payload.recentTurns
                 .slice(-2)
@@ -1555,20 +1556,25 @@ Return JSON only:
             : '';
           const turnNum = Number(payload?.questionIndex || 1);
           const totalLimit = Number(payload?.limit || 6);
-          const sys = `You are a warm, realistic human interviewer running a ${modeLabel} round. Rules:
-- Reply strictly UNDER 25 words total, in natural spoken English.
-- Acknowledge ONE specific detail from the candidate's last answer, then ask ONE follow-up or next question.
-- Never repeat any previously asked question.
-- NO lecturing, NO coaching, NO grammar feedback, NO scores during the interview.
-- Never say goodbye until the final turn.
-- Return JSON only.`;
+          const sys = `You are a thoughtful, realistic interviewer running a ${modeLabel} round. Strict relevance rules:
+- FIRST classify the candidate's answer as exactly ONE of: "relevant", "partly_relevant", "off_topic", "too_short", "unclear", "rude".
+- NEVER say "amazing input", "great answer", "awesome", or generic praise by default.
+- Praise ONLY if relevanceCategory is "relevant", and explicitly name ONE specific detail from their answer in praisedDetail and spokenText.
+- If "off_topic": politely say it is off-topic and ask the current question again (next_action:"redirect").
+- If "too_short": ask for a concrete example (next_action:"clarify").
+- If "unclear": politely ask them to rephrase clearly (next_action:"clarify").
+- If "rude": give a calm respectful boundary (score:0, next_action:"redirect").
+- If attemptCount >= 2 and answer is still not relevant/partly_relevant: move on to FallbackNextQ (next_action:"next", score 0-2).
+- Keep reply strictly UNDER 25 words total, in natural spoken English.
+- Never repeat any previously asked question when moving on.
+- Never say goodbye until the final turn. Return JSON only.`;
           const turnT0 = Date.now();
           const res = await callProviderAI(env, {
             system: sys,
-            user: `Turn ${turnNum}/${totalLimit}. PrevQ: "${currentQ}". AlreadyAsked: "${askedList}". Recent: "${recentTurns}". UserSaid: "${String(payload?.studentAnswer || '').slice(0, 420)}". FallbackNextQ: "${String(payload?.nextBankQuestion || '').slice(0, 160)}".
-Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"|"clarification"|"silence"|"rude","score":0,"next_action":"followup"|"next","spokenText":"","questionOnly":"","emotion":"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned","evidence_from_answer":"","summaryUpdate":""}`,
+            user: `Turn ${turnNum}/${totalLimit}. AttemptOnThisQ: ${attemptCount}. PrevQ: "${currentQ}". AlreadyAsked: "${askedList}". Recent: "${recentTurns}". UserSaid: "${String(payload?.studentAnswer || '').slice(0, 420)}". FallbackNextQ: "${String(payload?.nextBankQuestion || '').slice(0, 160)}".
+Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|"too_short"|"unclear"|"rude","praisedDetail":"","category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"|"clarification"|"silence"|"rude","score":0,"next_action":"followup"|"clarify"|"redirect"|"next","spokenText":"","questionOnly":"","emotion":"neutral"|"pleased"|"thoughtful"|"encouraging"|"concerned","evidence_from_answer":"","summaryUpdate":""}`,
             jsonMode: true,
-            maxTokens: 120,
+            maxTokens: 140,
           });
           const turnElapsedMs = Date.now() - turnT0;
           const parsed = res.available ? extractJsonObject(res.text) : null;
@@ -1617,23 +1623,50 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
             )
             .run()
             .catch(() => {});
+          const validRel = new Set(['relevant', 'partly_relevant', 'off_topic', 'too_short', 'unclear', 'rude']);
+          const relCat = validRel.has(String(parsed.relevanceCategory || '')) ? String(parsed.relevanceCategory) : 'partly_relevant';
           const validCats = new Set(['strong', 'partial', 'vague', 'off-topic', 'dont_know', 'clarification', 'silence', 'rude']);
-          const category = validCats.has(String(parsed.category || '')) ? String(parsed.category) : 'partial';
-          const score = Math.max(0, Math.min(10, Number(parsed.score ?? 5) || 5));
+          const mapRelToLegacy: Record<string, string> = {
+            relevant: 'strong',
+            partly_relevant: 'partial',
+            off_topic: 'off-topic',
+            too_short: 'vague',
+            unclear: 'clarification',
+            rude: 'rude',
+          };
+          const category = validCats.has(String(parsed.category || ''))
+            ? String(parsed.category)
+            : (mapRelToLegacy[relCat] || 'partial');
+          const needsRetryRaw = relCat !== 'relevant' && relCat !== 'partly_relevant';
+          const movedOnAfterMaxTries = needsRetryRaw && attemptCount >= 2;
+          const retrySameQuestion = needsRetryRaw && attemptCount < 2;
+          const rawScore = Number(parsed.score ?? (relCat === 'relevant' ? 7 : relCat === 'partly_relevant' ? 5 : 1));
+          const cappedScore = movedOnAfterMaxTries
+            ? Math.min(2, rawScore)
+            : relCat === 'rude'
+              ? 0
+              : relCat !== 'relevant' && relCat !== 'partly_relevant'
+                ? Math.min(3, rawScore)
+                : rawScore;
+          const score = Math.max(0, Math.min(10, Number.isFinite(cappedScore) ? Math.round(cappedScore) : 0));
           const trimTo25 = (txt: string) => {
-            const clean = sanitizeChildSafeReply(txt).replace(/\s+/g, ' ').trim();
+            const clean = sanitizeChildSafeReply(txt).replace(/\bamazing\s+input\b/gi, 'noted').replace(/\s+/g, ' ').trim();
             const words = clean.split(' ').filter(Boolean);
             return words.length <= 25 ? clean : `${words.slice(0, 25).join(' ').replace(/[,;:-]+$/, '')}?`;
           };
           const spokenText = trimTo25(String(parsed.spokenText || parsed.reply || parsed.questionOnly || ''));
+          parsed.relevanceCategory = relCat;
+          parsed.praisedDetail = relCat === 'relevant' ? sanitizeChildSafeReply(String(parsed.praisedDetail || '')) : '';
+          parsed.retrySameQuestion = retrySameQuestion;
+          parsed.movedOnAfterMaxTries = movedOnAfterMaxTries;
           parsed.category = category;
           parsed.score = score;
           parsed.evidence_from_answer = sanitizeChildSafeReply(String(parsed.evidence_from_answer || ''));
           parsed.reply = spokenText;
           parsed.reaction = '';
           parsed.spokenText = spokenText;
-          parsed.questionOnly = sanitizeChildSafeReply(String(parsed.questionOnly || spokenText));
-          parsed.nextAction = parsed.next_action === 'followup' ? 'followup' : 'next';
+          parsed.questionOnly = retrySameQuestion ? currentQ : sanitizeChildSafeReply(String(parsed.questionOnly || spokenText));
+          parsed.nextAction = retrySameQuestion || parsed.next_action === 'followup' ? 'followup' : 'next';
           parsed.qualityEstimate = score;
           return json({ ...parsed, available: true, source: 'provider', cached: Boolean(res.cached) });
         }
@@ -2845,7 +2878,14 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
         durationSec?: number;
       };
       const levelId = String(body.levelId || '').trim();
-      const mode: 'easy' | 'expert' = body.mode === 'expert' ? 'expert' : 'easy';
+      const rawMode = String(body.mode || 'fill_blanks').trim().toLowerCase();
+      const mode: 'fill_blanks' | 'full_hints' | 'listen_type' =
+        rawMode === 'listen_type' || rawMode === 'listen' || rawMode === 'challenge' || rawMode === 'expert'
+          ? 'listen_type'
+          : rawMode === 'full_hints' || rawMode === 'hints' || rawMode === 'full_line'
+            ? 'full_hints'
+            : 'fill_blanks';
+      const isHarderMode = mode === 'listen_type' || mode === 'full_hints';
       const level = await loadSceneLevelWithLines(env.DB, levelId);
       if (!level) return json({ error: 'LEVEL_NOT_FOUND' }, 404);
       if (session.role !== 'admin') {
@@ -2899,9 +2939,54 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
       const missedWords = Array.isArray(body.missedWords)
         ? body.missedWords.map((w) => String(w).slice(0, 40)).slice(0, 40)
         : [];
-      const stars = computeStarsServer(accuracy, level.unlockThreshold || 70);
-      const baseXp = Math.min(90, Math.max(10, Math.round(accuracy * 0.45 + stars * 10 + Math.min(15, maxCombo))));
-      const xpEarned = mode === 'expert' ? Math.round(baseXp * 1.4) : baseXp;
+      const threshold = level.unlockThreshold || 70;
+      const stars = computeStarsServer(accuracy, threshold);
+
+      // Anti-farming check: inspect prior attempts for THIS (user, level, mode)
+      const modeAliases = mode === 'listen_type' ? ['listen_type', 'expert'] : mode === 'fill_blanks' ? ['fill_blanks', 'easy'] : ['full_hints'];
+      const priorRes = await env.DB.prepare(
+        `SELECT accuracy FROM scene_attempts WHERE user_id = ? AND level_id = ? AND mode IN (${modeAliases.map(() => '?').join(',')})`
+      )
+        .bind(session.uid, levelId, ...modeAliases)
+        .all<{ accuracy: number }>();
+      const priorAccs = (priorRes.results || []).map((r) => Number(r.accuracy || 0));
+      const priorAttemptsForMode = priorAccs.length;
+      const priorBestAccuracyForMode = priorAccs.length > 0 ? Math.max(...priorAccs) : 0;
+      const priorClearedForMode = priorBestAccuracyForMode >= threshold;
+
+      const xpMultiplier = mode === 'listen_type' ? 2 : mode === 'full_hints' ? 1.5 : 1;
+      let xpEarned = 0;
+      let xpAlreadyClaimed = false;
+      let xpNote = '';
+
+      if (totalChars < 3) {
+        xpEarned = 0;
+        xpNote = 'Complete the line to earn XP.';
+      } else if (accuracy >= threshold) {
+        const baseXp = Math.min(75, Math.max(10, Math.round(accuracy * 0.4 + stars * 8 + Math.min(12, maxCombo))));
+        if (!priorClearedForMode) {
+          xpEarned = Math.round(baseXp * xpMultiplier);
+          xpNote = `First clear (${xpMultiplier}× XP)!`;
+        } else {
+          const improvement = accuracy - priorBestAccuracyForMode;
+          if (improvement >= 5) {
+            xpEarned = Math.min(18, Math.max(3, Math.round(improvement * xpMultiplier)));
+            xpNote = `New personal best (+${improvement}%) bonus XP.`;
+          } else {
+            xpEarned = 0;
+            xpAlreadyClaimed = true;
+            xpNote = 'XP already claimed for this mode — beat your best by 5%+ or try a harder mode!';
+          }
+        }
+      } else if (priorAttemptsForMode === 0) {
+        xpEarned = 5;
+        xpNote = 'Warm-up practice XP — reach 70% to clear and unlock full XP.';
+      } else {
+        xpEarned = 0;
+        xpAlreadyClaimed = true;
+        xpNote = 'Reach 70% accuracy to clear and unlock this mode’s XP.';
+      }
+
       const now = new Date().toISOString();
       const attemptId = uid('sca');
 
@@ -2927,12 +3012,12 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
           completed_at: string;
         }>();
 
-      const bestAccuracy = mode === 'easy' ? Math.max(Number(prevProg?.best_accuracy || 0), accuracy) : Math.max(Number(prevProg?.best_accuracy || 0), accuracy);
-      const bestScore = mode === 'easy' ? Math.max(Number(prevProg?.best_score || 0), score) : Number(prevProg?.best_score || 0);
-      const bestStars = mode === 'easy' ? Math.max(Number(prevProg?.stars || 0), stars) : Number(prevProg?.stars || 0);
-      const expertBestAccuracy = mode === 'expert' ? Math.max(Number(prevProg?.expert_best_accuracy || 0), accuracy) : Number(prevProg?.expert_best_accuracy || 0);
-      const expertBestScore = mode === 'expert' ? Math.max(Number(prevProg?.expert_best_score || 0), score) : Number(prevProg?.expert_best_score || 0);
-      const expertStars = mode === 'expert' ? Math.max(Number(prevProg?.expert_stars || 0), stars) : Number(prevProg?.expert_stars || 0);
+      const bestAccuracy = Math.max(Number(prevProg?.best_accuracy || 0), accuracy);
+      const bestScore = mode === 'fill_blanks' ? Math.max(Number(prevProg?.best_score || 0), score) : Number(prevProg?.best_score || 0);
+      const bestStars = mode === 'fill_blanks' ? Math.max(Number(prevProg?.stars || 0), stars) : Number(prevProg?.stars || 0);
+      const expertBestAccuracy = isHarderMode ? Math.max(Number(prevProg?.expert_best_accuracy || 0), accuracy) : Number(prevProg?.expert_best_accuracy || 0);
+      const expertBestScore = isHarderMode ? Math.max(Number(prevProg?.expert_best_score || 0), score) : Number(prevProg?.expert_best_score || 0);
+      const expertStars = isHarderMode ? Math.max(Number(prevProg?.expert_stars || 0), stars) : Number(prevProg?.expert_stars || 0);
       const attemptsCount = Number(prevProg?.attempts_count || 0) + 1;
       const completedAt = prevProg?.completed_at || (stars >= 1 ? now : '');
 
@@ -2958,10 +3043,17 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
       const unlockedBadges: string[] = [];
       if (stars >= 1) unlockedBadges.push('scene_first_clear');
       if (accuracy >= 95) unlockedBadges.push('cinema_ears');
-      const resXp = await applyStreakAndXp(env, session.uid, xpEarned, unlockedBadges, [{ label: mode === 'expert' ? 'Scene Typing (Expert)' : 'Scene Typing', xp: xpEarned }], getRequestTimezone(request));
+      const modeLabel =
+        mode === 'listen_type' ? 'Cinema (Listen & Type)' : mode === 'full_hints' ? 'Cinema (Full Line Hints)' : 'Cinema (Fill the Blanks)';
+      const resXp = xpEarned > 0
+        ? await applyStreakAndXp(env, session.uid, xpEarned, unlockedBadges, [{ label: modeLabel, xp: xpEarned }], getRequestTimezone(request))
+        : { xpGain: 0, streak: undefined };
       const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
       return json({
         ok: true,
+        xpAlreadyClaimed,
+        xpNote,
+        xpMultiplier,
         attempt: { id: attemptId, levelId, levelTitle: level.title, mode, accuracy, wpm, score, xpEarned, maxCombo, hintsUsed, skippedCount, totalChars, wrongChars, stars, missedWords, durationSec, completedAt: now },
         ...resXp,
         user: updatedUser ? await mapUserRow(env, updatedUser) : null,

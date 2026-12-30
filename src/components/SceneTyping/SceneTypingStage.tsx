@@ -87,13 +87,13 @@ interface InlineToken {
 
 function buildInlineTokens(
   line: SceneLine,
-  apiMode: ScenePlayMode,
+  _apiMode: ScenePlayMode,
   cinemaMode: CinemaMode
 ): InlineToken[] {
   const words = String(line.text || '').trim().split(/\s+/).filter(Boolean);
 
-  if (cinemaMode === 'type_along') {
-    // Every word is visible as full subtitles and lights up letter by letter as typed
+  if (cinemaMode === 'full_hints' || cinemaMode === 'listen_type') {
+    // Every word is blanked (full_hints shows first letter & length; listen_type hides all text until answered)
     return words.map((raw, wordIndex) => {
       const prefixMatch = raw.match(/^[^a-zA-Z0-9]+/);
       const suffixMatch = raw.match(/[^a-zA-Z0-9]+$/);
@@ -111,11 +111,12 @@ function buildInlineTokens(
     });
   }
 
-  const precomputed = apiMode === 'expert' ? line.expertBlankWordIndices : line.blankWordIndices;
+  // fill_blanks: only missing words are typed; surrounding words remain visible
+  const precomputed = line.blankWordIndices;
   const blankIndices =
     Array.isArray(precomputed) && precomputed.length > 0
       ? precomputed.filter((i) => i >= 0 && i < words.length)
-      : computeDeterministicBlanks(line.text, line.lineIndex, apiMode);
+      : computeDeterministicBlanks(line.text, line.lineIndex, 'easy');
   const blankSet = new Set<number>(blankIndices);
 
   return words.map((raw, wordIndex) => {
@@ -168,9 +169,9 @@ export function SceneTypingStage({
 
   const defaultCinemaMode: CinemaMode = initialCinemaMode
     ? normalizeCinemaMode(initialCinemaMode)
-    : initialMode === 'expert'
-      ? 'challenge'
-      : 'type_along';
+    : initialMode
+      ? normalizeCinemaMode(initialMode)
+      : 'fill_blanks';
 
   const startIdx =
     !previewMode &&
@@ -202,7 +203,7 @@ export function SceneTypingStage({
   const [playerReady, setPlayerReady] = useState(level.provider === 'html5');
   const [ytRetryCount, setYtRetryCount] = useState(0);
   const [lang, setLang] = useState<string>('ta');
-  const [showTranslation, setShowTranslation] = useState(mode === 'easy');
+  const [showTranslation, setShowTranslation] = useState(defaultCinemaMode !== 'listen_type');
   const [viewportH, setViewportH] = useState<number | null>(null);
   const [currentSec, setCurrentSec] = useState<number>(() => activeLines[startIdx]?.startSec || level.clipStart || 0);
   const [flaggedLines, setFlaggedLines] = useState<Record<string, boolean>>({});
@@ -268,6 +269,9 @@ export function SceneTypingStage({
   const ignoreEndPauseUntilRef = useRef<number>(0);
   const playerReadyRef = useRef(level.provider === 'html5');
   const finishedRef = useRef(false);
+  const lastWrongTryAtRef = useRef<number>(0);
+  const wrongFlashTimerRef = useRef<number | null>(null);
+  const isComposingRef = useRef(false);
 
   const statsRef = useRef({
     skippedChars: 0,
@@ -372,6 +376,9 @@ export function SceneTypingStage({
       if (autoAdvanceTimerRef.current !== null) {
         window.clearTimeout(autoAdvanceTimerRef.current);
       }
+      if (wrongFlashTimerRef.current !== null) {
+        window.clearTimeout(wrongFlashTimerRef.current);
+      }
       clearIntroTimers();
     };
   }, [clearIntroTimers]);
@@ -413,6 +420,11 @@ export function SceneTypingStage({
 
   const pausePlayback = useCallback(
     (reason: 'manual' | 'end_wait' | 'system' = 'system') => {
+      // Bug fix: cancelling auto-advance prevents a paused clip from jumping lines 650ms later
+      if (autoAdvanceTimerRef.current !== null) {
+        window.clearTimeout(autoAdvanceTimerRef.current);
+        autoAdvanceTimerRef.current = null;
+      }
       if (reason === 'manual') {
         setManualPaused(true);
         manualPausedRef.current = true;
@@ -466,7 +478,7 @@ export function SceneTypingStage({
         if (level.provider === 'youtube' && ytPlayerRef.current) {
           ytPlayerRef.current.setPlaybackRate(playRate);
           if (typeof seekToSec === 'number') {
-            ignoreEndPauseUntilRef.current = Date.now() + 450;
+            ignoreEndPauseUntilRef.current = Date.now() + 900;
             ytPlayerRef.current.seekTo(Math.max(0, seekToSec), true);
             setCurrentSec(Math.max(0, seekToSec));
           }
@@ -474,7 +486,7 @@ export function SceneTypingStage({
         } else if (level.provider === 'html5' && htmlVideoRef.current) {
           htmlVideoRef.current.playbackRate = playRate;
           if (typeof seekToSec === 'number') {
-            ignoreEndPauseUntilRef.current = Date.now() + 450;
+            ignoreEndPauseUntilRef.current = Date.now() + 900;
             htmlVideoRef.current.currentTime = Math.max(0, seekToSec);
             setCurrentSec(Math.max(0, seekToSec));
           }
@@ -745,10 +757,10 @@ export function SceneTypingStage({
       if (!line) return;
       const upcoming = activeLines[idx + 1];
 
-      // Handle manual scrub ahead or post-ad time jump cleanly
-      if (effectiveSec > line.endSec + 1.5) {
+      // Handle manual scrub ahead OR backward, or post-ad time jump cleanly
+      if (effectiveSec > line.endSec + 1.5 || effectiveSec < line.startSec - 1.5) {
         const matchIdx = activeLines.findIndex(
-          (l) => effectiveSec >= l.startSec - 0.1 && effectiveSec <= l.endSec + 0.1
+          (l) => effectiveSec >= l.startSec - 0.15 && effectiveSec <= l.endSec + 0.15
         );
         if (matchIdx >= 0 && matchIdx !== idx) {
           loadLine(matchIdx, false);
@@ -854,7 +866,7 @@ export function SceneTypingStage({
         const nextCombo = combo + 1;
         const nextMaxCombo = Math.max(maxCombo, nextCombo);
         const nextTotal = totalChars + 1;
-        const nextScore = score + (mode === 'expert' ? 14 : 10) + Math.min(20, nextCombo * 2);
+        const nextScore = score + (cinemaMode === 'listen_type' ? 18 : cinemaMode === 'full_hints' ? 14 : 10) + Math.min(20, nextCombo * 2);
 
         setTypedByWord(updatedTyped);
         setCombo(nextCombo);
@@ -876,12 +888,19 @@ export function SceneTypingStage({
       } else {
         setCombo(0);
         setWrongChars((w) => w + 1);
-        setLineTries((t) => t + 1);
+        // Burst guard: don't count rapid double-taps as separate skip-unlock tries
+        const now = Date.now();
+        if (now - lastWrongTryAtRef.current >= 450) {
+          lastWrongTryAtRef.current = now;
+          setLineTries((t) => t + 1);
+        }
         recordWeakLine(lineIndexRef.current);
         setWrongFlashKey(`${cursor.wordIndex}:${cursor.charIndex}`);
         setShakeWordIdx(cursor.wordIndex);
         setMissedWords((prev) => (prev.includes(cursor.token.clean) ? prev : [...prev, cursor.token.clean]));
-        window.setTimeout(() => {
+        if (wrongFlashTimerRef.current !== null) window.clearTimeout(wrongFlashTimerRef.current);
+        wrongFlashTimerRef.current = window.setTimeout(() => {
+          wrongFlashTimerRef.current = null;
           setWrongFlashKey(null);
           setShakeWordIdx(null);
         }, 320);
@@ -889,11 +908,11 @@ export function SceneTypingStage({
     },
     [
       blankTokens,
+      cinemaMode,
       combo,
       currentLine,
       cursor,
       maxCombo,
-      mode,
       recordActiveTyping,
       recordWeakLine,
       score,
@@ -903,12 +922,26 @@ export function SceneTypingStage({
     ]
   );
 
+  const handleBackspace = useCallback(() => {
+    if (!currentLine || lineCompletedRef.current || finishedRef.current) return;
+    // Remove last typed letter in the active (or previous non-empty) blank word
+    for (let i = blankTokens.length - 1; i >= 0; i--) {
+      const tok = blankTokens[i];
+      const val = typedByWord[tok.wordIndex] || '';
+      if (val.length > 0) {
+        setTypedByWord({ ...typedByWord, [tok.wordIndex]: val.slice(0, -1) });
+        return;
+      }
+    }
+  }, [blankTokens, currentLine, typedByWord]);
+
   const handleReplay = useCallback(() => {
     if (!currentLine) return;
     if (autoAdvanceTimerRef.current !== null) {
       window.clearTimeout(autoAdvanceTimerRef.current);
       autoAdvanceTimerRef.current = null;
     }
+    setSlowMode(false);
     setCurtainPhase('done');
     resumePlayback(currentLine.startSec, 1);
   }, [currentLine, resumePlayback]);
@@ -1020,8 +1053,8 @@ export function SceneTypingStage({
   ]);
 
   const handleHint = useCallback(() => {
-    // Strictly no hints in Challenge mode
-    if (cinemaMode === 'challenge') return;
+    // Strictly no hints in Listen and Type mode
+    if (cinemaMode === 'listen_type') return;
     if (!currentLine || !cursor || lineCompletedRef.current || finishedRef.current) return;
     const expected = cursor.token.clean[cursor.charIndex];
     if (!expected) return;
@@ -1135,11 +1168,16 @@ export function SceneTypingStage({
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
         e.preventDefault();
-        if (cinemaMode !== 'challenge') handleHint();
+        if (cinemaMode !== 'listen_type') handleHint();
         return;
       }
       if (e.target === hiddenInputRef.current) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleBackspace();
+        return;
+      }
       if (e.key === ' ') {
         const introActive =
           curtainPhase === 'tear' || curtainPhase === 'curtain' || curtainPhase === 'countdown';
@@ -1165,6 +1203,7 @@ export function SceneTypingStage({
     cinemaMode,
     curtainPhase,
     focusInput,
+    handleBackspace,
     handleHint,
     handleNextLine,
     handleReplay,
@@ -1181,9 +1220,16 @@ export function SceneTypingStage({
   const handleCinemaModeSwitch = useCallback(
     (nextMode: CinemaMode) => {
       if (nextMode === cinemaMode) return;
+      if (autoAdvanceTimerRef.current !== null) {
+        window.clearTimeout(autoAdvanceTimerRef.current);
+        autoAdvanceTimerRef.current = null;
+      }
       setCinemaMode(nextMode);
       setTypedByWord({});
-      setShowTranslation(cinemaModeToApiMode(nextMode) === 'easy');
+      setLineTries(0);
+      setWaitingAtEnd(false);
+      waitingAtEndRef.current = false;
+      setShowTranslation(nextMode !== 'listen_type');
       lineCompletedRef.current = false;
       focusInput();
     },
@@ -1193,7 +1239,7 @@ export function SceneTypingStage({
   const canShowTranslation =
     showTranslation &&
     lang !== 'off' &&
-    (mode === 'easy' || lineCompleted) &&
+    (cinemaMode !== 'listen_type' || lineCompleted) &&
     Boolean(currentLine?.translations?.[lang]);
   const activeTranslation = canShowTranslation ? currentLine?.translations?.[lang] || '' : '';
 
@@ -1253,19 +1299,41 @@ export function SceneTypingStage({
           .cinema-tear-left, .cinema-tear-right, .cinema-combo-pop { animation: none !important; }
         }
       `}</style>
-      {/* Hidden input keeps mobile virtual keyboard responsive */}
+      {/* Uncontrolled hidden input keeps mobile virtual keyboard (Gboard/iOS/IME) responsive without swallowing keys */}
       <input
         ref={hiddenInputRef}
         type="text"
         inputMode="text"
         autoCapitalize="none"
         autoCorrect="off"
+        autoComplete="off"
         spellCheck={false}
         aria-label="Type missing letters"
-        value=""
-        onChange={(e) => {
-          const val = e.target.value;
-          for (const ch of val) handleTypedChar(ch);
+        defaultValue=""
+        onCompositionStart={() => {
+          isComposingRef.current = true;
+        }}
+        onCompositionEnd={(e) => {
+          isComposingRef.current = false;
+          const val = e.currentTarget.value;
+          e.currentTarget.value = '';
+          for (const ch of val) {
+            if (/[a-zA-Z0-9]/.test(ch)) handleTypedChar(ch);
+          }
+        }}
+        onInput={(e) => {
+          if (isComposingRef.current) return;
+          const val = e.currentTarget.value;
+          e.currentTarget.value = '';
+          for (const ch of val) {
+            if (/[a-zA-Z0-9]/.test(ch)) handleTypedChar(ch);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Backspace') {
+            e.preventDefault();
+            handleBackspace();
+          }
         }}
         className="fixed top-0 left-0 w-px h-px opacity-0 pointer-events-none"
       />
@@ -1639,8 +1707,8 @@ export function SceneTypingStage({
             <span>0.75×</span>
           </button>
 
-          {/* Hint button hidden completely in Challenge mode */}
-          {cinemaMode !== 'challenge' && (
+          {/* Hint button hidden completely in Listen and Type mode */}
+          {cinemaMode !== 'listen_type' && (
             <button
               type="button"
               onClick={handleHint}
@@ -1717,90 +1785,100 @@ export function SceneTypingStage({
             focusInput();
           }}
         >
-          {/* Faint previous line */}
-          {prevLine && !isCompactMobile && (
+          {/* Faint previous line (hidden in Listen and Type until answered) */}
+          {prevLine && !isCompactMobile && (cinemaMode !== 'listen_type' || lineCompleted) && (
             <p className="text-xs sm:text-sm text-slate-400/35 text-center max-w-3xl truncate px-3">
               {prevLine.text}
             </p>
           )}
 
-          {/* Current line LARGE — letters turn GREEN when right, RED flash when wrong */}
-          <div
-            className={`flex flex-wrap items-baseline justify-center gap-x-2.5 gap-y-1.5 text-center font-mono leading-[1.5] ${
-              isCompactMobile ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl md:text-[30px]'
-            }`}
-          >
-            {tokens.map((tok) => {
-              if (!tok.isBlank) {
+          {/* Listen and Type audio-only prompt before line is completed */}
+          {cinemaMode === 'listen_type' && !lineCompleted ? (
+            <div className="flex flex-col items-center gap-2 py-2 px-4 text-center">
+              <p className="font-display font-bold text-base sm:text-lg text-amber-200">
+                Listen carefully and type what you hear
+              </p>
+              <p className="text-xs text-slate-400">
+                No text or hints until you finish this line · Capitals &amp; punctuation ignored · Replay allowed
+              </p>
+              <div className="mt-1 px-4 py-2 rounded-xl bg-white/8 border border-white/15 font-mono text-base sm:text-xl text-emerald-300 min-h-[42px] max-w-2xl break-words">
+                {blankTokens.map((t) => typedByWord[t.wordIndex] || '').filter(Boolean).join(' ') || '…'}
+              </div>
+            </div>
+          ) : (
+            /* Current line LARGE — Fill the Blanks or Full Line with Hints (first letter + length) */
+            <div
+              className={`flex flex-wrap items-baseline justify-center gap-x-2.5 gap-y-1.5 text-center font-mono leading-[1.5] ${
+                isCompactMobile ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl md:text-[30px]'
+              }`}
+            >
+              {tokens.map((tok) => {
+                if (!tok.isBlank) {
+                  return (
+                    <button
+                      key={tok.wordIndex}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleWordTap(tok.raw);
+                      }}
+                      className="whitespace-nowrap text-white font-semibold underline-offset-4 transition-colors hover:text-amber-300 hover:underline decoration-amber-400/70 cursor-pointer"
+                    >
+                      {tok.raw}
+                    </button>
+                  );
+                }
+                const typed = typedByWord[tok.wordIndex] || '';
+                const wordFinished = typed.length >= tok.clean.length;
+                const isShaking = shakeWordIdx === tok.wordIndex;
                 return (
-                  <button
+                  <span
                     key={tok.wordIndex}
-                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (cinemaMode !== 'challenge' || lineCompleted) {
+                      if (wordFinished || cinemaMode === 'fill_blanks') {
                         handleWordTap(tok.raw);
                       }
+                      focusInput();
                     }}
-                    className={`whitespace-nowrap text-white font-semibold underline-offset-4 transition-colors ${
-                      cinemaMode !== 'challenge' || lineCompleted
-                        ? 'hover:text-amber-300 hover:underline decoration-amber-400/70 cursor-pointer'
-                        : 'cursor-default'
-                    }`}
+                    className={`inline-flex items-baseline whitespace-nowrap cursor-pointer ${
+                      wordFinished ? 'border-b border-emerald-400/70' : ''
+                    } ${isShaking ? 'animate-[shake_0.28s_ease-in-out]' : ''}`}
                   >
-                    {tok.raw}
-                  </button>
-                );
-              }
-              const typed = typedByWord[tok.wordIndex] || '';
-              const wordFinished = typed.length >= tok.clean.length;
-              const isShaking = shakeWordIdx === tok.wordIndex;
-              return (
-                <span
-                  key={tok.wordIndex}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (cinemaMode !== 'challenge' || wordFinished) {
-                      handleWordTap(tok.raw);
-                    }
-                    focusInput();
-                  }}
-                  className={`inline-flex items-baseline whitespace-nowrap cursor-pointer ${
-                    wordFinished ? 'border-b border-emerald-400/70' : ''
-                  } ${isShaking ? 'animate-[shake_0.28s_ease-in-out]' : ''}`}
-                >
-                  {tok.prefixPunct && <span className="text-slate-400">{tok.prefixPunct}</span>}
-                  <span className="inline-flex items-baseline tracking-[0.05em]">
-                    {tok.clean.split('').map((ch, cIdx) => {
-                      const isFilled = cIdx < typed.length;
-                      const isCurrent = cursor?.wordIndex === tok.wordIndex && cursor?.charIndex === cIdx;
-                      const isWrong = wrongFlashKey === `${tok.wordIndex}:${cIdx}`;
-                      const showGhost = cinemaMode === 'type_along';
-                      return (
-                        <span
-                          key={cIdx}
-                          className={`inline-flex items-center justify-center min-w-[0.9ch] rounded-sm transition-colors ${
-                            isWrong
-                              ? 'bg-rose-500/30 text-rose-400 font-bold'
-                              : isFilled
-                                ? 'text-emerald-400 font-bold'
-                                : isCurrent
-                                  ? 'bg-amber-400/25 text-white underline decoration-amber-400 decoration-2 underline-offset-4'
-                                  : cinemaMode === 'type_along'
-                                    ? 'text-slate-300/80'
-                                    : 'text-slate-500/85'
-                          }`}
-                        >
-                          {isFilled ? typed[cIdx] : showGhost ? ch : '·'}
-                        </span>
-                      );
-                    })}
+                    {tok.prefixPunct && <span className="text-slate-400">{tok.prefixPunct}</span>}
+                    <span className="inline-flex items-baseline tracking-[0.06em]">
+                      {tok.clean.split('').map((ch, cIdx) => {
+                        const isFilled = cIdx < typed.length;
+                        const isCurrent = cursor?.wordIndex === tok.wordIndex && cursor?.charIndex === cIdx;
+                        const isWrong = wrongFlashKey === `${tok.wordIndex}:${cIdx}`;
+                        // Full Line with Hints shows the FIRST letter of every word + underscores for remaining length
+                        const showFirstLetterHint = cinemaMode === 'full_hints' && cIdx === 0;
+                        return (
+                          <span
+                            key={cIdx}
+                            className={`inline-flex items-center justify-center min-w-[0.95ch] rounded-sm transition-colors ${
+                              isWrong
+                                ? 'bg-rose-500/30 text-rose-400 font-bold'
+                                : isFilled
+                                  ? 'text-emerald-400 font-bold'
+                                  : isCurrent
+                                    ? 'bg-amber-400/25 text-white underline decoration-amber-400 decoration-2 underline-offset-4'
+                                    : showFirstLetterHint
+                                      ? 'text-amber-300/90 font-semibold'
+                                      : 'text-slate-500/85'
+                            }`}
+                          >
+                            {isFilled ? typed[cIdx] : showFirstLetterHint ? ch : '_'}
+                          </span>
+                        );
+                      })}
+                    </span>
+                    {tok.suffixPunct && <span className="text-slate-400">{tok.suffixPunct}</span>}
                   </span>
-                  {tok.suffixPunct && <span className="text-slate-400">{tok.suffixPunct}</span>}
-                </span>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Always-visible typing box + live combo counter badge */}
           <div className="w-full max-w-md flex items-center gap-2 shrink-0">
@@ -1824,9 +1902,11 @@ export function SceneTypingStage({
                 {lineCompleted
                   ? 'Line complete! Press Enter'
                   : cursor
-                    ? cinemaMode === 'challenge'
-                      ? 'Listen & type'
-                      : `Next letter: ${cursor.token.clean[cursor.charIndex]?.toUpperCase() || ''}`
+                    ? cinemaMode === 'listen_type'
+                      ? 'Audio only — listen & type'
+                      : cinemaMode === 'full_hints'
+                        ? `Word length: ${cursor.token.clean.length} letters (starts with ${cursor.token.clean[0]?.toUpperCase() || ''})`
+                        : `Type missing word (${cursor.token.clean.length} letters)`
                     : 'Tap here to type'}
               </span>
               <span className="text-[11px] font-bold text-amber-300 shrink-0">
@@ -1845,8 +1925,8 @@ export function SceneTypingStage({
             )}
           </div>
 
-          {/* Faint next line directly beneath */}
-          {nextLine && (
+          {/* Faint next line directly beneath (hidden in Listen and Type until answered) */}
+          {nextLine && (cinemaMode !== 'listen_type' || lineCompleted) && (
             <p className="text-xs sm:text-sm text-slate-400/40 text-center max-w-3xl truncate px-3">
               {nextLine.text}
             </p>
@@ -1904,7 +1984,7 @@ export function SceneTypingStage({
           {!selectedWord && !isCompactMobile && (
             <p className="hidden md:block text-[10px] text-slate-500 tracking-wide pt-0.5">
               Tap a word for meaning &amp; Tamil · Enter next · Ctrl+R replay · Shift+Tab 0.75× · Esc exit
-              {cinemaMode !== 'challenge' ? ' · Ctrl+H hint' : ''}
+              {cinemaMode !== 'listen_type' ? ' · Ctrl+H hint' : ''}
             </p>
           )}
         </div>

@@ -11,6 +11,10 @@ import type {
   TurnEval,
 } from '@/src/types';
 import { buildAuthHeaders } from '@/src/services/DataService';
+import {
+  classifyInterviewAnswer,
+  type AnswerRelevanceCategory,
+} from '@/src/utils/answerRelevance';
 
 export type AiSourceMode = 'provider' | 'scripted';
 
@@ -86,6 +90,10 @@ export interface TurnAIResult {
   gradeLater?: boolean;
   fallbackReason?: string;
   errorMessage?: string;
+  relevanceCategory?: AnswerRelevanceCategory;
+  praisedDetail?: string;
+  retrySameQuestion?: boolean;
+  movedOnAfterMaxTries?: boolean;
 }
 
 export interface FinalizeReportAIResult {
@@ -263,6 +271,8 @@ export const AIService = {
     level: StudentLevel;
     goal: InstituteGoal;
     topicType: TopicType;
+    topicId?: string;
+    attemptCount?: number;
     questionIndex: number;
     limit: number | null;
     allowFollowUp: boolean;
@@ -277,78 +287,130 @@ export const AIService = {
     roundMode?: 'Friendly' | 'Job' | 'Challenge';
     recentTurns?: Array<{ q: string; a: string }>;
   }): Promise<TurnAIResult> {
-    // 1. Check honest deterministic categories first (silence, rude, clarification, dont_know, gibberish)
-    const pre = preClassifyInterviewAnswer({
-      question: params.currentQuestion || params.nextBankQuestion,
-      studentAnswer: params.studentAnswer,
-      level: params.level,
-      nextBankQuestion: params.nextBankQuestion,
-      summary: params.summary,
+    const attemptCount = Math.max(1, Number(params.attemptCount || 1));
+    const currentQ = params.currentQuestion || params.nextBankQuestion;
+
+    // 1. Always classify relevance deterministically BEFORE replying or calling AI
+    const relevance = classifyInterviewAnswer({
+      question: currentQ,
+      answer: params.studentAnswer,
+      topicId: params.topicId || params.topicType,
+      attemptCount,
+      neutralOnly: false,
     });
-    if (pre) {
-      const stayOnQuestion = pre.next_action === 'clarify' || pre.next_action === 'redirect';
-      const targetQ = stayOnQuestion
-        ? params.currentQuestion || params.nextBankQuestion
-        : params.nextBankQuestion;
+
+    // Block rude, unclear/gibberish, too_short, and off_topic IMMEDIATELY so they never get praised
+    if (
+      relevance.category === 'rude' ||
+      relevance.category === 'unclear' ||
+      relevance.category === 'too_short' ||
+      relevance.category === 'off_topic'
+    ) {
+      const stay = relevance.retrySameQuestion;
+      const targetQ = stay ? currentQ : params.nextBankQuestion;
       return {
-        ...pre,
-        reaction: pre.reply,
-        nextAction: stayOnQuestion ? 'followup' : 'next',
-        spokenText: stayOnQuestion ? pre.reply : `${pre.reply} ${targetQ}`,
+        category: relevance.legacyCategory,
+        evidence_from_answer: relevance.matchedKeywords.length > 0
+          ? `Keywords: ${relevance.matchedKeywords.join(', ')}`
+          : `Classified as ${relevance.category} (try ${attemptCount})`,
+        score: relevance.score,
+        next_action: stay ? 'redirect' : 'next',
+        reply: relevance.reply,
+        reaction: relevance.reply,
+        nextAction: stay ? 'followup' : 'next',
+        spokenText: stay ? relevance.reply : `${relevance.reply} ${targetQ}`,
         questionOnly: targetQ,
-        qualityEstimate: pre.score,
-        summaryUpdate: pre.summaryUpdate || params.summary,
+        emotion: relevance.category === 'rude' ? 'concerned' : 'thoughtful',
+        qualityEstimate: relevance.score,
+        summaryUpdate: params.summary,
         source: 'scripted',
+        needsRetry: stay,
+        relevanceCategory: relevance.category,
+        praisedDetail: '',
+        retrySameQuestion: stay,
+        movedOnAfterMaxTries: relevance.movedOnAfterMaxTries,
       };
     }
 
-    // 2. Real substantive answer -> single call to server AI (short output, only last 2 turns).
+    // 2. Relevant or partly relevant -> single call to server AI (strict prompt: only praise relevant + named detail)
     const remote = await callProxy<
-      TurnAIResult & { available?: boolean; gradeLater?: boolean; fallbackReason?: string }
+      TurnAIResult & {
+        available?: boolean;
+        gradeLater?: boolean;
+        fallbackReason?: string;
+        relevanceCategory?: AnswerRelevanceCategory;
+        praisedDetail?: string;
+      }
     >(
       'turn',
       {
         ...params,
+        attemptCount,
+        relevanceCategory: relevance.category,
+        matchedKeywords: relevance.matchedKeywords.slice(0, 6),
         recentTurns: Array.isArray(params.recentTurns) ? params.recentTurns.slice(-2) : [],
       },
       6000
     );
     if (remote && remote.available !== false && remote.category) {
-      const reply = remote.spokenText || remote.reply || params.nextBankQuestion;
-      const qOnly = remote.questionOnly || reply;
+      const serverRel = remote.relevanceCategory || relevance.category;
+      const rawReply = String(remote.spokenText || remote.reply || params.nextBankQuestion);
+      // Safety strip: never allow generic "amazing input" style praise through
+      const safeReply = /\bamazing\s+input\b/i.test(rawReply)
+        ? relevance.reply
+        : rawReply;
+      const stay = Boolean(remote.retrySameQuestion) && attemptCount < 2;
+      const qOnly = stay ? currentQ : remote.questionOnly || safeReply;
       return {
         ...remote,
-        reply,
+        reply: safeReply,
         reaction: '',
-        spokenText: reply,
+        spokenText: safeReply,
         questionOnly: qOnly,
-        qualityEstimate: remote.score ?? remote.qualityEstimate ?? 0,
-        nextAction: remote.next_action === 'followup' || remote.next_action === 'clarify' || remote.next_action === 'redirect' ? 'followup' : 'next',
+        qualityEstimate: serverRel === 'relevant' ? (remote.score ?? relevance.score) : Math.min(remote.score ?? relevance.score, 6),
+        nextAction: stay || remote.next_action === 'followup' || remote.next_action === 'clarify' || remote.next_action === 'redirect' ? 'followup' : 'next',
         source: 'provider',
-        needsRetry: false,
+        needsRetry: stay,
         gradeLater: false,
+        relevanceCategory: serverRel,
+        praisedDetail: serverRel === 'relevant' ? (remote.praisedDetail || relevance.praisedDetail) : '',
+        retrySameQuestion: stay,
+        movedOnAfterMaxTries: Boolean(remote.movedOnAfterMaxTries),
       };
     }
 
-    // 3. Quota / unreachable AI -> continue seamlessly with labelled scripted question (no blocking error).
+    // 3. No Gemini -> strictly keyword-based NEUTRAL reply (NEVER praise without Gemini!)
+    const neutral = classifyInterviewAnswer({
+      question: currentQ,
+      answer: params.studentAnswer,
+      topicId: params.topicId || params.topicType,
+      attemptCount,
+      neutralOnly: true,
+    });
     return {
-      category: 'partial',
-      evidence_from_answer: 'Saved to grade later.',
-      score: 0,
+      category: neutral.legacyCategory,
+      evidence_from_answer: neutral.matchedKeywords.length > 0
+        ? `Matched: ${neutral.matchedKeywords.slice(0, 5).join(', ')}`
+        : 'Checked offline by keyword relevance.',
+      score: neutral.score,
       next_action: 'next',
-      reply: '',
-      reaction: '',
+      reply: neutral.reply,
+      reaction: neutral.reply,
       nextAction: 'next',
-      spokenText: params.nextBankQuestion,
+      spokenText: `${neutral.reply} ${params.nextBankQuestion}`.trim(),
       questionOnly: params.nextBankQuestion,
       emotion: 'neutral',
-      qualityEstimate: 0,
+      qualityEstimate: neutral.score,
       summaryUpdate: params.summary,
       source: 'scripted',
       needsRetry: false,
       gradeLater: true,
       fallbackReason: remote?.fallbackReason || 'error',
-      errorMessage: 'Scripted question',
+      errorMessage: 'Keyword fallback (no praise)',
+      relevanceCategory: neutral.category,
+      praisedDetail: '',
+      retrySameQuestion: false,
+      movedOnAfterMaxTries: false,
     };
   },
 

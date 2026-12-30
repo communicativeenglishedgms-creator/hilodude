@@ -27,6 +27,106 @@ export function pickPraiseWord(combo: number, seed = 0): string {
   return PRAISE_WORDS[idx];
 }
 
+export type CanonicalCinemaMode = 'fill_blanks' | 'full_hints' | 'listen_type';
+
+export const CINEMA_XP_MULTIPLIERS: Record<CanonicalCinemaMode, number> = {
+  fill_blanks: 1,
+  full_hints: 1.5,
+  listen_type: 2,
+};
+
+export function normalizeCinemaModeKey(raw?: string | null): CanonicalCinemaMode {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'listen_type' || v === 'listen' || v === 'challenge' || v === 'expert') return 'listen_type';
+  if (v === 'full_hints' || v === 'hints' || v === 'full_line') return 'full_hints';
+  return 'fill_blanks';
+}
+
+export interface ServerCinemaXpResult {
+  xpEarned: number;
+  multiplier: number;
+  xpAlreadyClaimed: boolean;
+  xpNote: string;
+}
+
+/**
+ * Pure server-side XP computation for Cinema modes:
+ * - Multipliers: fill_blanks ×1, full_hints ×1.5, listen_type ×2
+ * - Anti-farming: full XP awarded ONLY on the first clear (>= unlockThreshold) of (levelId, mode).
+ * - Replays only earn a small improvement bonus if beating previous best accuracy by >= 5 points.
+ * - Rejects impossible/empty payloads (totalChars < 3 -> 0 XP).
+ */
+export function computeServerCinemaXp(params: {
+  mode: string;
+  accuracy: number;
+  stars: number;
+  maxCombo: number;
+  totalChars: number;
+  unlockThreshold?: number;
+  priorClearedForMode: boolean;
+  priorBestAccuracyForMode: number;
+  priorAttemptsForMode: number;
+}): ServerCinemaXpResult {
+  const canonical = normalizeCinemaModeKey(params.mode);
+  const multiplier = CINEMA_XP_MULTIPLIERS[canonical];
+  const threshold = params.unlockThreshold || UNLOCK_ACCURACY_THRESHOLD;
+  const accuracy = Math.max(0, Math.min(100, Math.round(Number(params.accuracy || 0))));
+  const totalChars = Math.max(0, Math.round(Number(params.totalChars || 0)));
+  const maxCombo = Math.max(0, Math.round(Number(params.maxCombo || 0)));
+  const stars = Math.max(0, Math.min(3, Math.round(Number(params.stars || 0))));
+
+  if (totalChars < 3) {
+    return { xpEarned: 0, multiplier, xpAlreadyClaimed: false, xpNote: 'Complete the line to earn XP.' };
+  }
+
+  const cleared = accuracy >= threshold;
+  const baseXp = Math.min(75, Math.max(10, Math.round(accuracy * 0.4 + stars * 8 + Math.min(12, maxCombo))));
+
+  if (cleared) {
+    if (!params.priorClearedForMode) {
+      const xpEarned = Math.round(baseXp * multiplier);
+      return {
+        xpEarned,
+        multiplier,
+        xpAlreadyClaimed: false,
+        xpNote: `First clear in ${canonical.replace('_', ' ')} (×${multiplier} XP)!`,
+      };
+    }
+    const improvement = accuracy - Math.max(0, Number(params.priorBestAccuracyForMode || 0));
+    if (improvement >= 5) {
+      const xpEarned = Math.min(18, Math.max(3, Math.round(improvement * multiplier)));
+      return {
+        xpEarned,
+        multiplier,
+        xpAlreadyClaimed: false,
+        xpNote: `New personal best (+${improvement}%) bonus XP.`,
+      };
+    }
+    return {
+      xpEarned: 0,
+      multiplier,
+      xpAlreadyClaimed: true,
+      xpNote: 'XP already claimed for this mode — beat your best by 5%+ or try a harder mode!',
+    };
+  }
+
+  // Not yet cleared: tiny one-time practice reward only on very first try (cannot be farmed)
+  if (params.priorAttemptsForMode === 0) {
+    return {
+      xpEarned: 5,
+      multiplier,
+      xpAlreadyClaimed: false,
+      xpNote: 'Warm-up practice XP — reach 70% to clear and unlock full XP.',
+    };
+  }
+  return {
+    xpEarned: 0,
+    multiplier,
+    xpAlreadyClaimed: true,
+    xpNote: 'Reach 70% accuracy to clear and unlock this mode’s XP.',
+  };
+}
+
 /**
  * Normalize text for fair dictation comparison:
  * - Convert curly/smart apostrophes & quotes to straight ASCII

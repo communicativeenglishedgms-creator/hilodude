@@ -59,31 +59,33 @@ assert.equal(fallbackAll.length, 64, 'Must fall back to full list if all words a
 const picked = getIllustratedWordForDate('2026-12-30', ['hilarious']);
 assert.ok(picked && picked.id !== 'hilarious');
 
-// 3. Verify Home page exact top-to-bottom order and hooks
+// 3. Verify Home page curated gallery order and honest sections
 const homeSrc = readRel('src/pages/HomePage.tsx');
-const jsxBody = homeSrc.slice(homeSrc.indexOf('return ('));
+const homeFn = homeSrc.slice(homeSrc.indexOf('export function HomePage'));
+const jsxBody = homeFn.slice(homeFn.indexOf('return ('));
 const orderIndices = [
   jsxBody.indexOf('<HeroBuddyBackdrop'),
+  jsxBody.indexOf('ariaLabel="Main activities"'),
   jsxBody.indexOf('<WordOfTheDayCard'),
-  jsxBody.indexOf('aria-label="Main activities"'),
-  jsxBody.indexOf("Today's mission"),
+  jsxBody.indexOf("Today's plan"),
   jsxBody.indexOf('<StreakFlameArt'),
+  jsxBody.indexOf('About this project'),
 ];
-assert.ok(orderIndices.every((i) => i > -1), 'All 5 Home sections must exist');
+assert.ok(orderIndices.every((i) => i > -1), 'All 6 gallery Home sections must exist');
 for (let i = 1; i < orderIndices.length; i++) {
   assert.ok(orderIndices[i] > orderIndices[i - 1], `Home section order wrong at index ${i}`);
 }
-for (const hook of [
-  'Meet your animal interviewer',
-  'Type movie lines',
-  'Grammar made easy',
-  'Play and win',
-  'See yourself grow',
+for (const token of [
+  '5 animal interviewers',
   'BadgeArtwork',
   'WavingHandBadge',
+  'About this project',
+  'IntersectionObserver',
 ]) {
-  assert.ok(homeSrc.includes(hook), `HomePage missing required element: ${hook}`);
+  assert.ok(homeSrc.includes(token), `HomePage missing required element: ${token}`);
 }
+assert.ok(!homeSrc.includes('7 animal interviewers'), 'HomePage must say 5 animal interviewers, not 7');
+assert.ok(!/\b(10,000\+|50,000\+|98% satisfaction|award-winning|featured in)\b/i.test(homeSrc), 'HomePage must contain zero invented stats, awards, or testimonials');
 
 // 4. Verify Word of the Day card requirements
 const wotdSrc = readRel('src/components/WordOfTheDay/WordOfTheDayCard.tsx');

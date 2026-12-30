@@ -9,7 +9,8 @@ export type SceneAgeRating = 'all' | '13+' | '16+';
 export type SceneEmbedStatus = 'ok' | 'failed' | 'unchecked';
 
 export type SceneBlankDensity = 'easy' | 'normal' | 'hard';
-export type ScenePlayMode = 'easy' | 'expert';
+export type CinemaModeId = 'fill_blanks' | 'full_hints' | 'listen_type';
+export type ScenePlayMode = 'easy' | 'expert' | CinemaModeId;
 
 export const DEFAULT_SCENE_GENRES = [
   'Animation',

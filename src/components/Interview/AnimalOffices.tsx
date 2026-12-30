@@ -124,10 +124,33 @@ export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid
         <filter id={`${uid}-shadow`} x="-15%" y="-15%" width="130%" height="130%">
           <feDropShadow dx="0" dy="10" stdDeviation="10" floodColor="#0B0705" floodOpacity="0.34" />
         </filter>
+        <pattern id={`${uid}-plaster`} width="28" height="28" patternUnits="userSpaceOnUse">
+          <circle cx="5" cy="7" r="0.9" fill="#FFFFFF" opacity="0.06" />
+          <circle cx="19" cy="14" r="1.1" fill="#000000" opacity="0.06" />
+          <circle cx="11" cy="23" r="0.8" fill="#FFFFFF" opacity="0.05" />
+          <circle cx="24" cy="4" r="0.7" fill="#000000" opacity="0.05" />
+        </pattern>
+        <pattern id={`${uid}-wood-grain`} width="180" height="32" patternUnits="userSpaceOnUse">
+          <path d="M 0 6 Q 45 2 90 7 T 180 6" fill="none" stroke="#2B1608" strokeOpacity="0.18" strokeWidth="1.2" />
+          <path d="M 0 15 Q 50 19 100 14 T 180 15" fill="none" stroke="#FFF2D6" strokeOpacity="0.10" strokeWidth="1" />
+          <path d="M 0 24 Q 40 20 85 26 T 180 24" fill="none" stroke="#2B1608" strokeOpacity="0.15" strokeWidth="1.3" />
+          <ellipse cx="132" cy="18" rx="9" ry="2.2" fill="none" stroke="#2B1608" strokeOpacity="0.14" strokeWidth="1" />
+        </pattern>
+        <pattern id={`${uid}-chair-fabric`} width="10" height="10" patternUnits="userSpaceOnUse">
+          <path d="M 0 5 H 10 M 5 0 V 10" stroke="#FFFFFF" strokeOpacity="0.06" strokeWidth="0.8" />
+          <path d="M 0 0 L 10 10" stroke="#000000" strokeOpacity="0.05" strokeWidth="0.6" />
+        </pattern>
+        <radialGradient id={`${uid}-window-wash`} cx="90%" cy="22%" r="65%">
+          <stop offset="0%" stopColor={th.windowSkyTop} stopOpacity="0.22" />
+          <stop offset="55%" stopColor={th.windowSkyBot} stopOpacity="0.07" />
+          <stop offset="100%" stopColor={th.windowSkyBot} stopOpacity="0" />
+        </radialGradient>
       </defs>
 
       <rect x="-900" y="-220" width="3400" height="248" fill={th.wallBot} />
       <rect x="-900" y="24" width="3400" height="1156" fill={`url(#${uid}-wall)`} />
+      <rect x="-900" y="24" width="3400" height="1156" fill={`url(#${uid}-plaster)`} />
+      <rect x="-900" y="24" width="3400" height="620" fill={`url(#${uid}-window-wash)`} />
       <rect x="-900" y="0" width="3400" height="28" fill={th.crown} />
       <rect x="-900" y="28" width="3400" height="6" fill="#000000" opacity="0.22" />
 
@@ -285,6 +308,11 @@ export function OfficeBackdropLayer({ animalId, uid }: { animalId: AnimalId; uid
           stroke="#1C0D0C"
           strokeWidth="5"
         />
+        <path
+          d="M 608 212 Q 800 164 992 212 Q 1022 390 1002 630 L 598 630 Q 578 390 608 212 Z"
+          fill={`url(#${uid}-chair-fabric)`}
+          pointerEvents="none"
+        />
         <path d="M 626 220 Q 800 182 974 220" fill="none" stroke={th.chairRim} strokeWidth="6" opacity="0.48" strokeLinecap="round" />
         {[
           [680, 290], [740, 250], [860, 250], [920, 290],
@@ -304,14 +332,17 @@ export function OfficeDeskLayer({ animalId, uid }: { animalId: AnimalId; uid: st
     <g id={`office-desk-${animalId}`} data-layer="desk">
       <rect x="-900" y="622" width="3400" height="20" fill="#0B0604" opacity="0.26" />
       <rect x="-900" y="636" width="3400" height="84" fill={`url(#${uid}-desk-top)`} />
+      <rect x="-900" y="636" width="3400" height="84" fill={`url(#${uid}-wood-grain)`} />
+      <ellipse cx="800" cy="642" rx="180" ry="11" fill="#0B0604" opacity="0.28" />
       <g stroke="#000000" strokeOpacity="0.14" strokeWidth="2">
         <line x1="-800" y1="660" x2="2400" y2="660" />
         <line x1="-700" y1="688" x2="2300" y2="688" />
         <line x1="-850" y1="708" x2="2450" y2="708" />
       </g>
       <rect x="-900" y="716" width="3400" height="22" fill={th.deskFront} />
-      <rect x="-900" y="716" width="3400" height="4" fill={th.deskEdge} opacity="0.58" />
+      <rect x="-900" y="716" width="3400" height="4" fill={th.deskEdge} opacity="0.62" />
       <rect x="-900" y="738" width="3400" height="442" fill={`url(#${uid}-desk-front)`} />
+      <rect x="-900" y="738" width="3400" height="442" fill={`url(#${uid}-wood-grain)`} opacity="0.55" />
       {[-420, 90, 560, 1130, 1620].map((px, i) => (
         <rect
           key={px}

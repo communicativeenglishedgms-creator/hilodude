@@ -145,6 +145,17 @@ export function AnimalBodyAndHeadLayer({
         <clipPath id={`${uid}-eye-r-clip`}>
           <circle cx="852" cy="316" r="28" />
         </clipPath>
+        <pattern id={`${uid}-tweed`} width="8" height="8" patternUnits="userSpaceOnUse">
+          <path d="M 0 2 H 8 M 0 6 H 8" stroke="#FFFFFF" strokeOpacity="0.065" strokeWidth="0.7" />
+          <path d="M 2 0 V 8 M 6 0 V 8" stroke="#000000" strokeOpacity="0.08" strokeWidth="0.7" />
+        </pattern>
+        <pattern id={`${uid}-coat-tex`} width="20" height="18" patternUnits="userSpaceOnUse">
+          {pal.isBird ? (
+            <path d="M 2 4 Q 10 12 18 4 M 2 13 Q 10 21 18 13" fill="none" stroke={pal.furDark} strokeOpacity="0.16" strokeWidth="1.2" strokeLinecap="round" />
+          ) : (
+            <path d="M 3 3 L 5 10 M 11 1 L 12 9 M 17 6 L 16 14 M 7 11 L 8 17" fill="none" stroke={pal.furDark} strokeOpacity="0.14" strokeWidth="1" strokeLinecap="round" />
+          )}
+        </pattern>
       </defs>
 
       {/* Optional fluffy wagging tail behind body */}
@@ -173,6 +184,11 @@ export function AnimalBodyAndHeadLayer({
           fill={`url(#${uid}-fur-body)`}
           stroke={pal.furDark}
           strokeWidth="3"
+        />
+        <path
+          d="M 656 482 Q 664 434 736 426 L 864 426 Q 936 434 944 482 L 952 676 L 648 676 Z"
+          fill={`url(#${uid}-coat-tex)`}
+          pointerEvents="none"
         />
 
         {/* Connected Neck Column overlapping BOTH chest & head chin so head tilt NEVER opens a gap */}
@@ -205,6 +221,11 @@ export function AnimalBodyAndHeadLayer({
             fill={`url(#${uid}-outfit)`}
             stroke={pal.outfitDark}
             strokeWidth="3"
+          />
+          <path
+            d="M 696 444 L 748 434 L 800 542 L 852 434 L 904 444 Q 926 550 918 676 L 682 676 Q 674 550 696 444 Z"
+            fill={`url(#${uid}-tweed)`}
+            pointerEvents="none"
           />
           <path d="M 748 434 L 800 542 L 784 550 L 724 448 Z" fill={pal.outfitTrim} opacity="0.52" />
           <path d="M 852 434 L 800 542 L 816 550 L 876 448 Z" fill={pal.outfitTrim} opacity="0.52" />

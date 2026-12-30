@@ -53,7 +53,7 @@ export function SceneTypingPage() {
 
   const [mode, setMode] = useState<'map' | 'play' | 'card'>('map');
   const [playMode, setPlayMode] = useState<ScenePlayMode>('easy');
-  const [cinemaMode, setCinemaMode] = useState<CinemaMode>('type_along');
+  const [cinemaMode, setCinemaMode] = useState<CinemaMode>('fill_blanks');
   const [weakLineIndices, setWeakLineIndices] = useState<number[]>([]);
   const [lastWeakLineIndices, setLastWeakLineIndices] = useState<number[]>([]);
   const [activeLevel, setActiveLevel] = useState<SceneLevel | null>(null);
@@ -257,6 +257,9 @@ export function SceneTypingPage() {
           ...result,
         });
         if (res.user) setUser(res.user);
+        if (res.xpNote) {
+          pushToast(res.xpNote, res.xpAlreadyClaimed ? 'info' : 'success');
+        }
         setLatestAttempt(res.attempt);
         setLastWeakLineIndices(Array.isArray(result.weakLineIndices) ? result.weakLineIndices : []);
         setCardSummary(buildRuleBasedProgressCard(res.attempt, attempts.slice(0, 5)));
@@ -662,7 +665,7 @@ export function SceneTypingPage() {
                       pushToast(lock.message, 'info');
                       return;
                     }
-                    setCinemaMode('type_along');
+                    setCinemaMode('fill_blanks');
                     setPopupLevel(lvl);
                   };
 
@@ -821,7 +824,7 @@ export function SceneTypingPage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {CINEMA_MODE_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}

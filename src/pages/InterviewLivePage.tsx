@@ -152,6 +152,7 @@ export function InterviewLivePage() {
   const turnsRef = useRef<InterviewTurnRecord[]>([]);
   const askedQuestionsRef = useRef<string[]>([]);
   const followUpUsedRef = useRef<Record<number, boolean>>({});
+  const triesByQuestionRef = useRef<Record<string, number>>({});
   const answerStartedAtRef = useRef<number>(Date.now());
   const mutedRef = useRef(false);
   const draftBaseRef = useRef('');
@@ -759,10 +760,18 @@ export function InterviewLivePage() {
       const bankItem = topic.questions[askedCount % topic.questions.length];
       const nextBankQuestion = bankItem?.question || topic.questions[0].question;
 
+      const qKey = currentQuestion.trim().toLowerCase();
+      const attemptCount = skipped ? 1 : (triesByQuestionRef.current[qKey] || 0) + 1;
+      if (!skipped) {
+        triesByQuestionRef.current[qKey] = attemptCount;
+      }
+
       const aiTurn = await AIService.nextTurn({
         level: user.level,
         goal: user.goal,
         topicType: activeSetup?.topicType || 'english',
+        topicId: topic.id,
+        attemptCount,
         questionIndex: askedCount,
         limit: questionLimit,
         allowFollowUp: !skipped && !followUpUsedRef.current[turnIndex],
@@ -778,16 +787,41 @@ export function InterviewLivePage() {
       if (!mountedRef.current) return;
       summaryRef.current = aiTurn.summaryUpdate || summaryRef.current;
 
+      // Save deterministic relevance classification immediately on the turn record
+      newTurn.evalJson = {
+        score: aiTurn.score,
+        mistakes: [],
+        note: `[${aiTurn.relevanceCategory || aiTurn.category}] ${aiTurn.evidence_from_answer || ''}`.trim(),
+        modelAnswer: '',
+      };
+
+      // 1st attempt was off-topic / too short / unclear / rude -> politely stay on the SAME question
+      if (!skipped && aiTurn.retrySameQuestion) {
+        setIsThinking(false);
+        await speakLine(aiTurn.reply, 'thinking');
+        if (!mountedRef.current) return;
+        answerStartedAtRef.current = Date.now();
+        scheduleAutoMic();
+        return;
+      }
+
       let chosenReaction = '';
       let chosenQuestion = nextBankQuestion;
       let isProviderFollowUp = false;
+      const isRelevant = aiTurn.relevanceCategory === 'relevant';
 
       if (aiTurn.source === 'provider') {
         isProviderFollowUp = true;
-        chosenReaction = aiTurn.reaction || pickCastLine(animal.encouragements, turnIndex);
+        // Only praise when Gemini explicitly classified as relevant — never fall back to generic encouragements!
+        chosenReaction = isRelevant ? (aiTurn.reaction || '') : '';
         chosenQuestion = aiTurn.questionOnly || nextBankQuestion;
         if (aiTurn.nextAction === 'followup') followUpUsedRef.current[turnIndex] = true;
-      } else if (!skipped && !followUpUsedRef.current[turnIndex]) {
+      } else if (aiTurn.movedOnAfterMaxTries) {
+        // After 2 tries on the same question: move on with low score and neutral explanation
+        chosenReaction = aiTurn.reply;
+        chosenQuestion = nextBankQuestion;
+      } else if (!skipped && isRelevant && !followUpUsedRef.current[turnIndex]) {
+        // Without Gemini: use neutral reply from relevance classifier (NEVER generic praise)
         const kw = pickKeywordFollowUp({
           animalId: animal.id,
           answer: answerText,
@@ -796,18 +830,20 @@ export function InterviewLivePage() {
         });
         if (kw) {
           followUpUsedRef.current[turnIndex] = true;
-          chosenReaction = kw.reaction;
+          chosenReaction = aiTurn.reply; // strictly neutral non-Gemini note
           chosenQuestion = kw.question;
         } else {
-          chosenReaction = pickCastLine(animal.encouragements, turnIndex);
+          chosenReaction = aiTurn.reply;
         }
       } else {
-        chosenReaction = skipped ? '' : pickCastLine(animal.quickReactions, turnIndex);
+        chosenReaction = skipped ? '' : (aiTurn.reply || '');
       }
 
       setIsThinking(false);
       if (!skipped && chosenReaction) {
-        await speakLine(chosenReaction, isProviderFollowUp ? 'happy' : 'encouraging');
+        const animTone: InterviewState =
+          isProviderFollowUp && isRelevant ? 'happy' : aiTurn.relevanceCategory === 'rude' ? 'thinking' : 'speaking';
+        await speakLine(chosenReaction, animTone);
         if (!mountedRef.current) return;
       }
 
