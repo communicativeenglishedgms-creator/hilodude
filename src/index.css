@@ -118,6 +118,40 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .font-tamil {
+    font-family: "Noto Sans Tamil", "Nunito", system-ui, sans-serif;
+  }
+
+  @keyframes homeWave {
+    0%, 100% { transform: rotate(-6deg); }
+    20% { transform: rotate(18deg); }
+    40% { transform: rotate(-4deg); }
+    60% { transform: rotate(16deg); }
+    80% { transform: rotate(-2deg); }
+  }
+  @keyframes homeBob {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-4px); }
+  }
+  @keyframes homeTilt {
+    0%, 100% { transform: rotate(-2.5deg); }
+    50% { transform: rotate(2.5deg); }
+  }
+  @keyframes homeGrow {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
+  }
+  @keyframes homeFlame {
+    0%, 100% { transform: scaleY(1) rotate(-1.5deg); }
+    50% { transform: scaleY(1.08) rotate(1.5deg); }
+  }
+
+  .home-wave { animation: homeWave 2.2s ease-in-out infinite; transform-origin: 70% 80%; }
+  .home-bob { animation: homeBob 3s ease-in-out infinite; }
+  .home-tilt { animation: homeTilt 3.4s ease-in-out infinite; transform-origin: center bottom; }
+  .home-grow { animation: homeGrow 2.8s ease-in-out infinite; transform-origin: center; }
+  .home-flame { animation: homeFlame 1.5s ease-in-out infinite; transform-origin: center bottom; }
+
   .pop-card {
     border: 2px solid var(--pop-border);
     border-radius: var(--pop-radius);

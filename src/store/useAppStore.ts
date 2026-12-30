@@ -176,6 +176,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   textModel: 'provider-neutral',
   fastModel: 'provider-neutral',
   customBuddies: [],
+  hiddenWordIds: [],
 };
 
 function readTheme(): 'light' | 'dark' {

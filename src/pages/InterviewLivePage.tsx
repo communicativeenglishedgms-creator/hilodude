@@ -4,6 +4,7 @@ import {
   Camera,
   CameraOff,
   FastForward,
+  HelpCircle,
   Keyboard,
   Lightbulb,
   Mic,
@@ -82,7 +83,6 @@ export function InterviewLivePage() {
 
   const layoutMode = useViewportLayoutMode();
   const isSideSplit = layoutMode === 'phone-landscape' || layoutMode === 'tablet-landscape';
-  const isTwoRowButtons = layoutMode === 'phone-portrait' || layoutMode === 'phone-landscape' || layoutMode === 'tablet-portrait';
 
   const animal = useMemo(
     () => getAnimalById(activeSetup?.animalId || activeSetup?.judgeId || resumableInterview?.judgeId),
@@ -112,6 +112,7 @@ export function InterviewLivePage() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [thinkLeftSec, setThinkLeftSec] = useState(diffCfg.thinkSeconds);
   const [showHint, setShowHint] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [fadeOut, setFadeOut] = useState(false);
 
   // Conversation state
@@ -359,7 +360,7 @@ export function InterviewLivePage() {
 
   /**
    * Guaranteed-terminating speech helper: ends on audio end, error, silence,
-   * Skip voice tap, OR strict safety timeout so Speaking can NEVER stay stuck.
+   * Skip tap, OR strict safety timeout so Speaking can NEVER stay stuck.
    */
   const speakLine = useCallback(
     async (text: string, stateDuring: InterviewState = 'speaking'): Promise<void> => {
@@ -948,35 +949,43 @@ export function InterviewLivePage() {
             </div>
           )}
 
-          {isSpeaking && (
-            <button
-              type="button"
-              onClick={() => {
-                skipVoice();
-                if (currentQuestionRef.current) scheduleAutoMic();
-              }}
-              className="absolute bottom-3 right-3 min-h-[44px] px-3.5 rounded-xl bg-stone-950/90 hover:bg-stone-900 border border-amber-500/80 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 shadow-lg cursor-pointer"
-            >
-              <FastForward className="w-4 h-4" /> Skip voice
-            </button>
-          )}
+          {/* Stage fills space cleanly with no floating overlay buttons */}
         </main>
 
-        {/* Controls Panel — ALWAYS allows Typing & End! */}
+        {/* Simplified Controls Panel: large captions, one Help menu, and 3 main buttons */}
         <footer
-          className={`bg-[#1B1410] border-stone-800 px-2.5 sm:px-4 py-2 sm:py-3 flex flex-col justify-between gap-2 overflow-y-auto ${
+          className={`bg-[#1B1410] border-stone-800 px-3 sm:px-5 py-2.5 sm:py-3.5 flex flex-col justify-between gap-2 overflow-y-auto ${
             isSideSplit
               ? 'flex-1 h-full border-l min-w-0'
-              : 'w-full shrink-0 border-t max-h-[54dvh]'
+              : 'w-full shrink-0 border-t max-h-[50dvh]'
           }`}
         >
-          <div className="max-w-4xl w-full mx-auto space-y-2">
-            {/* Caption + Thinking timer */}
-            <div className="rounded-xl bg-stone-900/95 border border-stone-700/80 px-3 py-2 text-center space-y-1">
-              <p className="text-xs sm:text-sm md:text-base font-medium text-stone-100 leading-snug max-h-[5rem] overflow-y-auto">
-                {caption}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[10px] sm:text-[11px] text-stone-400">
+          <div className="max-w-4xl w-full mx-auto space-y-2.5">
+            {/* Large readable caption + single compact Help menu button */}
+            <div className="relative rounded-2xl bg-stone-900/95 border border-stone-700/80 px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-1.5">
+              <div className="flex items-start gap-2.5">
+                <p className="flex-1 min-w-0 text-base sm:text-lg md:text-xl font-semibold text-stone-50 leading-snug max-h-[6.5rem] overflow-y-auto">
+                  {caption}
+                </p>
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={helpOpen}
+                    onClick={() => setHelpOpen((o) => !o)}
+                    className={`min-h-[48px] px-3 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      helpOpen
+                        ? 'bg-amber-900/70 border-amber-500 text-amber-100'
+                        : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
+                    }`}
+                  >
+                    <HelpCircle className="w-4 h-4 shrink-0" />
+                    <span>Help</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-stone-400">
                 <span>
                   {isSpeaking
                     ? `${animal.name} is speaking`
@@ -992,22 +1001,23 @@ export function InterviewLivePage() {
                   </span>
                 )}
               </div>
+
               {showHint && (
-                <p className="text-[11px] text-amber-200 bg-amber-950/60 border border-amber-800/70 rounded-lg px-2.5 py-1.5 text-left">
+                <p className="text-xs sm:text-sm text-amber-200 bg-amber-950/60 border border-amber-800/70 rounded-xl px-3 py-2 text-left">
                   <strong>Hint:</strong> {hintText}
                 </p>
               )}
               {micHelpMsg && (
-                <p className="text-[11px] text-amber-300 text-left">{micHelpMsg}</p>
+                <p className="text-xs text-amber-300 text-left">{micHelpMsg}</p>
               )}
               {media.cameraError && (
-                <p className="text-[11px] text-stone-400 text-left">{media.cameraError}</p>
+                <p className="text-xs text-stone-400 text-left">{media.cameraError}</p>
               )}
             </div>
 
             {/* Zero-delay Live Voice Transcript + Web Audio Mic Level Meter (voice-first mode) */}
             {!composerOpen && (listening || draft || interimText) && (
-              <div className="flex items-center gap-2 rounded-xl bg-stone-950/90 border border-stone-700/80 px-3 py-2">
+              <div className="flex items-center gap-2.5 rounded-xl bg-stone-950/90 border border-stone-700/80 px-3 py-2">
                 <div className="flex items-end gap-[3px] h-5 shrink-0" aria-hidden="true">
                   {[0.55, 0.9, 1.0, 0.7].map((mult, idx) => {
                     const barPct = listening
@@ -1024,11 +1034,11 @@ export function InterviewLivePage() {
                     );
                   })}
                 </div>
-                <p className="flex-1 min-w-0 text-xs sm:text-sm leading-snug max-h-[4.2rem] overflow-y-auto break-words">
+                <p className="flex-1 min-w-0 text-sm sm:text-base leading-snug max-h-[4.5rem] overflow-y-auto break-words">
                   {draft && <span className="text-stone-100">{draft} </span>}
                   {interimText && <span className="text-amber-300 italic">{interimText}</span>}
                   {!draft && !interimText && (
-                    <span className="text-stone-500">Listening — speak your answer clearly…</span>
+                    <span className="text-stone-400">Listening — speak clearly…</span>
                   )}
                 </p>
                 {(draft.trim() || interimText.trim()) && (
@@ -1036,47 +1046,18 @@ export function InterviewLivePage() {
                     type="button"
                     disabled={isSpeaking || isThinking || isFinishing}
                     onClick={() => void submitAnswer(false)}
-                    className="min-h-[40px] px-3 rounded-xl bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="min-h-[48px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
-                    <Send className="w-3.5 h-3.5" />
+                    <Send className="w-4 h-4" />
                     <span>Send</span>
                   </button>
                 )}
               </div>
             )}
 
-            {/* Utility row: Hint + Retry + Skip Question */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setShowHint((h) => !h)}
-                  className="min-h-[36px] px-2.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-[11px] font-semibold text-amber-200 inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Lightbulb className="w-3.5 h-3.5" /> Hint
-                </button>
-                <button
-                  type="button"
-                  disabled={isFinishing}
-                  onClick={handleRetryAnswer}
-                  className="min-h-[36px] px-2.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-[11px] font-semibold text-stone-300 inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Undo2 className="w-3.5 h-3.5" /> Retry
-                </button>
-              </div>
-              <button
-                type="button"
-                disabled={isSpeaking || isFinishing}
-                onClick={() => void submitAnswer(true)}
-                className="min-h-[36px] px-2.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-[11px] font-semibold text-stone-300 inline-flex items-center gap-1 cursor-pointer"
-              >
-                <SkipForward className="w-3.5 h-3.5" /> Skip Q
-              </button>
-            </div>
-
             {/* Type Box Fallback — stays hidden in voice-first mode until user taps Type or mic fails */}
             {composerOpen && (
-              <div className="flex items-end gap-1.5">
+              <div className="flex items-end gap-2">
                 <textarea
                   ref={textareaRef}
                   rows={layoutMode === 'phone-landscape' ? 1 : 2}
@@ -1089,13 +1070,13 @@ export function InterviewLivePage() {
                     }
                   }}
                   placeholder={interimText || 'Type your answer…'}
-                  className="flex-1 min-w-0 resize-none rounded-xl bg-stone-950 border border-stone-700 px-3 py-2 text-sm text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
+                  className="flex-1 min-w-0 resize-none rounded-xl bg-stone-950 border border-stone-700 px-3.5 py-2.5 text-sm sm:text-base text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                 />
                 <button
                   type="button"
                   disabled={isSpeaking || isThinking || isFinishing}
                   onClick={() => void submitAnswer(false)}
-                  className="min-h-[48px] px-3.5 sm:px-4 rounded-xl bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="min-h-[48px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
                   <span>Send</span>
@@ -1103,66 +1084,135 @@ export function InterviewLivePage() {
               </div>
             )}
 
-            {/* Primary Control Buttons: 2 rows on phone/tablet portrait, 1 row on laptop */}
-            <div className={`grid gap-2 ${isTwoRowButtons ? 'grid-cols-2' : 'grid-cols-4'}`}>
+            {/* Primary Control Row: ONLY THREE main buttons — Speak (huge, becomes Skip while talking), Type, End */}
+            <div className="flex items-stretch gap-2.5">
               <button
                 type="button"
                 disabled={isFinishing}
                 onClick={handleSpeakButton}
-                className={`min-h-[48px] px-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 min-w-0 ${
+                className={`flex-[2] min-h-[56px] px-4 rounded-2xl border-2 text-base sm:text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 min-w-0 transition-colors ${
                   listening
-                    ? 'bg-rose-600 border-rose-500 text-white'
+                    ? 'bg-rose-600 border-rose-400 text-white'
                     : isSpeaking
-                      ? 'bg-amber-900/60 border-amber-500 text-amber-100'
-                      : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
+                      ? 'bg-amber-600 hover:bg-amber-500 border-amber-400 text-white'
+                      : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white'
                 }`}
               >
                 {listening ? (
-                  <MicOff className="w-4 h-4 shrink-0" />
+                  <MicOff className="w-5 h-5 shrink-0" />
                 ) : isSpeaking ? (
-                  <FastForward className="w-4 h-4 shrink-0" />
+                  <FastForward className="w-5 h-5 shrink-0" />
                 ) : (
-                  <Mic className="w-4 h-4 shrink-0" />
+                  <Mic className="w-5 h-5 shrink-0" />
                 )}
-                <span className="truncate">{listening ? 'Stop' : isSpeaking ? 'Skip voice' : 'Speak'}</span>
+                <span className="truncate">{listening ? 'Stop' : isSpeaking ? 'Skip' : 'Speak'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleTypeButton}
-                className={`min-h-[48px] px-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 ${
+                className={`flex-1 min-h-[56px] px-3 rounded-2xl border text-sm sm:text-base font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 transition-colors ${
                   composerOpen
-                    ? 'bg-amber-900/50 border-amber-600 text-amber-200'
+                    ? 'bg-amber-900/60 border-amber-500 text-amber-100'
                     : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
                 }`}
               >
-                <Keyboard className="w-4 h-4 shrink-0" />
+                <Keyboard className="w-5 h-5 shrink-0" />
                 <span className="truncate">Type</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isFinishing || !currentQuestion}
-                onClick={() => void handleRepeatButton()}
-                className="min-h-[48px] px-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 disabled:opacity-40 text-xs sm:text-sm font-semibold text-stone-100 inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
-              >
-                <RotateCcw className="w-4 h-4 shrink-0" />
-                <span className="truncate">Repeat</span>
               </button>
 
               <button
                 type="button"
                 disabled={isFinishing}
                 onClick={() => void finishInterview(turnsRef.current)}
-                className="min-h-[48px] px-2 rounded-xl bg-amber-700 hover:bg-amber-600 disabled:opacity-50 text-xs sm:text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
+                className="flex-1 min-h-[56px] px-3 rounded-2xl bg-stone-700 hover:bg-rose-700 border border-stone-500 hover:border-rose-500 disabled:opacity-50 text-sm sm:text-base font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 transition-colors"
               >
-                <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                <Square className="w-4 h-4 fill-current shrink-0" />
                 <span className="truncate">{isFinishing ? 'Saving…' : 'End'}</span>
               </button>
             </div>
           </div>
         </footer>
       </div>
+
+      {/* Unclipped Help Menu (Hint, Repeat, Retry, Skip Q) — never clipped by footer scrolling */}
+      {helpOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Interview help options"
+          onClick={() => setHelpOpen(false)}
+        >
+          <div
+            role="menu"
+            className="w-full max-w-xs rounded-3xl bg-stone-900 border border-stone-600 shadow-2xl p-3 space-y-1.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-stone-400">
+              Help
+            </p>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setShowHint((h) => !h);
+                setHelpOpen(false);
+              }}
+              className="w-full min-h-[48px] px-4 rounded-2xl hover:bg-stone-800 text-base font-bold text-amber-200 flex items-center gap-3 cursor-pointer"
+            >
+              <Lightbulb className="w-5 h-5 shrink-0" />
+              <span>{showHint ? 'Hide Hint' : 'Hint'}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isFinishing || !currentQuestion}
+              onClick={() => {
+                setHelpOpen(false);
+                void handleRepeatButton();
+              }}
+              className="w-full min-h-[48px] px-4 rounded-2xl hover:bg-stone-800 disabled:opacity-40 text-base font-bold text-stone-100 flex items-center gap-3 cursor-pointer"
+            >
+              <RotateCcw className="w-5 h-5 shrink-0" />
+              <span>Repeat</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isFinishing}
+              onClick={() => {
+                setHelpOpen(false);
+                handleRetryAnswer();
+              }}
+              className="w-full min-h-[48px] px-4 rounded-2xl hover:bg-stone-800 disabled:opacity-40 text-base font-bold text-stone-100 flex items-center gap-3 cursor-pointer"
+            >
+              <Undo2 className="w-5 h-5 shrink-0" />
+              <span>Retry</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isSpeaking || isFinishing}
+              onClick={() => {
+                setHelpOpen(false);
+                void submitAnswer(true);
+              }}
+              className="w-full min-h-[48px] px-4 rounded-2xl hover:bg-stone-800 disabled:opacity-40 text-base font-bold text-stone-300 flex items-center gap-3 cursor-pointer"
+            >
+              <SkipForward className="w-5 h-5 shrink-0" />
+              <span>Skip Q</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setHelpOpen(false)}
+              className="w-full min-h-[48px] px-4 mt-1 rounded-2xl bg-stone-800 hover:bg-stone-700 text-sm font-bold text-stone-200 cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

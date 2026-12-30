@@ -601,6 +601,7 @@ async function getSettingsMap(env: ReadyEnv): Promise<Record<string, unknown>> {
     customBuddies: [],
     dailyAiInterviewLimit: 2,
     dailyFishSoftLimit: 60,
+    hiddenWordIds: [],
     ...safeParse<Record<string, unknown>>(row?.value_json, {}),
   };
 }
@@ -3796,6 +3797,16 @@ Return JSON only: {"category":"strong"|"partial"|"vague"|"off-topic"|"dont_know"
         if ('dailyFishSoftLimit' in sanitized) {
           const n = Number(sanitized.dailyFishSoftLimit);
           sanitized.dailyFishSoftLimit = Number.isFinite(n) ? Math.max(0, Math.min(2000, Math.floor(n))) : 60;
+        }
+        if ('hiddenWordIds' in sanitized) {
+          const rawList = Array.isArray(sanitized.hiddenWordIds) ? sanitized.hiddenWordIds : [];
+          sanitized.hiddenWordIds = Array.from(
+            new Set(
+              rawList
+                .map((x) => String(x || '').trim().toLowerCase())
+                .filter((x) => /^[a-z0-9_-]{1,40}$/.test(x))
+            )
+          ).slice(0, 200);
         }
         if ('portraitCalibration' in sanitized && sanitized.portraitCalibration && typeof sanitized.portraitCalibration === 'object') {
           const allowedSlugs = ['ananya', 'rohan', 'nandhini', 'karthik'];

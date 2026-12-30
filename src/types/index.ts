@@ -555,6 +555,7 @@ export interface AppSettings {
   customBuddies: CustomBuddyAsset[];
   dailyAiInterviewLimit?: number;
   dailyFishSoftLimit?: number;
+  hiddenWordIds?: string[];
 }
 
 export interface BankQuestion {
@@ -612,6 +613,7 @@ export type AdminTab =
   | 'weak-areas'
   | 'quizzes'
   | 'scene-levels'
+  | 'words'
   | 'questions'
   | 'pyq'
   | 'inbox'

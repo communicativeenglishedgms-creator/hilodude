@@ -162,11 +162,12 @@ assert.ok(setupSrc.includes('More topics'));
 assert.ok(setupSrc.includes('grid-cols-2 md:grid-cols-4'));
 assert.ok(!/18\+|adults only|privacyAck|Real-Life Scenarios|data notice/i.test(setupSrc), 'Setup must NOT contain 18+ checkbox, data notice, or Real-Life Scenarios button');
 
-// 9. Live interview: Skip voice, Hint, Retry, 100dvh, safe areas, always-enabled typing & End
+// 9. Live interview: simplified 3 main buttons + Help menu (Hint, Repeat, Retry, Skip Q), single Skip replacing Speak, no floating Skip voice overlay
 const liveSrc = readRel('src/pages/InterviewLivePage.tsx');
-for (const token of ['Skip voice', 'Hint', 'Retry', '100dvh', 'safe-area-inset', 'overflow-x-clip', 'OfficeDoorTransition']) {
+for (const token of ['Help', 'Skip', 'Hint', 'Repeat', 'Retry', '100dvh', 'safe-area-inset', 'overflow-x-clip', 'OfficeDoorTransition']) {
   assert.ok(liveSrc.includes(token), `InterviewLivePage missing: ${token}`);
 }
+assert.ok(!liveSrc.includes('>Skip voice<'), 'Floating Skip voice button must be removed');
 assert.ok(INTERVIEW_TOPICS.length >= 6);
 
 // 10. Report page has Progress Chart & Practise weak questions

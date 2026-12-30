@@ -32,6 +32,7 @@ import { PYQManagerTab } from '@/src/components/AdminPanel/PYQManagerTab';
 import { AdminTestingLab } from '@/src/components/Admin/AdminTestingLab';
 import { AdminSafetyReportsTab } from '@/src/components/Admin/AdminHrAndSafetyTabs';
 import { AdminStudentsTab } from '@/src/components/AdminPanel/AdminStudentsTab';
+import { AdminWordsTab } from '@/src/components/AdminPanel/AdminWordsTab';
 import { OwlAdminPreview } from '@/src/components/Interview/OwlAdminPreview';
 import { downloadCsv, downloadJson, formatInterviewLabel, formatShortDate, uid } from '@/src/utils/helpers';
 
@@ -41,6 +42,7 @@ const TABS: Array<{ id: AdminTab; label: string; icon: typeof BarChart3 }> = [
   { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
   { id: 'weak-areas', label: 'Weak Areas', icon: AlertTriangle },
   { id: 'quizzes', label: 'Quizzes', icon: BookOpen },
+  { id: 'words', label: 'Words', icon: Sparkles },
   { id: 'scene-levels', label: 'Scene Levels', icon: Clapperboard },
   { id: 'pyq', label: 'PYQ Bank', icon: Upload },
   { id: 'questions', label: 'Questions', icon: MessageSquarePlus },
@@ -692,6 +694,16 @@ export function AdminPage() {
         )}
 
         {/* ADMIN TESTING LAB */}
+        {tab === 'words' && draftSettings && (
+          <AdminWordsTab
+            settings={draftSettings}
+            onSettingsUpdated={(next) => {
+              setDraftSettings(next);
+              setData((prev) => (prev ? { ...prev, settings: next } : prev));
+            }}
+          />
+        )}
+
         {tab === 'scene-levels' && <SceneLevelEditorTab />}
 
         {tab === 'pyq' && <PYQManagerTab />}
