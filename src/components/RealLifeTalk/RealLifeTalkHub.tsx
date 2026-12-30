@@ -1,18 +1,17 @@
-import { ArrowLeft, Award, CheckCircle2, Flame, Lock, MessageSquareText, Sparkles, Star } from 'lucide-react';
+import { ArrowLeft, Flame, MessageSquareText, Sparkles, Star } from 'lucide-react';
 import {
   getOrderedScenarios,
-  getScenarioDetails,
   getScenarioStars,
   getScenarioUnlockStatus,
   getStoredEntryStars,
   REAL_LIFE_SCENARIOS,
-  TIER_REQUIREMENTS,
   type ScenarioDef,
   type ScenarioId,
 } from '@/src/constants/scenarios';
 import { SideCharacterAvatar } from '@/src/components/Avatar/SideCharacters';
 import { useAppStore } from '@/src/store/useAppStore';
 import { getWinStreak } from '@/src/services/HatTrickService';
+import { BusRouteMap } from '@/src/components/Town/BusRouteMap';
 
 export const SCENARIO_PROGRESS_KEY = 'hilodude_scenario_progress_v3';
 
@@ -273,26 +272,24 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
       return u.unlocked && getStoredEntryStars(progress.completed[s.id]) < 2;
     }) ?? ordered[0];
 
-  const tiers: Array<1 | 2 | 3 | 4 | 5> = [1, 2, 3, 4, 5];
-
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 self-start px-4 py-2.5 min-h-[48px] rounded-2xl border-2 border-slate-800 dark:border-slate-300 bg-white dark:bg-slate-900 font-bold text-sm hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors"
+          className="inline-flex items-center gap-2 self-start px-4 py-2.5 min-h-[48px] nb-btn nb-btn-paper font-bold text-sm"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to Interview
         </button>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-100 dark:bg-orange-950/60 border border-orange-300 dark:border-orange-700 text-xs font-bold text-orange-800 dark:text-orange-200">
+          <div className="nb-tag bg-[#E9A820] text-[#1C1B19] py-1 px-3">
             <MessageSquareText className="w-3.5 h-3.5" />
             {unlockedCount} / {REAL_LIFE_SCENARIOS.length} Passed (2★+) · {threeStarCount} Mastered (3★) · {completedCount} Played
           </div>
           {winStreak > 0 && (
-            <div className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black">
+            <div className="nb-tag bg-[#D9432F] text-[#FFFDF8] py-1 px-3">
               <Flame className="w-3.5 h-3.5 fill-current" /> Streak: {winStreak} {winStreak % 3 === 2 ? '(1 win to Hat-Trick!)' : ''}
             </div>
           )}
@@ -300,160 +297,53 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
       </div>
 
       <div className="space-y-1.5">
-        <p className="text-xs font-bold uppercase tracking-widest text-orange-600 dark:text-orange-400">
-          Real-Life Talk · Challenge Mode Only
+        <p className="font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--nb-ink-soft)]">
+          Real-Life Talk · Winding Bus Route
         </p>
-        <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight">
-          Master 20 Everyday Places — Real Talk, Zero Hints
+        <h1 className="font-display font-extrabold text-3xl sm:text-4xl tracking-tight">
+          20 Everyday Town Stops
         </h1>
-        <p className="text-slate-600 dark:text-slate-400 max-w-2xl">
-          Every place plays in <strong>Challenge Mode</strong> with natural replies, no mid-talk hints, and feedback at the end. Earn <strong>2 stars</strong> (65%+ score) to unlock the next place!
+        <p className="text-[var(--nb-ink-soft)] max-w-2xl">
+          Every stop plays in <strong>Challenge Mode</strong> with natural replies, no mid-talk hints, and feedback at the end. Earn <strong>2 stars</strong> (65%+ score) to punch your ticket and unlock the next stop.
           {isAdmin && (
-            <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200 text-xs font-extrabold">
+            <span className="ml-2 nb-tag bg-[#3D7EA6] text-[#FFFDF8]">
               Admin Override Active
             </span>
           )}
         </p>
       </div>
 
-      {/* Highlighted Recommended Scene */}
+      {/* Highlighted Recommended Scene (flat notebook card, zero gradients) */}
       <button
         type="button"
         onClick={() => onSelectScenario(recommended)}
-        className="w-full text-left rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-orange-500 via-amber-500 to-teal-600 text-white border-2 border-slate-900 shadow-[4px_4px_0_#0f172a] hover:translate-y-[-2px] transition-transform flex flex-col sm:flex-row items-center gap-5"
+        className="w-full text-left p-5 sm:p-6 bg-[#D9432F] text-[#FFFDF8] border-2 border-[var(--pop-border)] rounded-[6px] shadow-[4px_4px_0_var(--pop-border)] hover:-translate-y-0.5 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition-[transform,box-shadow] flex flex-col sm:flex-row items-center gap-5 cursor-pointer"
       >
-        <div className="shrink-0 bg-white/15 rounded-2xl p-2 backdrop-blur-xs">
+        <div className="shrink-0 bg-[#FFFDF8] border-2 border-[#1C1B19] rounded-[6px] p-1.5">
           <SideCharacterAvatar id={recommended.npcId} className="w-24 h-28" />
         </div>
         <div className="flex-1 text-center sm:text-left space-y-1.5">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold uppercase tracking-wider">
+          <span className="nb-tag bg-[#E9A820] text-[#1C1B19]">
             <Sparkles className="w-3.5 h-3.5" /> Recommended for {level}
           </span>
-          <h2 className="font-display font-bold text-2xl sm:text-3xl">{recommended.title}</h2>
-          <p className="text-sm text-white/90">{recommended.subtitle}</p>
-          <p className="text-xs font-semibold text-amber-100">
-            Meet {recommended.npcName} · {recommended.tasks.length} goals · Earn “{recommended.badgeName}”
+          <h2 className="font-display font-extrabold text-2xl sm:text-3xl">{recommended.title}</h2>
+          <p className="text-sm text-[#FFFDF8]/92">{recommended.subtitle}</p>
+          <p className="text-xs font-mono-num font-bold text-[#F6E7C5]">
+            Meet {recommended.npcName} · {recommended.tasks.length} goals · Badge: {recommended.badgeName}
           </p>
         </div>
-        <div className="shrink-0 px-5 py-3 rounded-2xl bg-white text-slate-900 font-extrabold text-sm shadow-[3px_3px_0_#0f172a]">
-          Enter Place →
+        <div className="shrink-0 px-5 py-3 bg-[#FFFDF8] text-[#1C1B19] border-2 border-[#1C1B19] rounded-[5px] font-extrabold text-sm shadow-[3px_3px_0_#1C1B19]">
+          Enter Stop →
         </div>
       </button>
 
-      {/* Progressive Unlock Levels 1-5 */}
-      <div className="space-y-8">
-        {tiers.map((tier) => {
-          const req = TIER_REQUIREMENTS[tier];
-          const scenesInTier = ordered.filter((s) => getScenarioDetails(s).tier === tier);
-          if (!scenesInTier.length) return null;
-          const sampleUnlock = getScenarioUnlockStatus(scenesInTier[0], progress.completed, userXp, isAdmin);
-          return (
-            <section key={tier} className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b-2 border-slate-200 dark:border-slate-800">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={`w-8 h-8 rounded-xl border-2 border-slate-900 flex items-center justify-center font-display font-bold text-sm ${
-                      sampleUnlock.unlocked ? 'bg-emerald-400 text-slate-950' : 'bg-amber-200 text-slate-900'
-                    }`}
-                  >
-                    {tier}
-                  </span>
-                  <div>
-                    <h2 className="font-display font-bold text-xl leading-tight">
-                      Stage {tier}: {req.title}
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
-                      {sampleUnlock.unlocked
-                        ? isAdmin && tier > 1
-                          ? 'Unlocked via Admin Only Access'
-                          : 'Earn 2 stars on each place to unlock the next'
-                        : sampleUnlock.reason}
-                    </p>
-                  </div>
-                </div>
-                {!sampleUnlock.unlocked && (
-                  <div className="w-32 h-2.5 rounded-full bg-amber-100 dark:bg-amber-950 border border-amber-300 dark:border-amber-700 overflow-hidden">
-                    <div
-                      className="h-full bg-amber-500 rounded-full"
-                      style={{ width: `${Math.max(8, sampleUnlock.progressPct)}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {scenesInTier.map((scene) => {
-                  const done = progress.completed[scene.id];
-                  const stars = getStoredEntryStars(done);
-                  const unlock = getScenarioUnlockStatus(scene, progress.completed, userXp, isAdmin);
-                  const details = getScenarioDetails(scene);
-                  return (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      onClick={() => onSelectScenario(scene)}
-                      className={`group rounded-3xl p-4 text-left border-2 transition-all hover:translate-y-[-2px] flex flex-col gap-2.5 relative ${
-                        unlock.unlocked
-                          ? scene.id === recommended.id
-                            ? 'bg-white dark:bg-slate-900 border-orange-500 shadow-[4px_4px_0_#ea580c]'
-                            : 'bg-white dark:bg-slate-900 border-slate-800 dark:border-slate-700 shadow-[4px_4px_0_#1e293b]'
-                          : 'bg-slate-50/90 dark:bg-slate-900/70 border-amber-400/80 dark:border-amber-700/80 shadow-[3px_3px_0_#d97706]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div
-                          className={`rounded-2xl p-1 border border-slate-200 dark:border-slate-700 ${
-                            unlock.unlocked ? '' : 'opacity-70 grayscale-[35%]'
-                          }`}
-                          style={{ background: `linear-gradient(180deg, ${scene.skyTop}, ${scene.skyBottom})` }}
-                        >
-                          <SideCharacterAvatar id={scene.npcId} className="w-16 h-20" />
-                        </div>
-                        <div className="flex flex-col items-end gap-1.5">
-                          <SceneBadgeSvg scene={scene} size={42} />
-                          <StarRow count={stars} size={13} />
-                          {done ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
-                              <CheckCircle2 className="w-3 h-3" /> {done.bestScore}%
-                            </span>
-                          ) : !unlock.unlocked ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-900 dark:text-amber-200 bg-amber-200/80 dark:bg-amber-950 px-2 py-0.5 rounded-full">
-                              <Lock className="w-3 h-3" /> 2★ Locked
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300">
-                              #{unlock.orderIndex} Open
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex-1 space-y-0.5">
-                        <h3 className="font-display font-bold text-base leading-tight">
-                          {unlock.orderIndex}. {scene.title}
-                        </h3>
-                        <p className="text-[11px] font-semibold text-orange-600 dark:text-orange-400">
-                          with {scene.npcName} · {details.difficulty}
-                        </p>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug line-clamp-2">
-                          {unlock.unlocked ? scene.subtitle : unlock.reason}
-                        </p>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                        <span>{unlock.unlocked ? `~${details.estimatedMinutes} min` : 'Need 3★ before'}</span>
-                        <span className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-300 group-hover:underline truncate">
-                          <Award className="w-3 h-3 shrink-0" /> {scene.badgeName}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+      {/* Winding Bus-Route Journey Map across 5 towns & 20 stops (exact unlock logic preserved) */}
+      <BusRouteMap
+        completedMap={progress.completed}
+        userXp={userXp}
+        isAdmin={isAdmin}
+        onStartScenario={onSelectScenario}
+      />
     </div>
   );
 }

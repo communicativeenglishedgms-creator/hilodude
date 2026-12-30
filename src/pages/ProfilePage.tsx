@@ -54,6 +54,8 @@ export function ProfilePage() {
     medals,
     prefs,
     settings,
+    liteMode,
+    toggleLiteMode,
     setUser,
     setPrefs,
     setActiveReport,
@@ -318,6 +320,14 @@ export function ProfilePage() {
             >
               <Compass className="w-4 h-4" />
               Show tour again
+            </button>
+            <button
+              type="button"
+              onClick={toggleLiteMode}
+              aria-pressed={liteMode}
+              className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-sm font-bold whitespace-nowrap"
+            >
+              Lite Mode: {liteMode ? 'ON' : 'OFF'}
             </button>
             <button
               onClick={() => void logout()}

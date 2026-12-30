@@ -104,6 +104,8 @@ interface AppState {
   grammarFixTopic: string | null;
 
   theme: 'light' | 'dark';
+  worldMode: 'talk' | 'interview' | 'vocab' | 'tamil';
+  liteMode: boolean;
   reducedMotion: boolean;
   inScenario: boolean;
   scenePlayerOpen: boolean;
@@ -129,6 +131,9 @@ interface AppState {
   setRoute: (route: AppRoute) => void;
   setTheme: (theme: 'light' | 'dark') => void;
   toggleTheme: () => void;
+  setWorldMode: (mode: 'talk' | 'interview' | 'vocab' | 'tamil') => void;
+  setLiteMode: (v: boolean) => void;
+  toggleLiteMode: () => void;
   setReducedMotion: (v: boolean) => void;
   setInScenario: (v: boolean) => void;
   setScenePlayerOpen: (v: boolean) => void;
@@ -199,6 +204,29 @@ function applyThemeDom(theme: 'light' | 'dark'): void {
   }
 }
 
+function readWorldMode(): 'talk' | 'interview' | 'vocab' | 'tamil' {
+  try {
+    const saved = localStorage.getItem('hilodude_world_mode_v1');
+    if (saved === 'talk' || saved === 'interview' || saved === 'vocab' || saved === 'tamil') {
+      return saved;
+    }
+  } catch {
+    // ignore
+  }
+  return 'talk';
+}
+
+function readLiteMode(): boolean {
+  try {
+    const saved = localStorage.getItem('hilodude_lite_mode_v1');
+    if (saved === 'true') return true;
+    if (saved === 'false') return false;
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   authReady: false,
   loading: false,
@@ -229,6 +257,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   grammarFixTopic: null,
 
   theme: readTheme(),
+  worldMode: readWorldMode(),
+  liteMode: readLiteMode(),
   reducedMotion: false,
   inScenario: false,
   scenePlayerOpen: false,
@@ -497,6 +527,34 @@ export const useAppStore = create<AppState>((set, get) => ({
     const next = get().theme === 'light' ? 'dark' : 'light';
     applyThemeDom(next);
     set({ theme: next });
+  },
+
+  setWorldMode: (worldMode) => {
+    try {
+      localStorage.setItem('hilodude_world_mode_v1', worldMode);
+    } catch {
+      // ignore
+    }
+    set({ worldMode });
+  },
+
+  setLiteMode: (liteMode) => {
+    try {
+      localStorage.setItem('hilodude_lite_mode_v1', String(liteMode));
+    } catch {
+      // ignore
+    }
+    set({ liteMode });
+  },
+
+  toggleLiteMode: () => {
+    const next = !get().liteMode;
+    try {
+      localStorage.setItem('hilodude_lite_mode_v1', String(next));
+    } catch {
+      // ignore
+    }
+    set({ liteMode: next });
   },
 
   setReducedMotion: (v) => set({ reducedMotion: v }),

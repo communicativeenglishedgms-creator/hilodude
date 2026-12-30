@@ -6,11 +6,27 @@ const LivingEnglishStudio = lazy(() => import('@/src/components/LivingEnglish/Li
 const LessonLibrary = lazy(() =>
   import('@/src/components/Learn/LessonLibraryView').then((mod) => ({ default: mod.LearnHub }))
 );
+const WordOrderFlip = lazy(() =>
+  import('@/src/components/Features/WordOrderFlip').then((mod) => ({ default: mod.WordOrderFlip }))
+);
+const RescuePhrases = lazy(() =>
+  import('@/src/components/Features/RescuePhrases').then((mod) => ({ default: mod.RescuePhrases }))
+);
+const ToneDial = lazy(() =>
+  import('@/src/components/Features/ToneDial').then((mod) => ({ default: mod.ToneDial }))
+);
+const PauseMap = lazy(() =>
+  import('@/src/components/Features/PauseMap').then((mod) => ({ default: mod.PauseMap }))
+);
 
-export type LearnTabId = 'living' | 'library';
+export type LearnTabId = 'living' | 'flip' | 'rescue' | 'tone' | 'pause' | 'library';
 
 const TABS: Array<{ id: LearnTabId; label: string }> = [
   { id: 'living', label: 'Living English' },
+  { id: 'flip', label: 'Word-Order Flip' },
+  { id: 'rescue', label: 'Rescue Phrases' },
+  { id: 'tone', label: 'Tone Dial' },
+  { id: 'pause', label: 'Pause Map' },
   { id: 'library', label: 'Lesson Library' },
 ];
 
@@ -21,7 +37,16 @@ function readInitialTab(): LearnTabId {
     const raw = window.sessionStorage.getItem(LEARN_TAB_HANDOFF_KEY);
     if (raw) {
       window.sessionStorage.removeItem(LEARN_TAB_HANDOFF_KEY);
-      if (raw === 'living' || raw === 'library') return raw;
+      if (
+        raw === 'living' ||
+        raw === 'flip' ||
+        raw === 'rescue' ||
+        raw === 'tone' ||
+        raw === 'pause' ||
+        raw === 'library'
+      ) {
+        return raw;
+      }
     }
   } catch {
     // ignore storage failures
@@ -32,18 +57,21 @@ function readInitialTab(): LearnTabId {
 export function LearnHub() {
   const [tab, setTab] = useState<LearnTabId>(readInitialTab);
   const reducedMotion = useAppStore((s) => s.reducedMotion);
+  const liteMode = useAppStore((s) => s.liteMode);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [tab]);
 
+  const activeLabel = TABS.find((t) => t.id === tab)?.label || 'Living English';
+
   return (
     <div className="w-full max-w-[1320px] mx-auto space-y-8 pb-16">
-      {/* Minimal underline tab bar — zero icon boxes, zero emojis */}
+      {/* Notebook tab strip — horizontally scrollable on narrow phones, flat 2px ink rule */}
       <nav
         role="tablist"
         aria-label="Learn sections"
-        className="flex items-center gap-6 border-b border-slate-200 dark:border-slate-800"
+        className="flex items-center gap-5 overflow-x-auto border-b-2 border-[var(--pop-border)] pb-px"
       >
         {TABS.map(({ id, label }) => {
           const active = tab === id;
@@ -54,18 +82,18 @@ export function LearnHub() {
               role="tab"
               aria-selected={active}
               onClick={() => setTab(id)}
-              className={`relative min-h-[44px] py-3 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${
+              className={`relative min-h-[46px] py-3 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 active
-                  ? 'text-slate-900 dark:text-white'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  ? 'text-[var(--nb-ink)]'
+                  : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
               }`}
             >
               <span>{label}</span>
               {active && (
                 <motion.span
                   layoutId="learn-active-tab-line"
-                  transition={reducedMotion ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute inset-x-0 -bottom-px h-0.5 bg-blue-700 dark:bg-blue-400"
+                  transition={reducedMotion || liteMode ? { duration: 0 } : { duration: 0.2 }}
+                  className="absolute inset-x-0 -bottom-[2px] h-[4px] bg-[#D9432F] dark:bg-[#EC6956]"
                 />
               )}
             </button>
@@ -73,18 +101,23 @@ export function LearnHub() {
         })}
       </nav>
 
-      {/* Lazy-loaded Learn panel */}
+      {/* Lazy-loaded code-split activity */}
       <Suspense
         fallback={
           <div className="py-16 flex flex-col items-center justify-center gap-3" role="status" aria-live="polite">
-            <div className="w-6 h-6 border-2 border-blue-700 dark:border-blue-400 border-t-transparent rounded-full animate-spin" />
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Loading {tab === 'living' ? 'Living English' : 'Lesson Library'}...
+            <div className="w-6 h-6 border-2 border-[#D9432F] border-t-transparent rounded-full animate-spin" />
+            <p className="font-mono-num text-sm text-[var(--nb-ink-soft)]">
+              Opening {activeLabel}...
             </p>
           </div>
         }
       >
-        {tab === 'living' ? <LivingEnglishStudio /> : <LessonLibrary />}
+        {tab === 'living' && <LivingEnglishStudio />}
+        {tab === 'flip' && <WordOrderFlip />}
+        {tab === 'rescue' && <RescuePhrases />}
+        {tab === 'tone' && <ToneDial />}
+        {tab === 'pause' && <PauseMap />}
+        {tab === 'library' && <LessonLibrary />}
       </Suspense>
     </div>
   );
