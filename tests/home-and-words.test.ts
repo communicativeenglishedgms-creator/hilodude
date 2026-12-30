@@ -59,27 +59,28 @@ assert.equal(fallbackAll.length, 64, 'Must fall back to full list if all words a
 const picked = getIllustratedWordForDate('2026-12-30', ['hilarious']);
 assert.ok(picked && picked.id !== 'hilarious');
 
-// 3. Verify Home page curated gallery order and honest sections
+// 3. Verify Home page live Living English hero, scroll scenes, Word of the Day, real progress, and How it works
 const homeSrc = readRel('src/pages/HomePage.tsx');
 const homeFn = homeSrc.slice(homeSrc.indexOf('export function HomePage'));
 const jsxBody = homeFn.slice(homeFn.indexOf('return ('));
 const orderIndices = [
-  jsxBody.indexOf('<HeroBuddyBackdrop'),
-  jsxBody.indexOf('ariaLabel="Main activities"'),
+  jsxBody.indexOf('<HeroTimeSliderDemo'),
+  jsxBody.indexOf('aria-label="Main activities"'),
   jsxBody.indexOf('<WordOfTheDayCard'),
-  jsxBody.indexOf("Today's plan"),
-  jsxBody.indexOf('<StreakFlameArt'),
-  jsxBody.indexOf('About this project'),
+  jsxBody.indexOf('ariaLabel="Your progress"'),
+  jsxBody.indexOf('ariaLabel="How it works"'),
 ];
-assert.ok(orderIndices.every((i) => i > -1), 'All 6 gallery Home sections must exist');
+assert.ok(orderIndices.every((i) => i > -1), 'All 5 Home sections must exist');
 for (let i = 1; i < orderIndices.length; i++) {
   assert.ok(orderIndices[i] > orderIndices[i - 1], `Home section order wrong at index ${i}`);
 }
 for (const token of [
   '5 animal interviewers',
   'BadgeArtwork',
-  'WavingHandBadge',
-  'About this project',
+  'HeroTimeSliderDemo',
+  'Living English',
+  'Real-Life Missions',
+  'How it works',
   'IntersectionObserver',
 ]) {
   assert.ok(homeSrc.includes(token), `HomePage missing required element: ${token}`);

@@ -3,58 +3,51 @@
 
 @layer base {
   :root {
-    --font-display: "Baloo 2", "Fredoka", ui-rounded, system-ui, sans-serif;
-    --font-body: "Nunito", "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "DM Sans", ui-sans-serif, system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+    --hd-accent: #1d4ed8;
+    --hd-accent-hover: #1e40af;
+    --hd-ink: #111827;
+    --hd-paper: #fafaf8;
+    --hd-surface: #ffffff;
+    --hd-rule: #e5e7eb;
     --pop-border: #1e293b;
-    --pop-shadow: 4px 4px 0 #1e293b;
-    --pop-shadow-sm: 2px 2px 0 #1e293b;
-    --pop-radius: 24px;
-    --world-accent: #4f46e5;
-    --world-bg: #f6f8fc;
+    --pop-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    --pop-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --pop-radius: 18px;
+    --world-accent: #1d4ed8;
+    --world-bg: #fafaf8;
   }
 
   .dark {
-    --pop-border: #475569;
-    --pop-shadow: 4px 4px 0 #020617;
-    --pop-shadow-sm: 2px 2px 0 #020617;
-    --world-bg: #0b1120;
+    --hd-accent: #60a5fa;
+    --hd-accent-hover: #3b82f6;
+    --hd-ink: #f3f4f6;
+    --hd-paper: #0b0f17;
+    --hd-surface: #111827;
+    --hd-rule: #1f2937;
+    --pop-border: #334155;
+    --pop-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --pop-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --world-bg: #0b0f17;
   }
 
-  /* Automatic level skins (Junior = full playful Pop-Craft, School = lighter, College = Executive calm) */
-  [data-skin="junior"] {
-    --font-display: "Baloo 2", "Fredoka", ui-rounded, system-ui, sans-serif;
-    --pop-radius: 28px;
-    --pop-shadow: 5px 5px 0 #1e293b;
-  }
-  [data-skin="school"] {
-    --font-display: "Fredoka", "Baloo 2", ui-rounded, system-ui, sans-serif;
-    --pop-radius: 22px;
-    --pop-shadow: 3px 3px 0 #1e293b;
-  }
+  /* Keep skin attributes wired while preserving the unified two-typeface identity */
+  [data-skin="junior"],
+  [data-skin="school"],
   [data-skin="college"] {
-    --font-display: "Nunito", "Inter", ui-sans-serif, system-ui, sans-serif;
-    --pop-radius: 16px;
-    --pop-shadow: 2px 3px 0 rgba(15, 23, 42, 0.35);
-    --world-accent: #1e3a8a;
+    --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+    --world-accent: #1d4ed8;
   }
 
-  /* Area color worlds */
-  [data-world="interview"], [data-world="interview-live"], [data-world="report"] {
-    --world-accent: #1e3a8a;
-    --world-gold: #f59e0b;
-  }
-  [data-world="practice"], [data-world="grammar-fix"] {
-    --world-accent: #0d9488;
-    --world-gold: #84cc16;
-  }
-  [data-world="progress"] {
-    --world-accent: #7c3aed;
-    --world-gold: #fb7185;
-  }
-  [data-world="profile"] {
-    --world-accent: #ea580c;
-    --world-gold: #facc15;
+  /* Area world accent tokens kept calm and unified */
+  [data-world="interview"], [data-world="interview-live"], [data-world="report"],
+  [data-world="practice"], [data-world="grammar-fix"],
+  [data-world="progress"], [data-world="profile"], [data-world="learn"] {
+    --world-accent: #1d4ed8;
+    --world-gold: #b45309;
   }
 
   html {
@@ -64,32 +57,24 @@
   }
 
   body {
-    @apply text-slate-900 dark:text-slate-100 antialiased selection:bg-amber-200 dark:selection:bg-indigo-800;
-    font-size: 17px;
-    line-height: 1.55;
-    background-color: #fdf7ff;
+    @apply text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-100 dark:selection:bg-blue-900;
+    font-size: 16px;
+    line-height: 1.6;
+    background-color: #fafaf8;
     background-image:
-      radial-gradient(rgba(30, 41, 59, 0.045) 1px, transparent 0),
-      linear-gradient(
-        125deg,
-        #ffe7f0 0%,
-        #e8e5ff 18%,
-        #dcf4ff 38%,
-        #e6ffe9 58%,
-        #fff7cf 78%,
-        #ffead9 100%
-      );
-    background-size: 20px 20px, 100% 100%;
+      radial-gradient(ellipse 90% 420px at 50% -6%, rgba(29, 78, 216, 0.085), transparent 72%),
+      radial-gradient(ellipse 60% 340px at 88% 4%, rgba(14, 116, 144, 0.05), transparent 70%),
+      linear-gradient(180deg, #fafaf8 0%, #f5f5f2 100%);
     background-attachment: fixed;
-    transition: background-color 1500ms ease-in-out, color 900ms ease-in-out;
+    transition: background-color 350ms ease, color 250ms ease;
   }
 
   .dark body {
-    background-color: #0b1120;
+    background-color: #0b0f17;
     background-image:
-      radial-gradient(rgba(248, 250, 252, 0.03) 1px, transparent 0),
-      linear-gradient(135deg, #0b1120 0%, #111827 55%, #171330 100%);
-    background-size: 20px 20px, 100% 100%;
+      radial-gradient(ellipse 90% 440px at 50% -8%, rgba(59, 130, 246, 0.14), transparent 70%),
+      radial-gradient(ellipse 55% 320px at 86% 6%, rgba(29, 78, 216, 0.09), transparent 68%),
+      linear-gradient(180deg, #0b0f17 0%, #0f1522 100%);
     background-attachment: fixed;
   }
 

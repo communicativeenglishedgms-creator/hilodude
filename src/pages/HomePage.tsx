@@ -3,37 +3,28 @@ import {
   ArrowRight,
   ArrowUpRight,
   Briefcase,
-  Check,
   Play,
   Store,
   X,
 } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
 import { BADGES, resolveBadgeId } from '@/src/constants/badges';
-import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
 import { BadgeArtwork } from '@/src/components/Badges/BadgeArtwork';
 import { WordOfTheDayCard } from '@/src/components/WordOfTheDay/WordOfTheDayCard';
+import { HeroTimeSliderDemo } from '@/src/components/LivingEnglish/HeroTimeSliderDemo';
+import { PlaceItScene } from '@/src/components/LivingEnglish/LivingEnglishScenes';
 import {
   CinemaTileArt,
-  HeroBuddyBackdrop,
-  LearnTileArt,
-  MissionPracticeIcon,
-  MissionSpeakIcon,
-  MissionWordIcon,
-  PracticeTileArt,
-  ProgressTileArt,
   SpeakTileArt,
   StreakFlameArt,
-  WavingHandBadge,
 } from '@/src/components/Home/HomeArtwork';
-import { SpeechService } from '@/src/services/SpeechService';
-import { todayISO } from '@/src/utils/helpers';
+import { LEARN_TAB_HANDOFF_KEY, type LearnTabId } from '@/src/components/Learn/LearnHub';
 
 /**
- * Lightweight scroll-reveal wrapper using compositor-only transform & opacity.
+ * Calm scroll-reveal wrapper using compositor-only transform & opacity.
  * Immediately visible when reduced motion is enabled or IntersectionObserver is absent.
  */
-function GallerySection({
+function ScrollScene({
   children,
   reducedMotion,
   className = '',
@@ -65,8 +56,7 @@ function GallerySection({
       { threshold: 0.08, rootMargin: '0px 0px -30px 0px' }
     );
     observer.observe(node);
-    // Safety timer so content is never trapped invisible
-    const safety = window.setTimeout(() => setVisible(true), 600);
+    const safety = window.setTimeout(() => setVisible(true), 500);
     return () => {
       observer.disconnect();
       window.clearTimeout(safety);
@@ -90,45 +80,25 @@ function GallerySection({
 }
 
 /**
- * Curated motion-design gallery Home page:
- * 1. Hero — confident typography, clear purpose line, waving buddy stage, single primary CTA
- * 2. Live feature showcase — large bento cards with finished SVG previews
- * 3. Word of the Day — illustrated daily card
- * 4. Today's plan — 3 live-tracked steps
- * 5. Progress — real streak, level, XP, and next badge (no invented stats)
- * 6. About this project — skills covered and how it works
+ * Editorial Home page:
+ * 1. Hero — live draggable Living English Time Slider demo + plain headline + single primary CTA
+ * 2. Feature scroll scenes — Living English, Real-Life Missions, Speak, Cinema
+ * 3. Word of the Day — clear illustrated daily word
+ * 4. Progress — real streak, level, XP, and next badge (no invented numbers)
+ * 5. How it works — 3 plain steps
  */
 export function HomePage() {
   const {
     user,
     resumableInterview,
-    settings,
-    prefs,
     reducedMotion,
-    learnedWords,
-    attempts,
-    reports,
     setRoute,
     setActiveSetup,
     setInterviewStartPhase,
   } = useAppStore();
 
   const [speakOpen, setSpeakOpen] = useState(false);
-
-  const today = todayISO();
-
-  const missionWordDone = useMemo(
-    () => learnedWords.some((w) => w.dateKey === today),
-    [learnedWords, today]
-  );
-  const missionPracticeDone = useMemo(
-    () => attempts.some((a) => (a.completedAt || '').startsWith(today)),
-    [attempts, today]
-  );
-  const missionSpeakDone = useMemo(
-    () => reports.some((r) => (r.createdAt || '').startsWith(today)),
-    [reports, today]
-  );
+  const [previewPrep, setPreviewPrep] = useState<'in' | 'on' | 'under' | 'behind'>('on');
 
   const nextBadge = useMemo(() => {
     const owned = new Set((user?.badges || []).map(resolveBadgeId));
@@ -137,25 +107,28 @@ export function HomePage() {
 
   if (!user) return null;
 
-  const doneCount = [missionWordDone, missionPracticeDone, missionSpeakDone].filter(Boolean).length;
-
-  function handlePrimaryStart() {
-    if (resumableInterview) {
-      setActiveSetup({
-        topicType: resumableInterview.topicType,
-        subject: (resumableInterview.subject || undefined) as never,
-        questionLimit: resumableInterview.questionLimit,
-        cameraEnabled: false,
-        audioOnly: true,
-        typedMode: false,
-        judgeId: resumableInterview.judgeId,
-        resumeInterview: resumableInterview,
-      });
-      setRoute('interview-live');
-      return;
+  function openLearnTab(tab: LearnTabId) {
+    try {
+      window.sessionStorage.setItem(LEARN_TAB_HANDOFF_KEY, tab);
+    } catch {
+      // ignore storage issues
     }
-    setInterviewStartPhase('setup');
-    setRoute('interview');
+    setRoute('learn');
+  }
+
+  function handleResumeInterview() {
+    if (!resumableInterview) return;
+    setActiveSetup({
+      topicType: resumableInterview.topicType,
+      subject: (resumableInterview.subject || undefined) as never,
+      questionLimit: resumableInterview.questionLimit,
+      cameraEnabled: false,
+      audioOnly: true,
+      typedMode: false,
+      judgeId: resumableInterview.judgeId,
+      resumeInterview: resumableInterview,
+    });
+    setRoute('interview-live');
   }
 
   function openInterview() {
@@ -170,367 +143,301 @@ export function HomePage() {
     setRoute('interview');
   }
 
-  function scrollToWordOfTheDay() {
-    document
-      .getElementById('home-word-of-day')
-      ?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
-  }
-
-  const featuredPrimary = [
-    {
-      id: 'speak',
-      title: 'Speak',
-      meta: '5 interviewers · Voice & camera',
-      hook: 'Practice realistic interviews and everyday conversations with feedback grounded in what you actually said.',
-      art: <SpeakTileArt reducedMotion={reducedMotion} />,
-      span: 'lg:col-span-7',
-      onClick: () => setSpeakOpen(true),
-    },
-    {
-      id: 'cinema',
-      title: 'Cinema',
-      meta: '3 modes · Fill, Hints & Listen',
-      hook: 'Train listening and typing accuracy line by line with real movie dialogue and progressive dictation modes.',
-      art: <CinemaTileArt reducedMotion={reducedMotion} />,
-      span: 'lg:col-span-5',
-      onClick: () => setRoute('scene-typing'),
-    },
-  ];
-
-  const featuredSecondary = [
-    {
-      id: 'learn',
-      title: 'Learn',
-      meta: 'Grammar & structure',
-      hook: 'Clear visual explanations that turn tricky English rules into everyday habits.',
-      art: <LearnTileArt reducedMotion={reducedMotion} />,
-      onClick: () => setRoute('learn'),
-    },
-    {
-      id: 'practice',
-      title: 'Practice',
-      meta: 'Quizzes & drills',
-      hook: 'Short focused rounds designed to reinforce speed, recall, and sentence clarity.',
-      art: <PracticeTileArt reducedMotion={reducedMotion} />,
-      onClick: () => setRoute('practice'),
-    },
-    {
-      id: 'progress',
-      title: 'Progress',
-      meta: 'Scores & reports',
-      hook: 'Review past interview transcripts, accuracy trends, and earned milestones.',
-      art: <ProgressTileArt reducedMotion={reducedMotion} />,
-      onClick: () => setRoute('progress'),
-    },
-  ];
-
-  const planSteps = [
-    {
-      id: 'word',
-      label: 'Learn today’s word',
-      detail: 'Listen, check meaning, and save',
-      done: missionWordDone,
-      icon: <MissionWordIcon />,
-      onClick: scrollToWordOfTheDay,
-    },
-    {
-      id: 'practice',
-      label: 'Complete a practice quiz',
-      detail: 'One quick drill to sharpen accuracy',
-      done: missionPracticeDone,
-      icon: <MissionPracticeIcon />,
-      onClick: () => setRoute('practice'),
-    },
-    {
-      id: 'speak',
-      label: 'Finish a speaking round',
-      detail: 'Interview Room or Real-Life Talk',
-      done: missionSpeakDone,
-      icon: <MissionSpeakIcon />,
-      onClick: () => setSpeakOpen(true),
-    },
-  ];
-
-  const skillsCovered = [
-    {
-      title: 'Speaking & Pronunciation',
-      desc: 'Voice-first interview rounds across HR, college, job, teamwork, and debate topics.',
-    },
-    {
-      title: 'Active Listening',
-      desc: 'Replayable movie dictation across three difficulty modes without guessing from hints.',
-    },
-    {
-      title: 'Grammar & Structure',
-      desc: 'Structured visual lessons paired with interactive correction exercises.',
-    },
-    {
-      title: 'Everyday Vocabulary',
-      desc: 'Curated daily words with clear illustrations, Tamil support, and short examples.',
-    },
-  ];
-
-  const howItWorks = [
-    {
-      num: '01.',
-      title: 'Choose a focus',
-      desc: 'Start an interview round, enter the cinema hall, or pick a short grammar lesson.',
-    },
-    {
-      num: '02.',
-      title: 'Respond naturally',
-      desc: 'Speak into your microphone or type your answers with calm, clear prompts.',
-    },
-    {
-      num: '03.',
-      title: 'Review honest feedback',
-      desc: 'See relevance checks, transcripts, accuracy scores, and weak lines worth replaying.',
-    },
-  ];
-
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-10 sm:space-y-12 pb-10">
-      {/* 1. HERO: Curated studio stage with confident typography, clear purpose line & single CTA */}
+    <div className="w-full max-w-6xl mx-auto space-y-16 sm:space-y-20 pb-14">
+      {/* 1. HERO: Live draggable Living English demo right beside clear purpose copy */}
       <section
         aria-label="Welcome"
-        className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-slate-800 bg-[#FAF9F6] dark:bg-slate-900 shadow-sm"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center pt-2 sm:pt-4"
       >
-        <HeroBuddyBackdrop reducedMotion={reducedMotion} />
+        <div className="lg:col-span-5 space-y-5 text-left">
+          <p className="text-xs font-mono-num font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+            HILO DUDE · Welcome back, {user.displayName}
+          </p>
 
-        <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 items-center gap-6 px-6 py-8 sm:px-10 sm:py-11">
-          <div className="md:col-span-8 space-y-4 text-center md:text-left">
-            <p className="text-xs sm:text-sm font-semibold tracking-wide text-indigo-700 dark:text-indigo-300">
-              English Fluency Studio
-            </p>
-            <h1 className="font-display font-extrabold text-3xl sm:text-5xl lg:text-[3.25rem] tracking-tight leading-[1.08] text-slate-900 dark:text-white">
-              Hi, {user.displayName}.
-            </h1>
-            <p className="text-base sm:text-lg text-slate-700 dark:text-slate-300 max-w-xl mx-auto md:mx-0 leading-relaxed">
-              {resumableInterview
-                ? 'Your previous speaking session is ready whenever you want to continue.'
-                : 'Practical English speaking, listening, and grammar — built for daily fluency.'}
-            </p>
+          <h1 className="font-display font-bold text-4xl sm:text-5xl tracking-tight leading-[1.06] text-slate-900 dark:text-white">
+            See how English works before you speak it.
+          </h1>
 
-            <div className="pt-2 flex flex-col sm:flex-row items-center md:items-start gap-3 justify-center md:justify-start">
+          <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg">
+            Drag a sentence in time, read real everyday documents, speak with five interviewers, and practise movie lines at your own pace.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => openLearnTab('living')}
+              className="min-h-[50px] px-7 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white font-display font-bold text-base inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>Open Living English</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            {resumableInterview ? (
               <button
                 type="button"
-                onClick={handlePrimaryStart}
-                className="w-full sm:w-auto min-h-[52px] px-8 py-3 rounded-xl bg-slate-900 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 active:scale-[0.99] text-white font-display font-bold text-lg inline-flex items-center justify-center gap-2.5 transition-[background-color,transform] duration-200 whitespace-nowrap cursor-pointer"
+                onClick={handleResumeInterview}
+                className="min-h-[50px] px-5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-sm font-semibold inline-flex items-center gap-2 hover:border-blue-600 transition-colors cursor-pointer whitespace-nowrap"
               >
-                {resumableInterview ? <Play className="w-5 h-5 fill-current" /> : <ArrowRight className="w-5 h-5" />}
-                <span>{resumableInterview ? 'Continue session' : 'Start speaking'}</span>
+                <Play className="w-4 h-4 fill-current" />
+                <span>Resume interview</span>
               </button>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openLearnTab('missions')}
+                className="min-h-[50px] px-4 text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+              >
+                Try Real-Life Missions
+              </button>
+            )}
           </div>
+        </div>
 
-          <div className="md:col-span-4 flex items-center justify-center">
-            <div className="relative">
-              <div className={reducedMotion ? '' : 'buddy-float'}>
-                <BuddyAvatar
-                  buddyId={user.buddyId}
-                  size="lg"
-                  accessory={String(prefs?.buddyAccessory || 'none')}
-                  customBuddies={settings.customBuddies}
-                  onTap={() => SpeechService.speak(`Hi ${user.displayName}! Ready to practice?`, { rate: 0.96 })}
-                />
-              </div>
-              <div className="absolute -top-2 -right-3 pointer-events-none">
-                <WavingHandBadge reducedMotion={reducedMotion} />
-              </div>
-            </div>
-          </div>
+        <div className="lg:col-span-7">
+          <HeroTimeSliderDemo />
         </div>
       </section>
 
-      {/* 2. LIVE FEATURE SHOWCASE: Curated gallery bento grid with finished SVG previews */}
-      <GallerySection reducedMotion={reducedMotion} ariaLabel="Main activities" className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <h2 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-slate-900 dark:text-white">
-            Practice gallery
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Choose a studio room to begin
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {featuredPrimary.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={item.onClick}
-              className={`${item.span} group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 overflow-hidden transition-[border-color,transform] duration-200 hover:-translate-y-0.5 flex flex-col cursor-pointer`}
-            >
-              <div className="w-full aspect-[16/9] overflow-hidden border-b border-slate-100 dark:border-slate-800">
-                <div className={`w-full h-full ${reducedMotion ? '' : 'transition-transform duration-300 group-hover:scale-[1.025]'}`}>
-                  {item.art}
-                </div>
-              </div>
-              <div className="p-5 sm:p-6 flex flex-col gap-1.5 flex-1">
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="font-display font-bold text-xl sm:text-2xl text-slate-900 dark:text-white">
-                    {item.title}
-                  </h3>
-                  <ArrowUpRight className="w-5 h-5 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors shrink-0" />
-                </div>
-                <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
-                  {item.meta}
-                </p>
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed pt-0.5">
-                  {item.hook}
-                </p>
-              </div>
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {featuredSecondary.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={item.onClick}
-              className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 overflow-hidden transition-[border-color,transform] duration-200 hover:-translate-y-0.5 flex flex-col cursor-pointer"
-            >
-              <div className="w-full aspect-[14/9] overflow-hidden border-b border-slate-100 dark:border-slate-800">
-                <div className={`w-full h-full ${reducedMotion ? '' : 'transition-transform duration-300 group-hover:scale-[1.03]'}`}>
-                  {item.art}
-                </div>
-              </div>
-              <div className="p-5 flex flex-col gap-1 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display font-bold text-lg sm:text-xl text-slate-900 dark:text-white">
-                    {item.title}
-                  </h3>
-                  <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors shrink-0" />
-                </div>
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  {item.meta}
-                </p>
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-snug pt-0.5">
-                  {item.hook}
-                </p>
-              </div>
-            </button>
-          ))}
-        </div>
-      </GallerySection>
-
-      {/* 3. WORD OF THE DAY (illustrated card) */}
-      <GallerySection reducedMotion={reducedMotion} id="home-word-of-day" ariaLabel="Word of the day">
-        <WordOfTheDayCard compact />
-      </GallerySection>
-
-      {/* 4. TODAY'S PLAN (3 live-tracked steps) */}
-      <GallerySection
-        reducedMotion={reducedMotion}
-        ariaLabel="Today's plan"
-        className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-5"
-      >
-        <div className="flex items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div>
-            <h2 className="font-display font-bold text-2xl text-slate-900 dark:text-white">
-              Today&apos;s plan
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-              Three small steps to keep momentum steady
-            </p>
+      {/* 2. FEATURE SCROLL SCENES */}
+      <div aria-label="Main activities" className="space-y-16 sm:space-y-24">
+        {/* Scene A: Living English (interactive teaser) */}
+        <ScrollScene
+          reducedMotion={reducedMotion}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-slate-200 dark:border-slate-800 pt-12"
+        >
+          <div className="lg:col-span-6 space-y-3 order-2 lg:order-1">
+            <PlaceItScene preposition={previewPrep} reducedMotion={reducedMotion} />
+            <div className="flex flex-wrap gap-2 justify-center" role="group" aria-label="Quick preposition preview">
+              {(['in', 'on', 'under', 'behind'] as const).map((pos) => (
+                <button
+                  key={pos}
+                  type="button"
+                  onClick={() => setPreviewPrep(pos)}
+                  className={`min-h-[38px] px-3.5 rounded-lg border text-xs font-mono-num font-semibold uppercase transition-colors cursor-pointer ${
+                    previewPrep === pos
+                      ? 'border-blue-700 bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-400'
+                  }`}
+                >
+                  {pos}
+                </button>
+              ))}
+            </div>
           </div>
-          <span className="font-mono-num text-sm font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
-            {doneCount} / 3 completed
-          </span>
-        </div>
 
-        <div className="divide-y divide-slate-200 dark:divide-slate-800">
-          {planSteps.map((step) => (
+          <div className="lg:col-span-6 space-y-4 order-1 lg:order-2">
+            <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">
+              01 · Living English
+            </p>
+            <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight text-slate-900 dark:text-white">
+              Grammar you can push, swap, and repair.
+            </h2>
+            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg">
+              Five rule-based labs — Time Slider, Place It, Who Did What, Politeness Dial, and Break and Fix — with spoken audio and Tamil help on every sentence.
+            </p>
             <button
-              key={step.id}
               type="button"
-              onClick={step.onClick}
-              className="w-full min-h-[68px] py-4 flex items-center gap-4 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 -mx-2 px-2 rounded-xl transition-colors cursor-pointer"
+              onClick={() => openLearnTab('living')}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer min-h-[44px]"
             >
-              {step.icon}
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-base text-slate-900 dark:text-white leading-snug">
-                  {step.label}
-                </p>
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-                  {step.detail}
-                </p>
-              </div>
-              <span
-                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 border ${
-                  step.done
-                    ? 'bg-emerald-600 border-emerald-700 text-white'
-                    : 'bg-transparent border-slate-300 dark:border-slate-600 text-transparent'
-                }`}
-                aria-hidden="true"
-              >
-                <Check className="w-4 h-4 stroke-[3]" />
-              </span>
+              Explore all 5 labs
+              <ArrowUpRight className="w-4 h-4" />
             </button>
-          ))}
-        </div>
-      </GallerySection>
+          </div>
+        </ScrollScene>
 
-      {/* 5. PROGRESS (real streak, level, XP, and next badge — zero invented stats) */}
-      <GallerySection reducedMotion={reducedMotion} ariaLabel="Your progress" className="space-y-4">
-        <div className="border-b border-slate-200 dark:border-slate-800 pb-3 flex items-end justify-between gap-3">
-          <h2 className="font-display font-bold text-2xl text-slate-900 dark:text-white">
+        {/* Scene B: Real-Life Missions */}
+        <ScrollScene
+          reducedMotion={reducedMotion}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-slate-200 dark:border-slate-800 pt-12"
+        >
+          <div className="lg:col-span-5 space-y-4">
+            <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">
+              02 · Real-Life Missions
+            </p>
+            <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight text-slate-900 dark:text-white">
+              Read tickets, emails, and labels without guessing.
+            </h2>
+            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              Tap any part of a practice bus ticket, job email, medicine label, bank message, or interview invite to hear it and learn its meaning.
+            </p>
+            <button
+              type="button"
+              onClick={() => openLearnTab('missions')}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer min-h-[44px]"
+            >
+              Open practice documents
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="lg:col-span-7">
+            <div className="rounded-2xl border border-slate-300 dark:border-slate-700 bg-[#FDFCFA] dark:bg-slate-900 overflow-hidden">
+              <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-mono-num text-slate-500 dark:text-slate-400">
+                <span>Practice example · Express Bus Ticket</span>
+                <span>CMBT → Coimbatore</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
+                <div className="p-5 space-y-1">
+                  <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">Departure</p>
+                  <p className="font-display font-bold text-xl text-slate-900 dark:text-white font-mono-num">21:30</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">Arrive 15 mins early</p>
+                </div>
+                <div className="p-5 space-y-1 bg-blue-50/70 dark:bg-blue-950/35">
+                  <p className="text-xs font-mono-num text-blue-700 dark:text-blue-400">Platform</p>
+                  <p className="font-display font-bold text-xl text-blue-900 dark:text-blue-100">Bay B · 4</p>
+                  <p className="text-xs text-blue-800/80 dark:text-blue-200/80">Where you board</p>
+                </div>
+                <div className="p-5 space-y-1">
+                  <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">Seat</p>
+                  <p className="font-display font-bold text-xl text-slate-900 dark:text-white font-mono-num">L12</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">Lower window berth</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </ScrollScene>
+
+        {/* Scene C: Speak */}
+        <ScrollScene
+          reducedMotion={reducedMotion}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-slate-200 dark:border-slate-800 pt-12"
+        >
+          <div className="lg:col-span-7 order-2 lg:order-1">
+            <button
+              type="button"
+              onClick={() => setSpeakOpen(true)}
+              className="group block w-full rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden cursor-pointer hover:border-blue-600 transition-colors"
+              aria-label="Open Speak modes"
+            >
+              <div className={`w-full aspect-[16/9] ${reducedMotion ? '' : 'transition-transform duration-300 group-hover:scale-[1.02]'}`}>
+                <SpeakTileArt reducedMotion={reducedMotion} />
+              </div>
+            </button>
+          </div>
+
+          <div className="lg:col-span-5 space-y-4 order-1 lg:order-2">
+            <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">
+              03 · Speak
+            </p>
+            <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight text-slate-900 dark:text-white">
+              Answer out loud and get honest feedback.
+            </h2>
+            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              Practise HR, college, job, teamwork, and debate rounds with 5 animal interviewers, or step into 20 everyday speaking scenes.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSpeakOpen(true)}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer min-h-[44px]"
+            >
+              Choose a speaking room
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+          </div>
+        </ScrollScene>
+
+        {/* Scene D: Cinema */}
+        <ScrollScene
+          reducedMotion={reducedMotion}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-slate-200 dark:border-slate-800 pt-12"
+        >
+          <div className="lg:col-span-5 space-y-4">
+            <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">
+              04 · Cinema
+            </p>
+            <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight leading-tight text-slate-900 dark:text-white">
+              Train your ear line by line with movie scenes.
+            </h2>
+            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              Choose Fill the Blanks, Full Line with Hints, or Listen and Type. Replay any line slowly and unlock the next scene at 70% accuracy.
+            </p>
+            <button
+              type="button"
+              onClick={() => setRoute('scene-typing')}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer min-h-[44px]"
+            >
+              Enter the cinema hall
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="lg:col-span-7">
+            <button
+              type="button"
+              onClick={() => setRoute('scene-typing')}
+              className="group block w-full rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden cursor-pointer hover:border-blue-600 transition-colors"
+              aria-label="Open Movie Cinema"
+            >
+              <div className={`w-full aspect-[16/10] ${reducedMotion ? '' : 'transition-transform duration-300 group-hover:scale-[1.02]'}`}>
+                <CinemaTileArt reducedMotion={reducedMotion} />
+              </div>
+            </button>
+          </div>
+        </ScrollScene>
+      </div>
+
+      {/* 3. WORD OF THE DAY */}
+      <ScrollScene
+        reducedMotion={reducedMotion}
+        id="home-word-of-day"
+        ariaLabel="Word of the day"
+        className="border-t border-slate-200 dark:border-slate-800 pt-12"
+      >
+        <WordOfTheDayCard compact />
+      </ScrollScene>
+
+      {/* 4. PROGRESS (real account values only — zero invented statistics) */}
+      <ScrollScene
+        reducedMotion={reducedMotion}
+        ariaLabel="Your progress"
+        className="border-t border-slate-200 dark:border-slate-800 pt-12 space-y-5"
+      >
+        <div className="flex items-end justify-between gap-4">
+          <h2 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 dark:text-white">
             Your progress
           </h2>
           <button
             type="button"
             onClick={() => setRoute('progress')}
-            className="text-sm font-semibold text-indigo-700 dark:text-indigo-300 hover:underline whitespace-nowrap cursor-pointer"
+            className="text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
           >
-            View full report
+            View reports
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Streak */}
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex items-center gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden">
+          <div className="p-6 flex items-center gap-4">
             <StreakFlameArt reducedMotion={reducedMotion} active={user.streak > 0} />
             <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Current streak
-              </p>
-              <p className="font-display font-bold text-2xl font-mono-num text-slate-900 dark:text-white leading-tight">
+              <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">Daily streak</p>
+              <p className="font-display font-bold text-2xl font-mono-num text-slate-900 dark:text-white">
                 {user.streak} {user.streak === 1 ? 'day' : 'days'}
-              </p>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                {user.streak > 0 ? 'Active daily practice' : 'Complete a step to begin'}
               </p>
             </div>
           </div>
 
-          {/* Real Level & XP */}
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-center">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Level & experience
-            </p>
-            <p className="font-display font-bold text-2xl font-mono-num text-slate-900 dark:text-white leading-tight mt-0.5">
+          <div className="p-6 flex flex-col justify-center">
+            <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">Level & experience</p>
+            <p className="font-display font-bold text-2xl font-mono-num text-slate-900 dark:text-white">
               Level {user.level}
             </p>
-            <p className="font-mono-num text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+            <p className="text-sm font-mono-num text-slate-600 dark:text-slate-400">
               {user.xp} XP earned
             </p>
           </div>
 
-          {/* Next badge */}
           <button
             type="button"
             onClick={() => setRoute('progress')}
-            className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 p-5 flex items-center gap-4 transition-colors cursor-pointer"
+            className="p-6 flex items-center gap-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
           >
             <div className="shrink-0">
               <BadgeArtwork badge={nextBadge} earned={false} size={52} />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Next badge
-              </p>
+              <p className="text-xs font-mono-num text-slate-500 dark:text-slate-400">Next badge</p>
               <p className="font-display font-bold text-lg text-slate-900 dark:text-white truncate">
                 {nextBadge.name}
               </p>
@@ -540,55 +447,55 @@ export function HomePage() {
             </div>
           </button>
         </div>
-      </GallerySection>
+      </ScrollScene>
 
-      {/* 6. ABOUT THIS PROJECT (skills covered & how it works — strictly honest, zero invented claims) */}
-      <GallerySection
+      {/* 5. HOW IT WORKS (no invented numbers, awards, or testimonials) */}
+      <ScrollScene
         reducedMotion={reducedMotion}
-        ariaLabel="About this project"
-        className="rounded-2xl bg-[#FAF9F6] dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-6 sm:p-9 space-y-8"
+        ariaLabel="How it works"
+        className="border-t border-slate-200 dark:border-slate-800 pt-12 space-y-6"
       >
         <div className="max-w-2xl space-y-2">
-          <h2 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-slate-900 dark:text-white">
-            About this project
+          <h2 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 dark:text-white">
+            How it works
           </h2>
-          <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            HILO DUDE is an everyday English practice studio built around realistic speaking prompts,
-            movie-scene listening drills, visual grammar guides, and honest progress tracking.
+          <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+            Built for clear daily practice using rule-based visual scenes, real reading tasks, and honest speaking feedback.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pt-2 border-t border-slate-200 dark:border-slate-800">
-          {skillsCovered.map((skill) => (
-            <div key={skill.title} className="space-y-1.5">
-              <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">
-                {skill.title}
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                {skill.desc}
-              </p>
-            </div>
-          ))}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="space-y-2 border-t border-slate-300 dark:border-slate-700 pt-4">
+            <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">01</p>
+            <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+              Move a word or tap a clause
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Use Living English sliders and Real-Life Missions to connect words directly with what happens in the scene.
+            </p>
+          </div>
+          <div className="space-y-2 border-t border-slate-300 dark:border-slate-700 pt-4">
+            <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">02</p>
+            <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+              Hear it clearly in English and Tamil
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Play any sentence aloud and toggle plain Tamil explanations whenever you want extra clarity.
+            </p>
+          </div>
+          <div className="space-y-2 border-t border-slate-300 dark:border-slate-700 pt-4">
+            <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">03</p>
+            <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+              Practise speaking and listening
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Carry what you saw straight into the Interview Room, Real-Life Talk, and Movie Cinema.
+            </p>
+          </div>
         </div>
+      </ScrollScene>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-6 border-t border-slate-200 dark:border-slate-800">
-          {howItWorks.map((step) => (
-            <div key={step.num} className="space-y-1">
-              <p className="font-mono-num text-sm font-semibold text-indigo-700 dark:text-indigo-300">
-                {step.num}
-              </p>
-              <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">
-                {step.title}
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                {step.desc}
-              </p>
-            </div>
-          ))}
-        </div>
-      </GallerySection>
-
-      {/* Speak chooser: Interview Room or Real-Life Talk */}
+      {/* Speak chooser dialog */}
       {speakOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
@@ -615,9 +522,9 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={openInterview}
-                className="min-h-[68px] w-full text-left rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 bg-slate-50 dark:bg-slate-800/60 p-4 flex items-center gap-3.5 transition-colors cursor-pointer"
+                className="min-h-[68px] w-full text-left rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-600 bg-slate-50 dark:bg-slate-800/60 p-4 flex items-center gap-3.5 transition-colors cursor-pointer"
               >
-                <div className="w-11 h-11 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-lg bg-blue-700 text-white flex items-center justify-center shrink-0">
                   <Briefcase className="w-5 h-5" />
                 </div>
                 <div>
@@ -633,9 +540,9 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={openRealLife}
-                className="min-h-[68px] w-full text-left rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 bg-slate-50 dark:bg-slate-800/60 p-4 flex items-center gap-3.5 transition-colors cursor-pointer"
+                className="min-h-[68px] w-full text-left rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-600 bg-slate-50 dark:bg-slate-800/60 p-4 flex items-center gap-3.5 transition-colors cursor-pointer"
               >
-                <div className="w-11 h-11 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-lg bg-slate-800 dark:bg-slate-700 text-white flex items-center justify-center shrink-0">
                   <Store className="w-5 h-5" />
                 </div>
                 <div>
