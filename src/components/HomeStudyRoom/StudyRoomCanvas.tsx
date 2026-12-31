@@ -1,18 +1,24 @@
-import { useEffect, useRef, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { createStudyTextures } from './studyTextures';
-import { buildStudyRoom, STATION_X } from './buildStudyRoom';
+import { buildStudyRoom, type StudyHotspotId } from './buildStudyRoom';
 
 export interface StudyRoomCanvasProps {
-  scrollProgressRef: MutableRefObject<number>;
+  darkMode: boolean;
   reducedMotion: boolean;
+  wordText: string;
+  wordMeaning: string;
+  onSelectTarget: (target: StudyHotspotId) => void;
   onFallbackToStill: () => void;
 }
 
-const _camPos = new THREE.Vector3();
-const _camTarget = new THREE.Vector3();
-const _desiredPos = new THREE.Vector3();
-const _desiredTarget = new THREE.Vector3();
+const HOTSPOT_LABELS: Record<StudyHotspotId, string> = {
+  interview: 'Desk · Open Interview Practice',
+  learn: 'Book · Open Learning Studio',
+  talk: 'Chairs · Open Real-Life Talk',
+  cinema: 'Screen · Open Cinema Practice',
+  word: 'Calendar · Jump to Word of the Day',
+};
 
 function detectSoftwareGl(): boolean {
   try {
@@ -20,8 +26,8 @@ function detectSoftwareGl(): boolean {
     const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
     if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) || '');
+    const rendererEnum = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(rendererEnum) || '');
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
@@ -33,60 +39,56 @@ function isLowEndDevice(): boolean {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const cores = nav.hardwareConcurrency ?? 4;
   const mem = nav.deviceMemory ?? 4;
-  const narrow = window.innerWidth < 768;
-  return mem <= 4 || cores <= 4 || narrow;
+  return mem <= 2 || cores <= 2;
 }
 
-/**
- * Computes calm, formal camera framing for a continuous scroll position (0..1)
- * across the four study-room stations. On desktop, shifts framing left so the
- * furniture occupies the right side and the left plaster wall stays clear for text.
- */
-function sampleCameraCurve(
-  progress: number,
-  aspect: number,
-  outPos: THREE.Vector3,
-  outTarget: THREE.Vector3,
-): void {
-  const p = Math.max(0, Math.min(1, progress));
-  const scaled = p * (STATION_X.length - 1);
-  const idx = Math.min(STATION_X.length - 2, Math.floor(scaled));
-  const frac = scaled - idx;
-  // Smooth cubic ease between stations
-  const t = frac * frac * (3 - 2 * frac);
-  const stationX = THREE.MathUtils.lerp(STATION_X[idx], STATION_X[idx + 1], t);
-
-  const isMobile = aspect < 0.85;
-  const isTablet = aspect >= 0.85 && aspect < 1.15;
-
-  // Offset station gently to the right on wide screens so left text never collides with props
-  const desktopOffsetX = isMobile ? 0 : isTablet ? -0.95 : -1.55;
-  // Frame Zone 4 (Tamil book) slightly closer & higher so the pages are clearly readable
-  const tamilBias = THREE.MathUtils.smoothstep(p, 0.72, 1.0);
-
-  const targetY = THREE.MathUtils.lerp(isMobile ? 1.55 : 0.92, isMobile ? 1.38 : 0.86, tamilBias);
-  const camY = THREE.MathUtils.lerp(isMobile ? 1.72 : 1.52, isMobile ? 1.68 : 1.66, tamilBias);
-  const camZ = THREE.MathUtils.lerp(
-    isMobile ? 5.15 : isTablet ? 4.35 : 3.95,
-    isMobile ? 4.25 : isTablet ? 3.55 : 3.05,
-    tamilBias,
-  );
-
-  // Subtle horizontal drift keeps the continuous camera journey calm and unhurried
-  const driftX = isMobile ? 0 : -0.35 + Math.sin(p * Math.PI) * 0.2;
-
-  outPos.set(stationX + desktopOffsetX * 0.8 + driftX, camY, camZ);
-  outTarget.set(stationX + desktopOffsetX * 0.92, targetY, -0.18);
+function frameCamera(aspect: number, camera: THREE.PerspectiveCamera) {
+  // Fit the entire desk, side chair, open book, screen, calendar, and recessed window comfortably
+  // with safe side margins across 360px, 768px, and 1440px viewports.
+  if (aspect < 0.9) {
+    camera.fov = 44;
+    camera.position.set(0.35, 2.05, 5.45);
+    camera.lookAt(0.28, 0.88, -0.15);
+  } else if (aspect < 1.25) {
+    camera.fov = 40;
+    camera.position.set(0.35, 1.92, 4.75);
+    camera.lookAt(0.28, 0.88, -0.2);
+  } else {
+    camera.fov = 38;
+    camera.position.set(0.45, 1.82, 4.35);
+    camera.lookAt(0.25, 0.92, -0.2);
+  }
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
 }
 
 export function StudyRoomCanvas({
-  scrollProgressRef,
+  darkMode,
   reducedMotion,
+  wordText,
+  wordMeaning,
+  onSelectTarget,
   onFallbackToStill,
 }: StudyRoomCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const selectRef = useRef(onSelectTarget);
+  selectRef.current = onSelectTarget;
   const fallbackRef = useRef(onFallbackToStill);
   fallbackRef.current = onFallbackToStill;
+  const themeApplyRef = useRef<((dark: boolean) => void) | null>(null);
+  const redrawRef = useRef<((w: string, m: string) => void) | null>(null);
+  const renderOnceRef = useRef<(() => void) | null>(null);
+  const [hoveredTarget, setHoveredTarget] = useState<StudyHotspotId | null>(null);
+
+  useEffect(() => {
+    themeApplyRef.current?.(darkMode);
+    renderOnceRef.current?.();
+  }, [darkMode]);
+
+  useEffect(() => {
+    redrawRef.current?.(wordText, wordMeaning);
+    renderOnceRef.current?.();
+  }, [wordText, wordMeaning]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -94,7 +96,7 @@ export function StudyRoomCanvas({
 
     const isSoftwareGl = detectSoftwareGl();
     const weakDevice = isLowEndDevice();
-    let allowShadow = !isSoftwareGl && !weakDevice;
+    const allowShadow = !isSoftwareGl && !weakDevice;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -108,10 +110,10 @@ export function StudyRoomCanvas({
       return;
     }
 
-    const width = Math.max(1, container.clientWidth || window.innerWidth);
-    const height = Math.max(1, container.clientHeight || window.innerHeight);
+    const width = Math.max(1, container.clientWidth || 640);
+    const height = Math.max(1, container.clientHeight || 400);
 
-    let activeDpr = isSoftwareGl || weakDevice ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    const activeDpr = isSoftwareGl || weakDevice ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
@@ -124,249 +126,141 @@ export function StudyRoomCanvas({
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     canvas.style.display = 'block';
-    canvas.setAttribute('aria-hidden', 'true');
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute(
+      'aria-label',
+      'Interactive study room scene with clickable desk for Interview, book for Learning, chairs for Real-Life Talk, screen for Cinema, and calendar for Word of the Day.',
+    );
     container.appendChild(canvas);
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    const textures = createStudyTextures(maxAniso);
-    const rig = buildStudyRoom(textures, allowShadow);
+    const textures = createStudyTextures(maxAniso, wordText, wordMeaning);
+    const rig = buildStudyRoom(textures, allowShadow, darkMode);
 
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 80);
-    let currentProgress = scrollProgressRef.current;
-    sampleCameraCurve(currentProgress, camera.aspect, _camPos, _camTarget);
-    camera.position.copy(_camPos);
-    camera.lookAt(_camTarget);
+    themeApplyRef.current = rig.applyTheme;
+    redrawRef.current = textures.redrawFontsDependent;
 
-    // Expose live triangle budget for verification only (never triggers React state)
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 50);
+    frameCamera(width / height, camera);
     container.dataset.triangles = String(rig.triangleCount);
 
-    // Re-draw Tamil & English open book spread once webfonts finish loading
-    let disposed = false;
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      void document.fonts.ready.then(() => {
-        if (disposed) return;
-        textures.redrawTamilBook();
-        wake();
-      });
-    }
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const baseCamPos = camera.position.clone();
+    const baseLook = new THREE.Vector3(0.25, 0.92, -0.2);
+    let targetOffsetX = 0;
+    let targetOffsetY = 0;
+    let curOffsetX = 0;
+    let curOffsetY = 0;
 
-    // Lifecycle & idle-pause flags
-    let rafId = 0;
-    let timerId = 0;
-    let pageTimerId = 0;
-    let isRunning = false;
+    let disposed = false;
     let isVisible = document.visibilityState !== 'hidden';
     let isIntersecting = true;
-    let lastTime = performance.now();
+    let rafId = 0;
+    let isRunning = false;
 
-    // Restrained turning page cycle on Zone 4 (Tamil open book)
-    let pageTurnActive = false;
-    let pageTurnElapsed = 0;
-    const PAGE_TURN_DURATION = 2.6;
+    const renderNow = () => {
+      if (disposed || !isVisible || !isIntersecting) return;
+      renderer.render(rig.scene, camera);
+    };
+    renderOnceRef.current = renderNow;
 
-    // Live FPS watchdog (only measures active GPU rendering frames)
-    let fpsStage: 0 | 1 | 2 = 0;
-    let fpsWindowStart = 0;
-    let fpsFrames = 0;
-    let warmupFrames = 0;
-
-    function afterDraw(cb: () => void) {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      const sync = gl.fenceSync ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
-      if (!sync) {
-        timerId = window.setTimeout(cb, 90);
-        return;
-      }
-      gl.flush();
-      const poll = () => {
-        if (disposed) {
-          gl.deleteSync(sync);
-          return;
-        }
-        const status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (status === gl.UNSIGNALED) {
-          timerId = window.setTimeout(poll, 6);
-        } else {
-          gl.deleteSync(sync);
-          timerId = window.setTimeout(cb, 80);
-        }
-      };
-      timerId = window.setTimeout(poll, 6);
-    }
-
-    function stopLoop() {
+    const stopLoop = () => {
       isRunning = false;
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
       }
-      if (timerId) {
-        clearTimeout(timerId);
-        timerId = 0;
-      }
-    }
+    };
 
-    function downgradeQuality(now: number): boolean {
-      if (fpsStage === 0) {
-        fpsStage = 1;
-        activeDpr = 1;
-        allowShadow = false;
-        renderer.setPixelRatio(1);
-        renderer.shadowMap.enabled = false;
-        rig.sunLight.castShadow = false;
-        fpsWindowStart = now;
-        fpsFrames = 0;
-        const w = Math.max(1, container?.clientWidth || window.innerWidth);
-        const h = Math.max(1, container?.clientHeight || window.innerHeight);
-        renderer.setSize(w, h, false);
-        return false;
-      } else if (fpsStage === 1) {
-        fpsStage = 2;
-        stopLoop();
-        fallbackRef.current();
-        return true;
-      }
-      return true;
-    }
-
-    function scheduleNextPageTurn() {
-      if (pageTimerId || disposed || isSoftwareGl || reducedMotion) return;
-      pageTimerId = window.setTimeout(() => {
-        pageTimerId = 0;
-        if (disposed || !isVisible || !isIntersecting) return;
-        if (currentProgress > 0.78 && !pageTurnActive) {
-          pageTurnActive = true;
-          pageTurnElapsed = 0;
-          wake();
-        }
-      }, 4200);
-    }
-
-    function stepFrame(now: number) {
+    const tick = () => {
       if (disposed || !isVisible || !isIntersecting) {
         stopLoop();
         return;
       }
-
-      const rawDt = Math.min(0.08, Math.max(0.001, (now - lastTime) / 1000));
-      lastTime = now;
-
-      // Measure real FPS on hardware GPUs (skip first 15 warmup frames & software GL)
-      if (!isSoftwareGl && fpsStage < 2) {
-        if (warmupFrames < 15) {
-          warmupFrames++;
-          fpsWindowStart = now;
-          fpsFrames = 0;
-        } else {
-          fpsFrames++;
-          const elapsedMs = now - fpsWindowStart;
-          if (elapsedMs >= 2000) {
-            const fps = (fpsFrames * 1000) / elapsedMs;
-            fpsWindowStart = now;
-            fpsFrames = 0;
-            if ((fpsStage === 0 && fps < 24) || (fpsStage === 1 && fps < 20)) {
-              if (downgradeQuality(now)) return;
-            }
-          }
-        }
-      }
-
-      const targetProgress = scrollProgressRef.current;
-      const prevProgress = currentProgress;
-      if (isSoftwareGl || reducedMotion) {
-        currentProgress = targetProgress;
+      if (reducedMotion || isSoftwareGl) {
+        curOffsetX = targetOffsetX;
+        curOffsetY = targetOffsetY;
       } else {
-        currentProgress = THREE.MathUtils.damp(currentProgress, targetProgress, 5.2, rawDt);
+        curOffsetX += (targetOffsetX - curOffsetX) * 0.12;
+        curOffsetY += (targetOffsetY - curOffsetY) * 0.12;
       }
-
-      const camDelta = Math.abs(currentProgress - targetProgress);
-      const stillMovingCam = camDelta > 0.0004 || Math.abs(currentProgress - prevProgress) > 0.0002;
-
-      sampleCameraCurve(currentProgress, camera.aspect, _desiredPos, _desiredTarget);
-      camera.position.copy(_desiredPos);
-      camera.lookAt(_desiredTarget);
-
-      // Gentle shift in evening sun angle & warmth as the camera travels across the study
-      rig.sunLight.position.x = 10 + currentProgress * 16;
-      rig.sunLight.intensity = 1.9 + Math.sin(currentProgress * Math.PI) * 0.2;
-
-      // Smoothly trigger one turning page when settling near Zone 4 (Tamil book)
-      if (pageTurnActive) {
-        pageTurnElapsed += rawDt;
-        const u = Math.min(1, pageTurnElapsed / PAGE_TURN_DURATION);
-        // Smooth ease-in-out rotation from right page (0) to left page (PI)
-        const eased = u * u * (3 - 2 * u);
-        rig.turningPagePivot.visible = u > 0.01 && u < 0.99;
-        rig.turningPagePivot.rotation.z = eased * Math.PI;
-        if (u >= 1) {
-          pageTurnActive = false;
-          rig.turningPagePivot.visible = false;
-          scheduleNextPageTurn();
-        }
-      } else if (currentProgress > 0.78 && !isSoftwareGl && !reducedMotion) {
-        scheduleNextPageTurn();
-      }
-
+      camera.position.set(baseCamPos.x + curOffsetX, baseCamPos.y + curOffsetY, baseCamPos.z);
+      camera.lookAt(baseLook);
       renderer.render(rig.scene, camera);
 
-      const keepRunning = stillMovingCam || pageTurnActive;
-      if (!keepRunning) {
-        // Truly idle: stop rendering loop until scroll, resize, or scheduled page turn wakes it
+      if (Math.abs(targetOffsetX - curOffsetX) > 0.001 || Math.abs(targetOffsetY - curOffsetY) > 0.001) {
+        rafId = requestAnimationFrame(tick);
+      } else {
         stopLoop();
-        return;
       }
+    };
 
-      if (isSoftwareGl) {
-        afterDraw(() => {
-          if (!disposed && isRunning) stepFrame(performance.now());
-        });
-      } else {
-        rafId = requestAnimationFrame(stepFrame);
-      }
-    }
-
-    function wake() {
-      if (disposed || !isVisible || !isIntersecting || fpsStage === 2) return;
-      if (isRunning) return;
+    const wake = () => {
+      if (disposed || !isVisible || !isIntersecting || isRunning) return;
       isRunning = true;
-      lastTime = performance.now();
-      fpsWindowStart = lastTime;
-      fpsFrames = 0;
-      if (isSoftwareGl) {
-        timerId = window.setTimeout(() => {
-          if (!disposed && isRunning) stepFrame(performance.now());
-        }, 0);
-      } else {
-        rafId = requestAnimationFrame(stepFrame);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const pickTarget = (clientX: number, clientY: number): StudyHotspotId | null => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(rig.interactiveMeshes, false);
+      if (hits.length === 0) return null;
+      const target = hits[0].object.userData.studyTarget as StudyHotspotId | undefined;
+      return target ?? null;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const target = pickTarget(e.clientX, e.clientY);
+      setHoveredTarget((prev) => (prev === target ? prev : target));
+      canvas.style.cursor = target ? 'pointer' : 'default';
+
+      if (!reducedMotion && !isSoftwareGl) {
+        const rect = canvas.getBoundingClientRect();
+        const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+        const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+        targetOffsetX = nx * 0.14;
+        targetOffsetY = -ny * 0.06;
+        wake();
       }
-    }
+    };
 
-    // Draw initial frame immediately once mounted
-    renderer.render(rig.scene, camera);
+    const onPointerLeave = () => {
+      setHoveredTarget(null);
+      canvas.style.cursor = 'default';
+      if (!reducedMotion && !isSoftwareGl) {
+        targetOffsetX = 0;
+        targetOffsetY = 0;
+        wake();
+      }
+    };
 
-    const onScroll = () => wake();
+    const onClick = (e: MouseEvent) => {
+      const target = pickTarget(e.clientX, e.clientY);
+      if (target) {
+        selectRef.current(target);
+      }
+    };
+
     const onResize = () => {
       if (disposed) return;
-      const w = Math.max(1, container.clientWidth || window.innerWidth);
-      const h = Math.max(1, container.clientHeight || window.innerHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setPixelRatio(fpsStage >= 1 || isSoftwareGl || isLowEndDevice() ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+      const w = Math.max(1, container.clientWidth || 640);
+      const h = Math.max(1, container.clientHeight || 400);
+      frameCamera(w / h, camera);
+      baseCamPos.copy(camera.position);
+      baseLook.set(w / h < 1.25 ? 0.28 : 0.25, w / h < 1.25 ? 0.88 : 0.92, -0.2);
       renderer.setSize(w, h, false);
-      wake();
+      renderNow();
     };
 
     const onVisibilityChange = () => {
       isVisible = document.visibilityState !== 'hidden';
-      if (!isVisible) {
-        stopLoop();
-        if (pageTimerId) {
-          clearTimeout(pageTimerId);
-          pageTimerId = 0;
-        }
-      } else {
-        wake();
-      }
+      if (!isVisible) stopLoop();
+      else renderNow();
     };
 
     const onContextLost = (e: Event) => {
@@ -379,26 +273,42 @@ export function StudyRoomCanvas({
       (entries) => {
         isIntersecting = entries[0]?.isIntersecting ?? true;
         if (!isIntersecting) stopLoop();
-        else wake();
+        else renderNow();
       },
       { threshold: 0.01 },
     );
     observer.observe(container);
 
-    window.addEventListener('scroll', onScroll, { passive: true });
+    // Draw initial frame and re-render when fonts settle
+    renderNow();
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (disposed) return;
+        textures.redrawFontsDependent(wordText, wordMeaning);
+        renderNow();
+      });
+    }
+
+    canvas.addEventListener('pointermove', onPointerMove, { passive: true });
+    canvas.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    canvas.addEventListener('click', onClick);
+    canvas.addEventListener('webglcontextlost', onContextLost, false);
     window.addEventListener('resize', onResize, { passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
-    canvas.addEventListener('webglcontextlost', onContextLost, false);
 
     return () => {
       disposed = true;
       stopLoop();
-      if (pageTimerId) clearTimeout(pageTimerId);
+      themeApplyRef.current = null;
+      redrawRef.current = null;
+      renderOnceRef.current = null;
       observer.disconnect();
-      window.removeEventListener('scroll', onScroll);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
+      canvas.removeEventListener('click', onClick);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      canvas.removeEventListener('webglcontextlost', onContextLost);
       rig.dispose();
       textures.dispose();
       renderer.dispose();
@@ -406,7 +316,18 @@ export function StudyRoomCanvas({
         container.removeChild(canvas);
       }
     };
-  }, [scrollProgressRef, reducedMotion]);
+  }, [reducedMotion]);
 
-  return <div ref={mountRef} className="w-full h-full" />;
+  return (
+    <div ref={mountRef} className="relative w-full h-full select-none">
+      {hoveredTarget && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute bottom-3 left-3 px-3 py-1.5 rounded-[4px] bg-[var(--nb-paper-card)] text-[var(--nb-ink)] border border-[var(--hd-rule)] text-xs font-bold"
+        >
+          {HOTSPOT_LABELS[hoveredTarget]}
+        </div>
+      )}
+    </div>
+  );
 }

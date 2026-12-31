@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Award, Flame, Mic, Sparkles, TrendingUp } from 'lucide-react';
+import { Award, Flame, Mic, Printer, Share2, Sparkles, TrendingUp } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
 import { BADGES } from '@/src/constants/badges';
 import { GRAMMAR_TOPICS } from '@/src/constants/config';
@@ -77,10 +77,37 @@ export function ProgressPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display font-bold text-3xl sm:text-4xl">Progress Dashboard</h1>
-        <p className="text-slate-600 dark:text-slate-400 mt-1">
-          Every interview, quiz, and grammar fix is saved permanently to your account.
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="font-display font-bold text-3xl sm:text-4xl">Progress Dashboard</h1>
+            <p className="text-[var(--nb-ink-soft)] mt-1">
+              Every interview, quiz, and grammar fix is saved permanently to your account.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 no-print">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="min-h-[42px] px-4 nb-btn nb-btn-paper border border-[var(--hd-rule)] text-sm font-bold inline-flex items-center gap-2"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print teacher report</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const inviteText = `HILO DUDE English practice progress for ${user.displayName}: ${user.streak || 0}-day streak, ${reports.length} interview reports, ${attempts.length} quizzes completed (average ${quizAvg}%). Practice site: https://hilo-dude.vercel.app/`;
+                if (navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(inviteText);
+                }
+              }}
+              className="min-h-[42px] px-4 nb-btn nb-btn-sky text-sm font-bold inline-flex items-center gap-2"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>Copy teacher summary</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Top Progress Bars & Weekly Ring */}

@@ -37,9 +37,6 @@ export function ExperimentNavigation({
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
               }`}
             >
-              <span className={`font-mono-num text-xs ${active ? 'text-blue-700 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'}`}>
-                {exp.number}
-              </span>
               <span>{exp.label}</span>
               {completed && (
                 <Check

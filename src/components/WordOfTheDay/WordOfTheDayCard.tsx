@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Mic,
   MicOff,
-  Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
@@ -52,12 +51,25 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
   const hiddenWordIds = settings.hiddenWordIds || [];
   const entry = useMemo(() => getIllustratedWordForDate(today, hiddenWordIds), [today, hiddenWordIds]);
 
-  const [tab, setTab] = useState<'today' | 'saved' | 'archive'>('today');
+  const [tab, setTab] = useState<'today' | 'quiz' | 'saved' | 'archive'>('today');
+  const [quizChoice, setQuizChoice] = useState<number | null>(null);
   const [busyLearn, setBusyLearn] = useState(false);
   const [busySave, setBusySave] = useState(false);
   const [listening, setListening] = useState(false);
   const [sayFeedback, setSayFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const mountedRef = useRef(true);
+
+  const quizOptions = useMemo(() => {
+    const distractors = ILLUSTRATED_WORDS.filter((w) => w.id !== entry.id)
+      .slice(0, 12)
+      .filter((_, idx) => idx % 4 === 0)
+      .slice(0, 3);
+    const items = [entry, ...distractors].sort((a, b) => a.word.localeCompare(b.word));
+    return {
+      items,
+      correctIdx: items.findIndex((i) => i.id === entry.id),
+    };
+  }, [entry]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -197,9 +209,9 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
           SpeechService.stopListening();
           setListening(false);
           UiSoundService.play('chime');
-          setSayFeedback({ ok: true, text: `Awesome! You said “${entry.word}” clearly.` });
+          setSayFeedback({ ok: true, text: `Clear pronunciation of “${entry.word}”.` });
         } else if (finalText.trim().length > 0) {
-          setSayFeedback({ ok: false, text: `Heard “${finalText.trim()}”. Try “${entry.word}” again!` });
+          setSayFeedback({ ok: false, text: `Heard “${finalText.trim()}”. Try “${entry.word}” again.` });
         }
       },
       onError: () => {
@@ -222,35 +234,39 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
   return (
     <section
       aria-label="Word of the Day"
-      className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-amber-200 dark:border-amber-900/60 shadow-md overflow-hidden"
+      className="nb-surface border border-[var(--hd-rule)] overflow-hidden"
     >
-      {/* Top strip */}
-      <div className="px-5 sm:px-7 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-amber-50 via-orange-50/60 to-yellow-50 dark:from-amber-950/35 dark:via-slate-900 dark:to-orange-950/25 border-b border-amber-100 dark:border-slate-800">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-amber-500 shrink-0" />
-          <h2 className="font-display font-bold text-lg sm:text-xl text-amber-900 dark:text-amber-200">
+      {/* Top bar matching Learn page palette */}
+      <div className="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 bg-[var(--nb-paper-muted)] border-b border-[var(--hd-rule)]">
+        <div className="flex items-center gap-2.5">
+          <h2 className="font-display font-bold text-xl text-[var(--nb-ink)]">
             Word of the Day
           </h2>
+          <span className="text-xs font-mono-num text-[var(--nb-ink-soft)]">{today}</span>
         </div>
 
         <div className="flex items-center gap-2">
           {!compact && (
-            <div className="flex items-center gap-1 bg-white/80 dark:bg-slate-800 p-1 rounded-xl text-xs font-bold">
+            <div className="flex items-center gap-1 text-xs font-bold">
               {(
                 [
                   ['today', 'Today'],
+                  ['quiz', 'Quick check'],
                   ['saved', `Saved (${savedWords.length})`],
-                  ['archive', 'Past Days'],
+                  ['archive', 'Past days'],
                 ] as const
               ).map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setTab(id)}
-                  className={`min-h-[36px] px-3 rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  onClick={() => {
+                    setTab(id);
+                    if (id === 'quiz') setQuizChoice(null);
+                  }}
+                  className={`min-h-[36px] px-3 rounded-[4px] transition-colors whitespace-nowrap cursor-pointer ${
                     tab === id
-                      ? 'bg-amber-500 text-white shadow-sm'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-slate-700'
+                      ? 'bg-[#3D7EA6] text-[#F6F0E4]'
+                      : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
                   }`}
                 >
                   {label}
@@ -259,25 +275,27 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
             </div>
           )}
 
-          {!compact && (
-            <button
-              type="button"
-              disabled={busySave}
-              onClick={() => void handleToggleSave(entry.word)}
-              aria-label={isSaved ? 'Remove from saved words' : 'Save word'}
-              className="min-h-[48px] min-w-[48px] rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 flex items-center justify-center cursor-pointer"
-            >
-              {isSaved ? <BookmarkCheck className="w-5 h-5" /> : <Bookmark className="w-5 h-5" />}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={busySave}
+            onClick={() => void handleToggleSave(entry.word)}
+            aria-label={isSaved ? 'Remove from saved words' : 'Save word'}
+            className={`min-h-[38px] min-w-[38px] px-2.5 rounded-[4px] border border-[var(--hd-rule)] inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer ${
+              isSaved
+                ? 'bg-[#3D7EA6] text-[#F6F0E4] border-[#3D7EA6]'
+                : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink)] hover:bg-[#e5dccb] dark:hover:bg-[#3a3630]'
+            }`}
+          >
+            {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+            <span className="hidden sm:inline">{isSaved ? 'Saved' : 'Save'}</span>
+          </button>
         </div>
       </div>
 
       {/* Main Content */}
-      <div className="p-5 sm:p-7">
+      <div className="p-5 sm:p-6">
         {tab === 'today' && (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-7 items-center">
-            {/* Meaningful Checked Picture */}
             <div className="md:col-span-5">
               <WordIllustration
                 sceneId={entry.sceneId}
@@ -286,83 +304,123 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
                 bgDay={entry.bgDay}
                 bgNight={entry.bgNight}
                 eager
-                className="max-w-[340px] mx-auto"
+                className="max-w-[320px] mx-auto"
               />
             </div>
 
-            {/* Big Word + Short Meaning + Tamil + Example + Actions */}
-            <div className="md:col-span-7 space-y-3.5 text-center md:text-left">
-              <div className="flex flex-wrap items-center justify-center md:justify-start gap-3">
-                <h3 className="font-display font-extrabold text-4xl sm:text-5xl tracking-tight text-slate-900 dark:text-white leading-none capitalize">
+            <div className="md:col-span-7 space-y-3.5 text-left">
+              <div className="flex flex-wrap items-center gap-3">
+                <h3 className="font-display font-bold text-3xl sm:text-4xl text-[var(--nb-ink)] leading-none capitalize">
                   {entry.word}
                 </h3>
+                <span className="text-sm font-mono-num text-[var(--nb-ink-soft)]">
+                  /{entry.pronunciation}/ · {entry.partOfSpeech}
+                </span>
                 <button
                   type="button"
                   onClick={() => speakWord(entry.word)}
                   aria-label={`Listen to ${entry.word}`}
-                  className="min-h-[48px] min-w-[48px] px-3.5 rounded-2xl bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-900/60 dark:hover:bg-indigo-800/80 text-indigo-800 dark:text-indigo-200 inline-flex items-center justify-center gap-1.5 font-bold text-sm transition-colors cursor-pointer shrink-0"
+                  className="min-h-[42px] px-3.5 nb-btn nb-btn-sky inline-flex items-center justify-center gap-1.5 font-bold text-sm shrink-0"
                 >
-                  <Volume2 className="w-5 h-5" />
-                  <span className="sr-only sm:not-sr-only">Hear</span>
+                  <Volume2 className="w-4 h-4" />
+                  <span>Hear</span>
                 </button>
               </div>
 
               <div className="space-y-1">
-                <p className="text-lg sm:text-xl font-bold text-slate-800 dark:text-slate-100 leading-snug">
+                <p className="text-base sm:text-lg font-bold text-[var(--nb-ink)] leading-snug">
                   {entry.meaning}
                 </p>
-                <p className="text-base sm:text-lg font-semibold text-teal-700 dark:text-teal-300 font-tamil">
+                <p className="text-base font-semibold text-[#2F6485] dark:text-[#7FB6D9] font-tamil">
                   {entry.tamil}
                 </p>
               </div>
 
-              <p className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 px-4 py-2.5 text-sm sm:text-base text-slate-700 dark:text-slate-200 italic">
+              <p className="rounded-[4px] bg-[var(--nb-paper)] border border-[var(--hd-rule)] px-4 py-2.5 text-sm sm:text-base text-[var(--nb-ink)]">
                 “{entry.example}”
               </p>
 
-              {/* Two clear action buttons >= 48px */}
-              <div className="pt-1 flex flex-wrap items-center justify-center md:justify-start gap-3">
+              <div className="pt-1 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   disabled={busyLearn}
                   onClick={() => void handleMarkLearned()}
-                  className={`min-h-[48px] px-6 rounded-2xl text-base font-extrabold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[44px] px-5 text-sm font-bold nb-btn inline-flex items-center justify-center gap-2 whitespace-nowrap ${
                     isLearnedToday
-                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-2 border-emerald-400 dark:border-emerald-700'
-                      : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                      ? 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#79C7A1] border border-[#2F6B4F]'
+                      : 'nb-btn-leaf'
                   }`}
                 >
-                  <CheckCircle2 className="w-5 h-5 shrink-0" />
-                  <span>{isLearnedToday ? 'Got it ✓' : 'I got it'}</span>
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{isLearnedToday ? 'Marked learned' : 'Mark learned'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleSayIt}
-                  className={`min-h-[48px] px-6 rounded-2xl text-base font-extrabold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap ${
-                    listening
-                      ? 'bg-rose-600 text-white shadow-sm'
-                      : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                  className={`min-h-[44px] px-5 text-sm font-bold nb-btn inline-flex items-center justify-center gap-2 whitespace-nowrap ${
+                    listening ? 'nb-btn-red' : 'nb-btn-sky'
                   }`}
                 >
-                  {listening ? <MicOff className="w-5 h-5 shrink-0" /> : <Mic className="w-5 h-5 shrink-0" />}
-                  <span>{listening ? 'Stop' : 'Say it'}</span>
+                  {listening ? <MicOff className="w-4 h-4 shrink-0" /> : <Mic className="w-4 h-4 shrink-0" />}
+                  <span>{listening ? 'Stop listening' : 'Say it aloud'}</span>
                 </button>
               </div>
 
               {sayFeedback && (
                 <p
                   role="status"
-                  className={`text-sm font-bold ${
+                  className={`text-sm font-semibold ${
                     sayFeedback.ok
-                      ? 'text-emerald-700 dark:text-emerald-300'
-                      : 'text-amber-700 dark:text-amber-300'
+                      ? 'text-[#2F6B4F] dark:text-[#79C7A1]'
+                      : 'text-[#B43220] dark:text-[#EC6956]'
                   }`}
                 >
                   {sayFeedback.text}
                 </p>
               )}
             </div>
+          </div>
+        )}
+
+        {tab === 'quiz' && (
+          <div className="space-y-4 max-w-xl">
+            <p className="text-base font-bold text-[var(--nb-ink)]">
+              Which word means: “{entry.meaning}”?
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {quizOptions.items.map((opt, idx) => {
+                const picked = quizChoice === idx;
+                const isCorrect = idx === quizOptions.correctIdx;
+                const showResult = quizChoice !== null;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={showResult}
+                    onClick={() => setQuizChoice(idx)}
+                    className={`min-h-[46px] px-4 text-left rounded-[4px] border text-sm font-bold capitalize cursor-pointer transition-colors ${
+                      showResult
+                        ? isCorrect
+                          ? 'bg-[#2F6B4F] text-[#F6F0E4] border-[#2F6B4F]'
+                          : picked
+                            ? 'bg-[#D9432F] text-[#F6F0E4] border-[#D9432F]'
+                            : 'bg-[var(--nb-paper)] text-[var(--nb-ink-soft)] border-[var(--hd-rule)]'
+                        : 'bg-[var(--nb-paper)] text-[var(--nb-ink)] border-[var(--hd-rule)] hover:border-[#3D7EA6]'
+                    }`}
+                  >
+                    {opt.word}
+                  </button>
+                );
+              })}
+            </div>
+            {quizChoice !== null && (
+              <p className="text-sm font-semibold text-[var(--nb-ink-soft)]">
+                {quizChoice === quizOptions.correctIdx
+                  ? `Correct — "${entry.word}" means ${entry.meaning.toLowerCase()}.`
+                  : `The word is "${entry.word}" (${entry.tamil}).`}
+              </p>
+            )}
           </div>
         )}
 

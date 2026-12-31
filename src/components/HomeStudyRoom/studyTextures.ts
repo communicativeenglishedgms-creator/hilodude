@@ -5,15 +5,19 @@ export interface StudyTextureSet {
   walnut: THREE.CanvasTexture;
   oak: THREE.CanvasTexture;
   plaster: THREE.CanvasTexture;
+  plasterDark: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
+  footShadow: THREE.CanvasTexture;
   openBookSpread: THREE.CanvasTexture;
-  openBookBack: THREE.CanvasTexture;
   notebookPage: THREE.CanvasTexture;
+  screenUi: THREE.CanvasTexture;
+  calendarPage: THREE.CanvasTexture;
   micGrille: THREE.CanvasTexture;
   brushedMetal: THREE.CanvasTexture;
   windowDaylight: THREE.CanvasTexture;
+  windowDusk: THREE.CanvasTexture;
   envEquirect: THREE.CanvasTexture;
-  redrawTamilBook: () => void;
+  redrawFontsDependent: (wordText: string, wordMeaning: string) => void;
   dispose: () => void;
 }
 
@@ -30,7 +34,12 @@ function hash(n: number): number {
   return s - Math.floor(s);
 }
 
-function configureColor(tex: THREE.CanvasTexture, maxAniso: number, repeatX = 1, repeatY = 1): THREE.CanvasTexture {
+function configureColor(
+  tex: THREE.CanvasTexture,
+  maxAniso: number,
+  repeatX = 1,
+  repeatY = 1,
+): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
   if (repeatX !== 1 || repeatY !== 1) {
@@ -47,7 +56,7 @@ function createWoodPlanksTexture(maxAniso: number): THREE.CanvasTexture {
   const h = 512;
   const [c, ctx] = makeCanvas(w, h);
 
-  ctx.fillStyle = '#c5a57e';
+  ctx.fillStyle = '#c9ab85';
   ctx.fillRect(0, 0, w, h);
 
   const rows = 8;
@@ -55,119 +64,127 @@ function createWoodPlanksTexture(maxAniso: number): THREE.CanvasTexture {
 
   for (let r = 0; r < rows; r++) {
     const y = r * rowH;
-    const toneShift = (hash(r * 13.7) - 0.5) * 18;
-    const baseR = Math.round(188 + toneShift);
-    const baseG = Math.round(154 + toneShift * 0.85);
-    const baseB = Math.round(115 + toneShift * 0.7);
+    const toneShift = (hash(r * 13.7) - 0.5) * 16;
+    const baseR = Math.round(194 + toneShift);
+    const baseG = Math.round(160 + toneShift * 0.85);
+    const baseB = Math.round(121 + toneShift * 0.72);
     ctx.fillStyle = `rgb(${baseR}, ${baseG}, ${baseB})`;
     ctx.fillRect(0, y, w, rowH);
 
-    // Light wood-grain lines (fast 2D strokes, no per-pixel noise loops)
-    ctx.strokeStyle = 'rgba(110, 82, 52, 0.12)';
-    ctx.lineWidth = 1.4;
-    for (let g = 0; g < 9; g++) {
-      const gy = y + 6 + g * (rowH - 12) / 9 + (hash(r * 31 + g * 7) - 0.5) * 4;
+    // Finer wood grain strokes
+    for (let g = 0; g < 16; g++) {
+      const gy = y + 3 + (g * (rowH - 6)) / 16 + (hash(r * 31 + g * 7) - 0.5) * 3;
+      const alpha = g % 3 === 0 ? 0.14 : 0.06;
+      ctx.strokeStyle = g % 2 === 0 ? `rgba(98, 70, 42, ${alpha})` : `rgba(255, 244, 224, ${alpha * 0.9})`;
+      ctx.lineWidth = g % 4 === 0 ? 1.5 : 0.9;
       ctx.beginPath();
       ctx.moveTo(0, gy);
       ctx.bezierCurveTo(
-        w * 0.3,
-        gy + (hash(r * 11 + g) - 0.5) * 6,
-        w * 0.7,
-        gy + (hash(r * 19 + g * 3) - 0.5) * 6,
+        w * 0.32,
+        gy + (hash(r * 11 + g) - 0.5) * 5,
+        w * 0.68,
+        gy + (hash(r * 19 + g * 3) - 0.5) * 5,
         w,
-        gy + (hash(r * 5 + g) - 0.5) * 3,
+        gy + (hash(r * 5 + g) - 0.5) * 2.5,
       );
       ctx.stroke();
     }
 
-    // Subtle baked floor sheen bands simulating soft reflected window light
-    const sheen = ctx.createLinearGradient(0, y, w, y + rowH);
-    sheen.addColorStop(0, 'rgba(255, 244, 224, 0)');
-    sheen.addColorStop(0.5, 'rgba(255, 244, 224, 0.08)');
-    sheen.addColorStop(1, 'rgba(255, 244, 224, 0)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(0, y, w, rowH);
-
-    // Plank seams
-    ctx.fillStyle = 'rgba(72, 50, 32, 0.28)';
+    // Crisp recessed plank seams + subtle bevel highlight
+    ctx.fillStyle = 'rgba(72, 50, 32, 0.30)';
     ctx.fillRect(0, y, w, 1.5);
-    const joints = [Math.round(((r * 0.37 + 0.18) % 1) * w), Math.round(((r * 0.37 + 0.68) % 1) * w)];
+    ctx.fillStyle = 'rgba(255, 245, 230, 0.16)';
+    ctx.fillRect(0, y + 1.5, w, 1);
+
+    const joints = [
+      Math.round(((r * 0.37 + 0.18) % 1) * w),
+      Math.round(((r * 0.37 + 0.68) % 1) * w),
+    ];
     for (const jx of joints) {
+      ctx.fillStyle = 'rgba(72, 50, 32, 0.28)';
       ctx.fillRect(jx, y, 1.5, rowH);
     }
   }
 
-  return configureColor(new THREE.CanvasTexture(c), maxAniso, 4, 2);
+  return configureColor(new THREE.CanvasTexture(c), maxAniso, 3, 2);
 }
 
-function createSolidWoodTexture(
+function createFineWoodTexture(
   baseRgb: [number, number, number],
-  grainAlpha: number,
+  darkRgb: [number, number, number],
   seedOffset: number,
   maxAniso: number,
 ): THREE.CanvasTexture {
-  const [c, ctx] = makeCanvas(512, 256);
+  const [c, ctx] = makeCanvas(1024, 512);
   ctx.fillStyle = `rgb(${baseRgb[0]}, ${baseRgb[1]}, ${baseRgb[2]})`;
-  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillRect(0, 0, 1024, 512);
 
-  for (let i = 0; i < 42; i++) {
-    const y = (i / 42) * 256;
-    const dark = i % 3 === 0;
-    ctx.strokeStyle = dark
-      ? `rgba(38, 22, 12, ${grainAlpha})`
-      : `rgba(255, 232, 200, ${grainAlpha * 0.45})`;
-    ctx.lineWidth = 1 + hash(seedOffset + i * 3.1) * 2.5;
+  // Fine continuous natural grain fibers
+  for (let i = 0; i < 120; i++) {
+    const y = (i / 120) * 512;
+    const wave = Math.sin(i * 0.21 + seedOffset) * 9;
+    const isDark = i % 3 !== 0;
+    const alpha = isDark ? 0.08 + hash(seedOffset + i) * 0.11 : 0.05 + hash(seedOffset + i * 2) * 0.06;
+    ctx.strokeStyle = isDark
+      ? `rgba(${darkRgb[0]}, ${darkRgb[1]}, ${darkRgb[2]}, ${alpha.toFixed(3)})`
+      : `rgba(255, 238, 214, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = 0.8 + hash(seedOffset + i * 3.1) * 1.9;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.bezierCurveTo(
-      170,
-      y + (hash(seedOffset + i * 7.2) - 0.5) * 14,
       340,
-      y + (hash(seedOffset + i * 5.9) - 0.5) * 14,
-      512,
-      y + (hash(seedOffset + i * 2.3) - 0.5) * 6,
+      y + wave + (hash(seedOffset + i * 7.2) - 0.5) * 10,
+      680,
+      y - wave * 0.7 + (hash(seedOffset + i * 5.9) - 0.5) * 10,
+      1024,
+      y + (hash(seedOffset + i * 2.3) - 0.5) * 4,
     );
     ctx.stroke();
   }
 
+  // Subtle satin variation across desktop width
+  const grad = ctx.createLinearGradient(0, 0, 1024, 512);
+  grad.addColorStop(0, 'rgba(255, 244, 224, 0.08)');
+  grad.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+  grad.addColorStop(1, 'rgba(28, 16, 8, 0.10)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+
   return configureColor(new THREE.CanvasTexture(c), maxAniso);
 }
 
-function createPlasterTexture(maxAniso: number): THREE.CanvasTexture {
+function createPlasterTexture(baseHex: string, tintHex: string, maxAniso: number): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(512, 512);
-  ctx.fillStyle = '#efe9de';
+  ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle baked warm plaster tonal variation (calm matte finish)
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 80; i++) {
     const x = hash(i * 4.3 + 1) * 512;
     const y = hash(i * 6.7 + 2) * 512;
-    const r = 24 + hash(i * 9.1) * 68;
-    const warm = i % 2 === 0;
-    ctx.fillStyle = warm ? 'rgba(218, 202, 178, 0.09)' : 'rgba(252, 248, 241, 0.12)';
+    const r = 20 + hash(i * 9.1) * 60;
+    ctx.fillStyle = tintHex;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Gentle vertical ambient occlusion near baseboard and ceiling
   const ao = ctx.createLinearGradient(0, 0, 0, 512);
-  ao.addColorStop(0, 'rgba(92, 78, 62, 0.08)');
-  ao.addColorStop(0.18, 'rgba(92, 78, 62, 0)');
-  ao.addColorStop(0.84, 'rgba(92, 78, 62, 0)');
-  ao.addColorStop(1, 'rgba(84, 68, 52, 0.14)');
+  ao.addColorStop(0, 'rgba(40, 34, 28, 0.07)');
+  ao.addColorStop(0.2, 'rgba(40, 34, 28, 0)');
+  ao.addColorStop(0.85, 'rgba(40, 34, 28, 0)');
+  ao.addColorStop(1, 'rgba(40, 34, 28, 0.13)');
   ctx.fillStyle = ao;
   ctx.fillRect(0, 0, 512, 512);
 
-  return configureColor(new THREE.CanvasTexture(c), maxAniso, 3, 1);
+  return configureColor(new THREE.CanvasTexture(c), maxAniso, 2, 1);
 }
 
-function createContactShadowTexture(): THREE.CanvasTexture {
+function createRadialShadowTexture(innerAlpha: number, midStop: number): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(256, 256);
-  const g = ctx.createRadialGradient(128, 128, 16, 128, 128, 124);
-  g.addColorStop(0, 'rgba(42, 30, 18, 0.34)');
-  g.addColorStop(0.55, 'rgba(42, 30, 18, 0.14)');
-  g.addColorStop(1, 'rgba(42, 30, 18, 0)');
+  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 124);
+  g.addColorStop(0, `rgba(28, 22, 16, ${innerAlpha})`);
+  g.addColorStop(midStop, `rgba(28, 22, 16, ${(innerAlpha * 0.36).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(28, 22, 16, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
 
@@ -178,151 +195,185 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 function drawBookSpread(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  // Warm uncoated book paper
-  ctx.fillStyle = '#f8f2e7';
+  ctx.fillStyle = '#fffaf0';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle baked center gutter shadow
+  // Center gutter shadow
   const gutter = ctx.createLinearGradient(w * 0.44, 0, w * 0.56, 0);
-  gutter.addColorStop(0, 'rgba(72, 56, 40, 0)');
-  gutter.addColorStop(0.5, 'rgba(56, 42, 28, 0.2)');
-  gutter.addColorStop(1, 'rgba(72, 56, 40, 0)');
+  gutter.addColorStop(0, 'rgba(64, 48, 34, 0)');
+  gutter.addColorStop(0.5, 'rgba(54, 40, 28, 0.24)');
+  gutter.addColorStop(1, 'rgba(64, 48, 34, 0)');
   ctx.fillStyle = gutter;
   ctx.fillRect(w * 0.42, 0, w * 0.16, h);
 
-  // Thin page margin framing lines
-  ctx.strokeStyle = 'rgba(130, 114, 92, 0.22)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(34, 34, w * 0.5 - 68, h - 68);
-  ctx.strokeRect(w * 0.5 + 34, 34, w * 0.5 - 68, h - 68);
+  ctx.strokeStyle = 'rgba(130, 114, 92, 0.24)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(28, 28, w * 0.5 - 56, h - 56);
+  ctx.strokeRect(w * 0.5 + 28, 28, w * 0.5 - 56, h - 56);
 
-  // Left page: Tamil
-  ctx.fillStyle = '#142640';
-  ctx.font = '600 22px "Source Sans 3", system-ui, sans-serif';
-  ctx.fillText('தமிழ்', 64, 82);
+  // Left page heading (accent red bar)
+  ctx.fillStyle = '#d9432f';
+  ctx.fillRect(54, 62, 34, 6);
+  ctx.fillStyle = '#1c1b19';
+  ctx.font = '700 28px "Noto Sans Tamil", system-ui, sans-serif';
+  ctx.fillText('தமிழ்', 54, 108);
+
+  // Right page heading (accent blue bar)
+  ctx.fillStyle = '#3d7ea6';
+  ctx.fillRect(w * 0.5 + 54, 62, 34, 6);
+  ctx.fillStyle = '#1c1b19';
+  ctx.font = '700 28px "Bricolage Grotesque", system-ui, sans-serif';
+  ctx.fillText('English', w * 0.5 + 54, 108);
 
   const pairs = [
-    ['வணக்கம்', 'Hello'],
-    ['எப்படி இருக்கிறீர்கள்?', 'How are you today?'],
-    ['உதவிக்கு மிக்க நன்றி', 'Thank you for your help'],
-    ['மீண்டும் சந்திப்போம்', 'We will meet again'],
+    ['வணக்கம்', 'Good morning'],
+    ['நான் தயாராக உள்ளேன்', 'I am ready'],
+    ['தெளிவாகப் பேசுங்கள்', 'Speak clearly'],
   ];
 
   pairs.forEach(([ta, en], idx) => {
-    const y = 154 + idx * 78;
-    // Tamil entry
-    ctx.fillStyle = '#142640';
-    ctx.font = '600 27px "Noto Sans Tamil", system-ui, sans-serif';
-    ctx.fillText(ta, 64, y);
-    ctx.fillStyle = '#5c5346';
-    ctx.font = '400 18px "Source Sans 3", system-ui, sans-serif';
-    ctx.fillText(en, 64, y + 26);
+    const y = 186 + idx * 92;
+    ctx.fillStyle = '#1c1b19';
+    ctx.font = '600 26px "Noto Sans Tamil", system-ui, sans-serif';
+    ctx.fillText(ta, 54, y);
+    ctx.fillStyle = '#4a463f';
+    ctx.font = '400 20px "Atkinson Hyperlegible", system-ui, sans-serif';
+    ctx.fillText(en, 54, y + 30);
 
-    // Subtle horizontal rule
-    if (idx < pairs.length - 1) {
-      ctx.fillStyle = 'rgba(168, 152, 128, 0.35)';
-      ctx.fillRect(64, y + 42, w * 0.5 - 128, 1);
-    }
-
-    // Right page: English focus
-    const rx = w * 0.5 + 64;
-    ctx.fillStyle = '#142640';
-    ctx.font = '600 28px "Source Serif 4", Georgia, serif';
+    const rx = w * 0.5 + 54;
+    ctx.fillStyle = '#1c1b19';
+    ctx.font = '700 28px "Bricolage Grotesque", system-ui, sans-serif';
     ctx.fillText(en, rx, y);
-    ctx.fillStyle = '#5c5346';
-    ctx.font = '400 19px "Noto Sans Tamil", system-ui, sans-serif';
-    ctx.fillText(ta, rx, y + 27);
+    ctx.fillStyle = '#4a463f';
+    ctx.font = '400 20px "Noto Sans Tamil", system-ui, sans-serif';
+    ctx.fillText(ta, rx, y + 30);
 
     if (idx < pairs.length - 1) {
-      ctx.fillStyle = 'rgba(168, 152, 128, 0.35)';
-      ctx.fillRect(rx, y + 42, w * 0.5 - 128, 1);
+      ctx.fillStyle = 'rgba(160, 146, 126, 0.35)';
+      ctx.fillRect(54, y + 50, w * 0.5 - 108, 1.5);
+      ctx.fillRect(rx, y + 50, w * 0.5 - 108, 1.5);
     }
   });
-
-  // Right page heading
-  ctx.fillStyle = '#142640';
-  ctx.font = '600 22px "Source Sans 3", system-ui, sans-serif';
-  ctx.fillText('English', w * 0.5 + 64, 82);
-
-  // Quiet page numbers
-  ctx.fillStyle = '#756a5b';
-  ctx.font = '400 16px "Source Sans 3", system-ui, sans-serif';
-  ctx.fillText('12', w * 0.25 - 8, h - 46);
-  ctx.fillText('13', w * 0.75 - 8, h - 46);
 }
 
-function createOpenBookTexture(maxAniso: number): {
-  spread: THREE.CanvasTexture;
-  turnBack: THREE.CanvasTexture;
-  redraw: () => void;
-} {
-  const [c, ctx] = makeCanvas(1024, 512);
-  drawBookSpread(ctx, 1024, 512);
-  const spread = configureColor(new THREE.CanvasTexture(c), maxAniso);
+function drawNotebook(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.fillStyle = '#fffaf0';
+  ctx.fillRect(0, 0, w, h);
 
-  const [bc, bctx] = makeCanvas(512, 512);
-  bctx.fillStyle = '#f5eee1';
-  bctx.fillRect(0, 0, 512, 512);
-  bctx.fillStyle = 'rgba(140, 124, 104, 0.22)';
-  for (let i = 0; i < 11; i++) {
-    bctx.fillRect(48, 84 + i * 32, i % 3 === 2 ? 290 : 396, 2);
+  ctx.fillStyle = 'rgba(61, 126, 166, 0.22)';
+  for (let y = 48; y < h - 32; y += 26) {
+    ctx.fillRect(28, y, w - 56, 1.5);
   }
-  bctx.fillStyle = '#142640';
-  bctx.font = '600 22px "Noto Sans Tamil", system-ui, sans-serif';
-  bctx.fillText('பயிற்சிப் பக்கம்', 48, 54);
-  const turnBack = configureColor(new THREE.CanvasTexture(bc), maxAniso);
+  ctx.fillStyle = 'rgba(217, 67, 47, 0.35)';
+  ctx.fillRect(56, 20, 2, h - 40);
 
-  const redraw = () => {
-    drawBookSpread(ctx, 1024, 512);
-    spread.needsUpdate = true;
-    bctx.fillStyle = '#f5eee1';
-    bctx.fillRect(0, 0, 512, 512);
-    bctx.fillStyle = 'rgba(140, 124, 104, 0.22)';
-    for (let i = 0; i < 11; i++) {
-      bctx.fillRect(48, 84 + i * 32, i % 3 === 2 ? 290 : 396, 2);
-    }
-    bctx.fillStyle = '#142640';
-    bctx.font = '600 22px "Noto Sans Tamil", system-ui, sans-serif';
-    bctx.fillText('பயிற்சிப் பக்கம்', 48, 54);
-    turnBack.needsUpdate = true;
-  };
-
-  return { spread, turnBack, redraw };
+  ctx.fillStyle = '#1c1b19';
+  ctx.font = '700 19px "Atkinson Hyperlegible", system-ui, sans-serif';
+  ctx.fillText('Interview Notes', 72, 42);
+  ctx.fillStyle = '#4a463f';
+  ctx.font = '400 16px "Atkinson Hyperlegible", system-ui, sans-serif';
+  ctx.fillText('1. Introduce yourself clearly', 72, 70);
+  ctx.fillText('2. Share one real example', 72, 96);
+  ctx.fillText('3. State the result calmly', 72, 122);
 }
 
-function createNotebookTexture(maxAniso: number): THREE.CanvasTexture {
-  const [c, ctx] = makeCanvas(512, 320);
-  ctx.fillStyle = '#faf5ea';
-  ctx.fillRect(0, 0, 512, 320);
+function drawScreenUi(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.fillStyle = '#1c1b19';
+  ctx.fillRect(0, 0, w, h);
 
-  // Ruled horizontal lines
-  ctx.fillStyle = 'rgba(92, 114, 140, 0.24)';
-  for (let y = 44; y < 292; y += 22) {
-    ctx.fillRect(26, y, 212, 1);
-    ctx.fillRect(274, y, 212, 1);
-  }
+  // Subtle top bar matching the app header accent
+  ctx.fillStyle = '#2d2a25';
+  ctx.fillRect(0, 0, w, 46);
+  ctx.fillStyle = '#d9432f';
+  ctx.fillRect(24, 15, 16, 16);
+  ctx.fillStyle = '#f6f0e4';
+  ctx.font = '700 18px "Bricolage Grotesque", system-ui, sans-serif';
+  ctx.fillText('Cinema Practice', 50, 29);
 
-  // Spine crease shadow
-  const spine = ctx.createLinearGradient(236, 0, 276, 0);
-  spine.addColorStop(0, 'rgba(60, 48, 36, 0)');
-  spine.addColorStop(0.5, 'rgba(60, 48, 36, 0.16)');
-  spine.addColorStop(1, 'rgba(60, 48, 36, 0)');
-  ctx.fillStyle = spine;
-  ctx.fillRect(236, 0, 40, 320);
+  // Calm minimalist film frame preview (two muted geometric silhouettes / warm room bands)
+  const sky = ctx.createLinearGradient(0, 46, 0, h - 92);
+  sky.addColorStop(0, '#2c4252');
+  sky.addColorStop(1, '#3d5a6c');
+  ctx.fillStyle = sky;
+  ctx.fillRect(24, 62, w - 48, h - 168);
 
-  // Subtle handwritten-style ink lines (minimal formal notes)
-  ctx.strokeStyle = 'rgba(20, 38, 64, 0.55)';
-  ctx.lineWidth = 1.6;
-  const noteLengths = [132, 168, 94, 146, 110];
-  noteLengths.forEach((len, idx) => {
-    const ny = 60 + idx * 22;
-    ctx.beginPath();
-    ctx.moveTo(34, ny);
-    ctx.lineTo(34 + len, ny);
-    ctx.stroke();
-  });
+  // Minimal architectural frame inside preview
+  ctx.fillStyle = 'rgba(246, 240, 228, 0.16)';
+  ctx.fillRect(48, 86, 140, h - 220);
+  ctx.fillRect(w - 188, 108, 140, h - 242);
 
-  return configureColor(new THREE.CanvasTexture(c), maxAniso);
+  // Play triangle button centered cleanly (flat, zero glow)
+  const cx = w / 2;
+  const cy = (h - 92 + 62) / 2;
+  ctx.fillStyle = '#f6f0e4';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1c1b19';
+  ctx.beginPath();
+  ctx.moveTo(cx - 10, cy - 14);
+  ctx.lineTo(cx + 16, cy);
+  ctx.lineTo(cx - 10, cy + 14);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp subtitle bar below preview
+  ctx.fillStyle = '#fffaf0';
+  ctx.fillRect(24, h - 90, w - 48, 66);
+  ctx.fillStyle = '#1c1b19';
+  ctx.font = '700 22px "Atkinson Hyperlegible", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('“Could you repeat that slowly, please?”', w / 2, h - 49);
+  ctx.textAlign = 'left';
+}
+
+function drawCalendar(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  wordText: string,
+  wordMeaning: string,
+): void {
+  ctx.fillStyle = '#fffaf0';
+  ctx.fillRect(0, 0, w, h);
+
+  // Crisp red top binding strip matching Learn accent
+  ctx.fillStyle = '#d9432f';
+  ctx.fillRect(0, 0, w, 78);
+
+  const now = new Date();
+  const monthLabel = now.toLocaleString('en-US', { month: 'short' }).toUpperCase();
+  const dayLabel = String(now.getDate());
+
+  ctx.fillStyle = '#f6f0e4';
+  ctx.font = '700 24px "Atkinson Hyperlegible", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(monthLabel, w / 2, 48);
+
+  // Date number
+  ctx.fillStyle = '#1c1b19';
+  ctx.font = '800 84px "Bricolage Grotesque", system-ui, sans-serif';
+  ctx.fillText(dayLabel, w / 2, 166);
+
+  // Divider
+  ctx.fillStyle = '#e0d6c5';
+  ctx.fillRect(36, 192, w - 72, 2);
+
+  // Word of the Day label
+  ctx.fillStyle = '#3d7ea6';
+  ctx.font = '700 18px "Atkinson Hyperlegible", system-ui, sans-serif';
+  ctx.fillText('Word of the Day', w / 2, 226);
+
+  ctx.fillStyle = '#1c1b19';
+  ctx.font = '700 32px "Bricolage Grotesque", system-ui, sans-serif';
+  const safeWord = wordText.length > 14 ? `${wordText.slice(0, 13)}…` : wordText;
+  ctx.fillText(safeWord, w / 2, 270);
+
+  ctx.fillStyle = '#4a463f';
+  ctx.font = '400 17px "Atkinson Hyperlegible", system-ui, sans-serif';
+  const shortMeaning = wordMeaning.length > 26 ? `${wordMeaning.slice(0, 25)}…` : wordMeaning;
+  ctx.fillText(shortMeaning, w / 2, 304);
+  ctx.textAlign = 'left';
 }
 
 function createMicGrilleTexture(maxAniso: number): THREE.CanvasTexture {
@@ -330,9 +381,9 @@ function createMicGrilleTexture(maxAniso: number): THREE.CanvasTexture {
   ctx.fillStyle = '#2d3239';
   ctx.fillRect(0, 0, 256, 256);
 
-  ctx.strokeStyle = 'rgba(190, 198, 208, 0.36)';
+  ctx.strokeStyle = 'rgba(205, 212, 220, 0.38)';
   ctx.lineWidth = 1.4;
-  for (let i = -256; i < 512; i += 12) {
+  for (let i = -256; i < 512; i += 10) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
     ctx.lineTo(i + 256, 256);
@@ -350,43 +401,39 @@ function createBrushedMetalTexture(maxAniso: number): THREE.CanvasTexture {
   ctx.fillStyle = '#9aa1a8';
   ctx.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 2) {
-    const shade = Math.round(146 + (hash(y * 1.9) - 0.5) * 26);
-    ctx.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 5})`;
+    const shade = Math.round(150 + (hash(y * 1.9) - 0.5) * 22);
+    ctx.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 4})`;
     ctx.fillRect(0, y, 256, 1.5);
   }
   return configureColor(new THREE.CanvasTexture(c), maxAniso);
 }
 
-function createWindowDaylightTexture(maxAniso: number): THREE.CanvasTexture {
-  // Muted evening sky panel (soft warm amber near horizon, calm slate above — NO bloom)
+function createSkyTexture(top: string, mid: string, bot: string, maxAniso: number): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(256, 512);
   const g = ctx.createLinearGradient(0, 0, 0, 512);
-  g.addColorStop(0, '#c8d0d6');
-  g.addColorStop(0.55, '#eadbc2');
-  g.addColorStop(0.85, '#dfbd8e');
-  g.addColorStop(1, '#cfa472');
+  g.addColorStop(0, top);
+  g.addColorStop(0.55, mid);
+  g.addColorStop(1, bot);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 512);
   return configureColor(new THREE.CanvasTexture(c), maxAniso);
 }
 
 function createEnvEquirectTexture(): THREE.CanvasTexture {
-  // Lightweight 256x128 baked studio sky for crisp brushed-steel highlights without RoomEnvironment overhead
   const [c, ctx] = makeCanvas(256, 128);
   const g = ctx.createLinearGradient(0, 0, 0, 128);
-  g.addColorStop(0, '#c9d4de');
-  g.addColorStop(0.45, '#f2e6d0');
-  g.addColorStop(0.65, '#d8b992');
+  g.addColorStop(0, '#c8d6e2');
+  g.addColorStop(0.5, '#f2e6d0');
+  g.addColorStop(0.7, '#d4b895');
   g.addColorStop(1, '#755f4a');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 128);
 
-  // Soft warm key highlight patch corresponding to low evening window
-  const sun = ctx.createRadialGradient(190, 56, 4, 190, 56, 42);
-  sun.addColorStop(0, 'rgba(255, 240, 212, 0.95)');
-  sun.addColorStop(1, 'rgba(255, 240, 212, 0)');
+  const sun = ctx.createRadialGradient(190, 54, 4, 190, 54, 42);
+  sun.addColorStop(0, 'rgba(255, 242, 218, 0.92)');
+  sun.addColorStop(1, 'rgba(255, 242, 218, 0)');
   ctx.fillStyle = sun;
-  ctx.fillRect(140, 12, 104, 88);
+  ctx.fillRect(140, 10, 104, 88);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -395,32 +442,69 @@ function createEnvEquirectTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createStudyTextures(maxAniso: number): StudyTextureSet {
+export function createStudyTextures(
+  maxAniso: number,
+  initialWord = 'Clarity',
+  initialMeaning = 'Easy to understand',
+): StudyTextureSet {
   const cappedAniso = Math.min(4, Math.max(1, maxAniso));
   const woodFloor = createWoodPlanksTexture(cappedAniso);
-  const walnut = createSolidWoodTexture([112, 78, 52], 0.22, 11, cappedAniso);
-  const oak = createSolidWoodTexture([178, 144, 104], 0.16, 47, cappedAniso);
-  const plaster = createPlasterTexture(cappedAniso);
-  const contactShadow = createContactShadowTexture();
-  const { spread: openBookSpread, turnBack: openBookBack, redraw: redrawTamilBook } = createOpenBookTexture(cappedAniso);
-  const notebookPage = createNotebookTexture(cappedAniso);
+  const walnut = createFineWoodTexture([116, 80, 52], [44, 26, 14], 11, cappedAniso);
+  const oak = createFineWoodTexture([184, 149, 108], [92, 66, 38], 47, cappedAniso);
+  const plaster = createPlasterTexture('#f0e8da', 'rgba(218, 204, 182, 0.12)', cappedAniso);
+  const plasterDark = createPlasterTexture('#27241f', 'rgba(54, 49, 43, 0.16)', cappedAniso);
+  const contactShadow = createRadialShadowTexture(0.28, 0.55);
+  const footShadow = createRadialShadowTexture(0.42, 0.45);
+
+  const [bookC, bookCtx] = makeCanvas(1024, 512);
+  drawBookSpread(bookCtx, 1024, 512);
+  const openBookSpread = configureColor(new THREE.CanvasTexture(bookC), cappedAniso);
+
+  const [nbC, nbCtx] = makeCanvas(512, 320);
+  drawNotebook(nbCtx, 512, 320);
+  const notebookPage = configureColor(new THREE.CanvasTexture(nbC), cappedAniso);
+
+  const [scrC, scrCtx] = makeCanvas(640, 384);
+  drawScreenUi(scrCtx, 640, 384);
+  const screenUi = configureColor(new THREE.CanvasTexture(scrC), cappedAniso);
+
+  const [calC, calCtx] = makeCanvas(320, 360);
+  drawCalendar(calCtx, 320, 360, initialWord, initialMeaning);
+  const calendarPage = configureColor(new THREE.CanvasTexture(calC), cappedAniso);
+
   const micGrille = createMicGrilleTexture(cappedAniso);
   const brushedMetal = createBrushedMetalTexture(cappedAniso);
-  const windowDaylight = createWindowDaylightTexture(cappedAniso);
+  const windowDaylight = createSkyTexture('#b9ccd8', '#e8dcc8', '#dcc099', cappedAniso);
+  const windowDusk = createSkyTexture('#1e2c3a', '#354556', '#56473d', cappedAniso);
   const envEquirect = createEnvEquirectTexture();
+
+  const redrawFontsDependent = (wordText: string, wordMeaning: string) => {
+    drawBookSpread(bookCtx, 1024, 512);
+    openBookSpread.needsUpdate = true;
+    drawNotebook(nbCtx, 512, 320);
+    notebookPage.needsUpdate = true;
+    drawScreenUi(scrCtx, 640, 384);
+    screenUi.needsUpdate = true;
+    drawCalendar(calCtx, 320, 360, wordText, wordMeaning);
+    calendarPage.needsUpdate = true;
+  };
 
   const all = [
     woodFloor,
     walnut,
     oak,
     plaster,
+    plasterDark,
     contactShadow,
+    footShadow,
     openBookSpread,
-    openBookBack,
     notebookPage,
+    screenUi,
+    calendarPage,
     micGrille,
     brushedMetal,
     windowDaylight,
+    windowDusk,
     envEquirect,
   ];
 
@@ -429,15 +513,19 @@ export function createStudyTextures(maxAniso: number): StudyTextureSet {
     walnut,
     oak,
     plaster,
+    plasterDark,
     contactShadow,
+    footShadow,
     openBookSpread,
-    openBookBack,
     notebookPage,
+    screenUi,
+    calendarPage,
     micGrille,
     brushedMetal,
     windowDaylight,
+    windowDusk,
     envEquirect,
-    redrawTamilBook,
+    redrawFontsDependent,
     dispose: () => {
       for (const tex of all) tex.dispose();
     },

@@ -1216,42 +1216,9 @@ export function getScenarioUnlockStatus(
       : undefined;
   const prevStars = getStoredEntryStars(prevEntry);
 
-  if (bypassForAdmin) {
-    return {
-      unlocked: true,
-      tier,
-      tierTitle: req.title,
-      orderIndex: idx + 1,
-      totalCount: ordered.length,
-      prevScenarioTitle: prev?.title ?? null,
-      prevStars,
-      requiredStars: 2,
-      requiredMissions: idx,
-      requiredXp: 0,
-      progressPct: 100,
-      reason: 'Unlocked via Admin Only Access',
-    };
-  }
-
-  if (idx === 0 || (prev && prevStars >= 2)) {
-    return {
-      unlocked: true,
-      tier,
-      tierTitle: req.title,
-      orderIndex: idx + 1,
-      totalCount: ordered.length,
-      prevScenarioTitle: prev?.title ?? null,
-      prevStars,
-      requiredStars: 2,
-      requiredMissions: idx,
-      requiredXp: 0,
-      progressPct: 100,
-      reason: 'Unlocked',
-    };
-  }
-
+  // All Real-Life Talk scenarios are unlocked for unlimited self-paced practice.
   return {
-    unlocked: false,
+    unlocked: true,
     tier,
     tierTitle: req.title,
     orderIndex: idx + 1,
@@ -1261,10 +1228,8 @@ export function getScenarioUnlockStatus(
     requiredStars: 2,
     requiredMissions: idx,
     requiredXp: 0,
-    progressPct: Math.round((prevStars / 2) * 100),
-    reason: prev
-      ? `Earn 2 stars on "${prev.title}" (${prevStars}/2 stars earned)`
-      : 'Earn 2 stars on the previous place',
+    progressPct: 100,
+    reason: bypassForAdmin ? 'Unlocked via Admin Only Access' : 'Open for practice',
   };
 }
 

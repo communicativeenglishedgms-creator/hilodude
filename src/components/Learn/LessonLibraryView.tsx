@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import confetti from 'canvas-confetti';
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,7 +13,7 @@ import {
   Play,
   RotateCcw,
   Search,
-  Sparkles,
+  Share2,
   Volume2,
   Wrench,
   XCircle,
@@ -71,7 +70,7 @@ const COURSE_ICONS = {
   blocks: Blocks,
   layout: LayoutTemplate,
   clock: Clock,
-  sparkles: Sparkles,
+  sparkles: BookOpen,
   mic: Mic,
   wrench: Wrench,
 };
@@ -420,16 +419,6 @@ export function LearnHub() {
       setMode('summary');
       setBuddyExpr('clapping');
 
-      try {
-        void confetti({
-          particleCount: 90,
-          spread: 70,
-          origin: { y: 0.65 },
-        });
-      } catch {
-        // confetti optional
-      }
-
       if (newlyUnlocked.length > 0) {
         const names = newlyUnlocked.map((b) => b.title).join(', ');
         pushToast(`Badge unlocked: ${names}!`, 'success');
@@ -514,20 +503,17 @@ export function LearnHub() {
         </div>
 
         {/* Lesson header */}
-        <div className="rounded-3xl bg-gradient-to-r from-[#0a1633] via-[#11285c] to-[#1e3a8a] text-white p-5 sm:p-6 shadow-lg flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-lg bg-[#1C2E4A] text-[#F6F0E4] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 border border-[var(--hd-rule)]">
           <div className="space-y-1">
-            <p className="text-[11px] font-black uppercase tracking-widest text-sky-300">
-              Interactive Lesson
-            </p>
             <h1 className="font-display font-bold text-2xl sm:text-3xl">{activeLesson.title}</h1>
-            <p className="text-sm text-blue-100">{activeLesson.subtitle}</p>
+            <p className="text-sm text-[#DCE6F2]">{activeLesson.subtitle}</p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                ['learn', '1. Watch & Learn'],
-                ['builder', '2. Build Sentence'],
-                ['quiz', '3. Quiz (5 Qs)'],
+                ['learn', 'Watch & Learn'],
+                ['builder', 'Build Sentence'],
+                ['quiz', 'Quiz'],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -541,15 +527,34 @@ export function LearnHub() {
                     setMode(id);
                   }
                 }}
-                className={`px-3 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+                className={`px-3.5 py-2 rounded-[4px] text-xs font-bold transition-colors cursor-pointer ${
                   mode === id
-                    ? 'bg-amber-400 text-slate-950'
+                    ? 'bg-[#D9432F] text-[#F6F0E4]'
                     : 'bg-white/15 hover:bg-white/25 text-white'
                 }`}
               >
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                const url = `${window.location.origin}/?lesson=${encodeURIComponent(activeLesson.id)}`;
+                if (navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(url).then(
+                    () => pushToast('Lesson link copied to share.', 'success'),
+                    () => pushToast(`Share URL: ${url}`, 'info'),
+                  );
+                } else {
+                  pushToast(`Share URL: ${url}`, 'info');
+                }
+              }}
+              className="px-3 py-2 rounded-[4px] text-xs font-bold bg-white/15 hover:bg-white/25 text-white inline-flex items-center gap-1.5 cursor-pointer"
+              aria-label="Copy link to share this lesson"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Share</span>
+            </button>
           </div>
         </div>
 
@@ -1108,7 +1113,7 @@ export function LearnHub() {
                 onClick={() => openLesson(lessonOfTheDay)}
                 className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm"
               >
-                <Sparkles className="w-4 h-4 text-sky-300" /> Lesson of the Day
+                <BookOpen className="w-4 h-4 text-sky-300" /> Lesson of the Day
               </button>
             </div>
             <div className="pt-2 max-w-sm space-y-1">

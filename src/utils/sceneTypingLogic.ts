@@ -320,32 +320,11 @@ export function sortSceneLevelsChain<T extends Pick<SceneLevel, 'title' | 'order
 }
 
 export function getLevelLockInfo(
-  level: SceneLevel,
-  allLevels: SceneLevel[],
-  progressByLevel: Record<string, SceneProgressRecord | undefined>
+  _level: SceneLevel,
+  _allLevels: SceneLevel[],
+  _progressByLevel: Record<string, SceneProgressRecord | undefined>
 ): { unlocked: boolean; requiredTitle: string; message: string } {
-  if (level.isOriginalPractice) return { unlocked: true, requiredTitle: '', message: '' };
-  const ordered = sortSceneLevelsChain(
-    allLevels.filter((l) => !l.isOriginalPractice && l.published && l.status === 'ready')
-  );
-  const pos = ordered.findIndex((l) => l.id === level.id);
-  if (pos <= 0) return { unlocked: true, requiredTitle: '', message: '' };
-  for (let i = 0; i < pos; i++) {
-    const prev = ordered[i];
-    const prevProg = progressByLevel[prev.id];
-    const best = Math.max(
-      Number(prevProg?.bestAccuracy || 0),
-      Number(prevProg?.expertBestAccuracy || 0)
-    );
-    const threshold = prev.unlockThreshold || UNLOCK_ACCURACY_THRESHOLD;
-    if (best < threshold) {
-      return {
-        unlocked: false,
-        requiredTitle: prev.title,
-        message: `Finish ${prev.title} first`,
-      };
-    }
-  }
+  // All published Cinema scenes are open for unlimited self-paced practice.
   return { unlocked: true, requiredTitle: '', message: '' };
 }
 

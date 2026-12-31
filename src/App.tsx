@@ -17,7 +17,6 @@ import { AdminPage } from '@/src/pages/AdminPage';
 import { LearnHub } from '@/src/components/Learn/LearnHub';
 import { ServerSetupScreen } from '@/src/components/Setup/ServerSetupScreen';
 import { LevelUpModal } from '@/src/components/Progression/LevelUpModal';
-import { HatTrickDanceModal } from '@/src/components/Celebration/HatTrickDanceModal';
 import { ShortcutHelpModal } from '@/src/components/Common/ShortcutHelpModal';
 import { useKeyboardShortcuts } from '@/src/hooks/useKeyboardShortcuts';
 
@@ -179,11 +178,8 @@ export default function App() {
 
       {view}
 
-      {/* Level-Up Celebration Modal */}
+      {/* Level-Up Modal */}
       <LevelUpModal />
-
-      {/* Hat-Trick Continuous 3-Win Celebration Dance */}
-      <HatTrickDanceModal />
 
       {/* XP Breakdown Toast */}
       {xpToast && (

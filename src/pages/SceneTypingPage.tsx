@@ -29,7 +29,6 @@ import {
 import { markTypingQuestDone } from '@/src/components/Eagerness/TodaysMissionCard';
 
 const LOAD_TIMEOUT_MS = 8000;
-const MARQUEE_BULBS = Array.from({ length: 18 }, (_, i) => i);
 
 export function SceneTypingPage() {
   const { role, setUser, pushToast, setScenePlayerOpen } = useAppStore();
@@ -454,26 +453,6 @@ export function SceneTypingPage() {
 
   return (
     <div className="w-full min-w-0 max-w-5xl mx-auto px-2 sm:px-4 pb-16">
-      <style>{`
-        @keyframes cinemaBulbEven {
-          0%, 100% { opacity: 1; transform: scale(1); }
-          50% { opacity: 0.45; transform: scale(0.92); }
-        }
-        @keyframes cinemaBulbOdd {
-          0%, 100% { opacity: 0.45; transform: scale(0.92); }
-          50% { opacity: 1; transform: scale(1); }
-        }
-        @keyframes cinemaTicketGlow {
-          0%, 100% { box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.72), 0 0 24px rgba(245, 158, 11, 0.34); }
-          50% { box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.95), 0 0 34px rgba(251, 191, 36, 0.56); }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .cinema-bulb-even, .cinema-bulb-odd, .cinema-ticket-glow { animation: none !important; }
-        }
-        .cinema-bulb-even { animation: cinemaBulbEven 1.8s ease-in-out infinite; }
-        .cinema-bulb-odd { animation: cinemaBulbOdd 1.8s ease-in-out infinite; }
-        .cinema-ticket-glow { animation: cinemaTicketGlow 2.4s ease-in-out infinite; }
-      `}</style>
 
       {/* Warm Classic Cinema Hall Shell (pure CSS + layered SVG) */}
       <section
@@ -556,44 +535,22 @@ export function SceneTypingPage() {
 
         {/* Main inner lobby space */}
         <div className="relative z-10 px-4 sm:px-16 md:px-24 pt-2 pb-8 space-y-6">
-          {/* Warm brass Marquee Header with glowing bulbs */}
-          <header className="relative mx-auto max-w-xl rounded-2xl border-2 border-amber-400/75 bg-gradient-to-b from-[#3A140E] via-[#260C09] to-[#1A0806] px-5 py-3.5 shadow-[0_10px_30px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(253,224,71,0.3)] text-center">
-            <div className="flex items-center justify-between px-1 mb-2" aria-hidden="true">
-              {MARQUEE_BULBS.map((b) => (
-                <span
-                  key={`t-${b}`}
-                  className={`w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_8px_#FBBF24] ${
-                    b % 2 === 0 ? 'cinema-bulb-even' : 'cinema-bulb-odd'
-                  }`}
-                />
-              ))}
-            </div>
-
+          {/* Calm Classic Marquee Header (no glowing bulbs or pulsing shadows) */}
+          <header className="relative mx-auto max-w-xl rounded-xl border border-amber-400/50 bg-[#260C09] px-5 py-4 text-center">
             <div className="flex items-center justify-center gap-2.5">
-              <Ticket className="w-6 h-6 text-amber-400 shrink-0" />
-              <h1 className="font-display font-extrabold text-2xl sm:text-3xl tracking-wide text-amber-100 drop-shadow">
+              <Ticket className="w-6 h-6 text-amber-300 shrink-0" />
+              <h1 className="font-display font-bold text-2xl sm:text-3xl text-amber-50">
                 Movie Cinema
               </h1>
               {isAdmin && (
-                <span className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold uppercase shrink-0">
+                <span className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold shrink-0">
                   Admin
                 </span>
               )}
             </div>
-            <p className="text-[11px] uppercase tracking-[0.24em] text-amber-300/80 font-semibold mt-1">
-              Pick your ticket · Type along or Challenge
+            <p className="text-sm text-amber-200/85 mt-1">
+              Subtitles, slow 0.75× replay, shadowing, and saved dialogue phrases
             </p>
-
-            <div className="flex items-center justify-between px-1 mt-2" aria-hidden="true">
-              {MARQUEE_BULBS.map((b) => (
-                <span
-                  key={`b-${b}`}
-                  className={`w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_8px_#FBBF24] ${
-                    b % 2 === 1 ? 'cinema-bulb-even' : 'cinema-bulb-odd'
-                  }`}
-                />
-              ))}
-            </div>
           </header>
 
           {/* Loading shimmer */}
@@ -678,10 +635,10 @@ export function SceneTypingPage() {
                           isShaking ? 'animate-[shake_0.35s_ease-in-out]' : 'hover:-translate-y-1'
                         } ${
                           isNextUp
-                            ? 'cinema-ticket-glow bg-[#FDF4DC] text-stone-900 border-2 border-amber-400'
+                            ? 'bg-[#FDF4DC] text-stone-900 border-2 border-amber-500'
                             : lock.unlocked
-                              ? 'bg-[#F8ECD0] text-stone-900 border-2 border-amber-600/45 shadow-lg'
-                              : 'bg-[#2B1215]/90 text-amber-100/65 border-2 border-amber-900/60 shadow-md'
+                              ? 'bg-[#F8ECD0] text-stone-900 border-2 border-amber-600/45'
+                              : 'bg-[#2B1215]/90 text-amber-100/65 border-2 border-amber-900/60'
                         }`}
                       >
                         {/* Ticket top poster band */}

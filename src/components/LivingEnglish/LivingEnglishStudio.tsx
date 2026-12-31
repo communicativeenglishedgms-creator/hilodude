@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { EXPERIMENTS, type ExperimentId } from './livingEnglishData';
 import { LivingEnglishHero } from './LivingEnglishHero';
 import { ExperimentNavigation } from './ExperimentNavigation';
-import { ExperimentFooterNavigation, ExperimentProgress } from './LivingEnglishControls';
+import { ExperimentFooterNavigation } from './LivingEnglishControls';
 import {
   BreakAndFixExperiment,
   PlaceItExperiment,
@@ -94,23 +94,16 @@ export default function LivingEnglishStudio() {
         />
 
         {/* Active experiment header */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <p className="font-mono-num text-xs font-semibold text-blue-700 dark:text-blue-400">
-              Experiment {meta.number}
-            </p>
-            <h2
-              id="active-experiment-heading"
-              className="font-display font-bold text-3xl sm:text-4xl tracking-tight text-slate-900 dark:text-white leading-tight"
-            >
-              {meta.title}
-            </h2>
-            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-              {meta.objective}
-            </p>
-          </div>
-
-          <ExperimentProgress currentIndex={currentIndex} total={EXPERIMENTS.length} />
+        <div className="space-y-2 max-w-2xl">
+          <h2
+            id="active-experiment-heading"
+            className="font-display font-bold text-3xl sm:text-4xl text-[var(--nb-ink)] leading-tight"
+          >
+            {meta.title}
+          </h2>
+          <p className="text-base text-[var(--nb-ink-soft)] leading-relaxed">
+            {meta.objective}
+          </p>
         </div>
 
         {/* Active interactive panel */}
@@ -140,8 +133,8 @@ export default function LivingEnglishStudio() {
         <ExperimentFooterNavigation
           onPrev={prevExp ? () => selectExperiment(prevExp.id, true) : null}
           onNext={nextExp ? () => selectExperiment(nextExp.id, true) : null}
-          prevLabel={prevExp ? `${prevExp.number} · ${prevExp.label}` : undefined}
-          nextLabel={nextExp ? `${nextExp.number} · ${nextExp.label}` : undefined}
+          prevLabel={prevExp ? prevExp.label : undefined}
+          nextLabel={nextExp ? nextExp.label : undefined}
         />
       </section>
     </div>
