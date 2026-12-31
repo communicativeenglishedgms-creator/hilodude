@@ -10,7 +10,6 @@ import { HilodudeLogo } from '@/src/components/Brand/HilodudeLogo';
 import { BreakReminder } from '@/src/components/Common/BreakReminder';
 import { DayNightToggle } from '@/src/components/Common/DayNightToggle';
 import { DriftingLettersBg } from '@/src/components/Background/DriftingLettersBg';
-import { ParallaxTownBg } from '@/src/components/Background/ParallaxTownBg';
 import {
   HandUnderline,
   HomeLineIcon,
@@ -86,43 +85,59 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const hideChrome = route === 'scene-typing' && scenePlayerOpen;
+  const isHomeFilm = route === 'home' && !hideChrome;
 
   return (
     <div
       data-skin={skin}
       data-world={route}
       data-mode={worldMode}
-      className="min-h-[100dvh] w-full overflow-x-clip flex flex-col relative text-[var(--nb-ink)]"
+      className={`min-h-[100dvh] w-full overflow-x-clip flex flex-col relative ${
+        isHomeFilm ? 'bg-[#F6E7CF] text-[#261810]' : 'text-[var(--nb-ink)]'
+      }`}
     >
-      {/* Home gets the 3-layer flat town parallax background; other pages get quiet drifting letters */}
-      {!hideChrome && (route === 'home' ? <ParallaxTownBg /> : <DriftingLettersBg />)}
+      {/* Other pages keep their exact drifting-letter background; Home owns its full-bleed 3D film set */}
+      {!hideChrome && !isHomeFilm && <DriftingLettersBg />}
 
-      {/* Flat full-width bar — zero borders, zero shadows, zero pills, zero glassmorphism */}
+      {/* Navbar: clean & sunlit on Home; untouched flat bar on every other page */}
       <header
         aria-hidden={hideChrome || undefined}
         className={
           hideChrome
             ? 'hidden'
-            : `sticky top-0 z-30 safe-pt transition-colors duration-200 no-print ${
-                scrolled ? 'bg-[var(--nb-paper-card)]' : 'bg-[var(--nb-paper)]'
-              }`
+            : isHomeFilm
+              ? 'fixed inset-x-0 top-0 z-30 safe-pt no-print'
+              : `sticky top-0 z-30 safe-pt transition-colors duration-200 no-print ${
+                  scrolled ? 'bg-[var(--nb-paper-card)]' : 'bg-[var(--nb-paper)]'
+                }`
         }
       >
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-[1320px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
           <button
             type="button"
             data-tour="home"
             onClick={() => setRoute('home')}
-            className="flex items-center shrink-0 rounded-[4px] cursor-pointer py-1"
+            className="flex items-center shrink-0 rounded-[6px] cursor-pointer py-1"
             aria-label="Go to HILO DUDE home"
           >
-            <HilodudeLogo size="sm" />
+            {isHomeFilm ? (
+              <span
+                className="font-extrabold text-xl sm:text-2xl text-[#261810] home-film-text-read"
+                style={{ fontFamily: '"Baloo 2", ui-sans-serif, system-ui, sans-serif' }}
+              >
+                HILO DUDE
+              </span>
+            ) : (
+              <HilodudeLogo size="sm" />
+            )}
           </button>
 
           {user && (
             <nav
               aria-label="Primary"
-              className="hidden lg:flex items-center gap-7 text-[0.95rem] font-bold"
+              className={`hidden lg:flex items-center gap-7 text-[0.95rem] font-bold ${
+                isHomeFilm ? 'home-film-text-read' : ''
+              }`}
             >
               {DESKTOP_NAV.map((item) => {
                 const isActive =
@@ -135,13 +150,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                     onClick={() => navigateTo(item.route, item.phase)}
                     aria-current={isActive ? 'page' : undefined}
                     className={`relative py-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                      isActive
-                        ? 'text-[var(--nb-ink)]'
-                        : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
+                      isHomeFilm
+                        ? isActive
+                          ? 'text-[#1D4ED8]'
+                          : 'text-[#261810] hover:text-[#1D4ED8]'
+                        : isActive
+                          ? 'text-[var(--nb-ink)]'
+                          : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
                     }`}
                   >
                     {item.label}
-                    {isActive && (
+                    {isActive && !isHomeFilm && (
                       <motion.span
                         layoutId="primary-nav-underline"
                         transition={reducedMotion || liteMode ? { duration: 0 } : { duration: 0.22, ease: [0.2, 0.85, 0.3, 1] }}
@@ -158,29 +177,35 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {user && (
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={toggleLiteMode}
-                aria-pressed={liteMode}
-                title="Lite Mode keeps everything still and 2D"
-                className={`hidden sm:inline-flex items-center justify-center px-3 min-h-[38px] text-xs font-bold nb-btn ${
-                  liteMode ? 'nb-btn-turmeric' : 'nb-btn-paper'
-                }`}
-              >
-                {liteMode ? 'Lite on' : 'Lite'}
-              </button>
+              {!isHomeFilm && (
+                <>
+                  <button
+                    type="button"
+                    onClick={toggleLiteMode}
+                    aria-pressed={liteMode}
+                    title="Lite Mode keeps everything still and 2D"
+                    className={`hidden sm:inline-flex items-center justify-center px-3 min-h-[38px] text-xs font-bold nb-btn ${
+                      liteMode ? 'nb-btn-turmeric' : 'nb-btn-paper'
+                    }`}
+                  >
+                    {liteMode ? 'Lite on' : 'Lite'}
+                  </button>
 
-              <DayNightToggle />
+                  <DayNightToggle />
+                </>
+              )}
 
               <button
                 type="button"
                 data-tour="profile"
                 onClick={() => setRoute('profile')}
                 aria-label="Open profile and settings"
-                className={`min-h-[40px] flex items-center gap-2 px-2 py-1 rounded-[4px] cursor-pointer transition-colors shrink-0 ${
+                className={`min-h-[40px] flex items-center gap-2 px-2 py-1 rounded-[8px] cursor-pointer transition-colors shrink-0 ${
                   route === 'profile'
                     ? 'bg-[#E9A820] text-[#1C1B19]'
-                    : 'hover:bg-[var(--nb-paper-muted)]'
+                    : isHomeFilm
+                      ? 'hover:bg-[#261810]/10'
+                      : 'hover:bg-[var(--nb-paper-muted)]'
                 }`}
               >
                 <BuddyAvatar
@@ -189,29 +214,31 @@ export function AppShell({ children }: { children: ReactNode }) {
                   interactive={false}
                   accessory={String(prefs?.buddyAccessory || 'none')}
                   customBuddies={settings.customBuddies}
-                  className="!w-7 !h-7"
+                  className="!w-8 !h-8"
                 />
-                <span className="hidden xl:inline text-sm font-bold max-w-[96px] truncate">
+                <span className={`hidden xl:inline text-sm font-bold max-w-[96px] truncate ${isHomeFilm ? 'text-[#261810] home-film-text-read' : ''}`}>
                   {user.displayName}
                 </span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => navigateTo('interview', 'reallife')}
-                className="hidden md:inline-flex items-center justify-center min-h-[40px] px-4 text-sm font-bold nb-btn nb-btn-red whitespace-nowrap shrink-0"
-              >
-                Speak now
-              </button>
+              {!isHomeFilm && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('interview', 'reallife')}
+                  className="hidden md:inline-flex items-center justify-center min-h-[40px] px-4 text-sm font-bold nb-btn nb-btn-red whitespace-nowrap shrink-0"
+                >
+                  Speak now
+                </button>
+              )}
             </div>
           )}
         </div>
       </header>
 
-      {/* Main Content — no breadcrumbs */}
+      {/* Main Content — full-bleed on Home film set, unchanged on every other page */}
       <main
         className={
-          hideChrome
+          hideChrome || isHomeFilm
             ? 'flex-1 w-full min-h-[100dvh] relative z-10'
             : 'flex-1 max-w-[1320px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 pb-24 lg:pb-16 relative z-10'
         }
@@ -223,7 +250,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       {user && !hideChrome && (
         <nav
           aria-label="Mobile primary navigation"
-          className="lg:hidden sticky bottom-0 z-30 safe-pb bg-[var(--nb-paper-card)] no-print"
+          className={`lg:hidden sticky bottom-0 z-30 safe-pb no-print ${
+            isHomeFilm ? 'bg-[#FBF2E3]' : 'bg-[var(--nb-paper-card)]'
+          }`}
         >
           <div className="grid grid-cols-5">
             {MOBILE_TABS.map(({ key, label, route: tabRoute, phase, Icon }) => {
@@ -240,9 +269,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                   onClick={() => navigateTo(tabRoute, phase)}
                   aria-current={isActive ? 'page' : undefined}
                   className={`min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-xs font-bold transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[#D9432F] text-[#F6F0E4]'
-                      : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
+                    isHomeFilm
+                      ? isActive
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'text-[#352318] hover:text-[#1D4ED8]'
+                      : isActive
+                        ? 'bg-[#D9432F] text-[#F6F0E4]'
+                        : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
                   }`}
                 >
                   <Icon size={18} />

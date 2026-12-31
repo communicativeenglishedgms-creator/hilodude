@@ -318,6 +318,44 @@
     outline: 3px solid #f6f0e4;
     outline-offset: 2px;
   }
+
+  /* Scoped strictly to the redesigned Home page film set */
+  .home-film-scope {
+    font-family: "Nunito", ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0;
+    background-color: #f6e7cf;
+    color: #261810;
+  }
+  .home-film-scope h1,
+  .home-film-scope h2,
+  .home-film-scope h3,
+  .home-film-heading {
+    font-family: "Baloo 2", ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0;
+  }
+  .home-film-text-read {
+    text-shadow: 0 1px 14px rgba(252, 238, 212, 0.92), 0 0 4px rgba(252, 238, 212, 0.85);
+  }
+  .home-film-btn {
+    background-color: #1d4ed8;
+    color: #ffffff;
+    font-family: "Nunito", ui-sans-serif, system-ui, sans-serif;
+    font-weight: 800;
+    border: none;
+    border-radius: 10px;
+    transition: background-color 0.14s ease, transform 0.1s ease;
+    cursor: pointer;
+  }
+  .home-film-btn:hover {
+    background-color: #1e40af;
+  }
+  .home-film-btn:active {
+    transform: scale(0.98);
+  }
+  .home-film-btn:focus-visible {
+    outline: 3px solid #1d4ed8;
+    outline-offset: 3px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
