@@ -1,4 +1,4 @@
-import { ArrowLeft, Flame, MessageSquareText, Sparkles, Star } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Flame, Star } from 'lucide-react';
 import {
   getOrderedScenarios,
   getScenarioStars,
@@ -77,8 +77,8 @@ export function StarRow({ count, size = 14 }: { count: number; size?: number }) 
           height={size}
           className={
             n <= count
-              ? 'fill-amber-400 text-amber-500'
-              : 'fill-slate-200 dark:fill-slate-700 text-slate-300 dark:text-slate-600'
+              ? 'fill-[#E9A820] text-[#E9A820]'
+              : 'fill-[#DFD6C5] text-[#DFD6C5]'
           }
         />
       ))}
@@ -89,28 +89,22 @@ export function StarRow({ count, size = 14 }: { count: number; size?: number }) 
 export function SceneBadgeSvg({ scene, size = 64 }: { scene: ScenarioDef; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 80 80" role="img" aria-label={scene.badgeName}>
-      <defs>
-        <linearGradient id={`bg_${scene.id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor={scene.badgeColor} />
-          <stop offset="100%" stopColor="#0F172A" />
-        </linearGradient>
-      </defs>
-      <circle cx="40" cy="40" r="36" fill={`url(#bg_${scene.id})`} stroke="#1E293B" strokeWidth="3.5" />
+      <circle cx="40" cy="40" r="36" fill={scene.badgeColor} />
       <circle cx="40" cy="40" r="29" fill="none" stroke={scene.badgeAccent} strokeWidth="2.5" strokeDasharray="5 3" />
       {scene.id === 'grocery' && (
         <g fill={scene.badgeAccent}>
           <path d="M24 38 L56 38 L52 58 L28 58 Z" />
           <path d="M31 38 C31 24 49 24 49 38" fill="none" stroke={scene.badgeAccent} strokeWidth="4" />
-          <circle cx="35" cy="47" r="4" fill="#EF4444" />
-          <circle cx="45" cy="47" r="4" fill="#22C55E" />
+          <circle cx="35" cy="47" r="4" fill="#D9432F" />
+          <circle cx="45" cy="47" r="4" fill="#2F6B4F" />
         </g>
       )}
       {scene.id === 'railway' && (
         <g fill={scene.badgeAccent}>
-          <rect x="24" y="24" width="32" height="28" rx="6" />
-          <rect x="29" y="29" width="22" height="11" rx="2" fill="#0F172A" />
-          <circle cx="32" cy="46" r="2.5" fill="#0F172A" />
-          <circle cx="48" cy="46" r="2.5" fill="#0F172A" />
+          <rect x="24" y="24" width="32" height="28" rx="4" />
+          <rect x="29" y="29" width="22" height="11" rx="2" fill="#1C1B19" />
+          <circle cx="32" cy="46" r="2.5" fill="#1C1B19" />
+          <circle cx="48" cy="46" r="2.5" fill="#1C1B19" />
           <path d="M28 57 L34 52 M52 57 L46 52" stroke={scene.badgeAccent} strokeWidth="3.5" strokeLinecap="round" />
         </g>
       )}
@@ -123,8 +117,8 @@ export function SceneBadgeSvg({ scene, size = 64 }: { scene: ScenarioDef; size?:
       )}
       {scene.id === 'clinic' && (
         <g fill={scene.badgeAccent}>
-          <rect x="35" y="23" width="10" height="34" rx="3" />
-          <rect x="23" y="35" width="34" height="10" rx="3" />
+          <rect x="35" y="23" width="10" height="34" rx="2" />
+          <rect x="23" y="35" width="34" height="10" rx="2" />
         </g>
       )}
       {scene.id === 'airport' && (
@@ -135,10 +129,10 @@ export function SceneBadgeSvg({ scene, size = 64 }: { scene: ScenarioDef; size?:
       {scene.id === 'bank' && (
         <g fill={scene.badgeAccent}>
           <path d="M22 33 L40 22 L58 33 Z" />
-          <rect x="26" y="36" width="5" height="18" rx="1.5" />
-          <rect x="37.5" y="36" width="5" height="18" rx="1.5" />
-          <rect x="49" y="36" width="5" height="18" rx="1.5" />
-          <rect x="22" y="56" width="36" height="4" rx="1.5" />
+          <rect x="26" y="36" width="5" height="18" rx="1" />
+          <rect x="37.5" y="36" width="5" height="18" rx="1" />
+          <rect x="49" y="36" width="5" height="18" rx="1" />
+          <rect x="22" y="56" width="36" height="4" rx="1" />
         </g>
       )}
       {scene.id === 'hotel' && (
@@ -149,64 +143,64 @@ export function SceneBadgeSvg({ scene, size = 64 }: { scene: ScenarioDef; size?:
       )}
       {scene.id === 'bus_stand' && (
         <g fill={scene.badgeAccent}>
-          <rect x="22" y="26" width="36" height="24" rx="6" />
-          <rect x="27" y="31" width="11" height="9" rx="2" fill="#0F172A" />
-          <rect x="42" y="31" width="11" height="9" rx="2" fill="#0F172A" />
-          <circle cx="30" cy="53" r="4" fill="#0F172A" />
-          <circle cx="50" cy="53" r="4" fill="#0F172A" />
+          <rect x="22" y="26" width="36" height="24" rx="4" />
+          <rect x="27" y="31" width="11" height="9" rx="2" fill="#1C1B19" />
+          <rect x="42" y="31" width="11" height="9" rx="2" fill="#1C1B19" />
+          <circle cx="30" cy="53" r="4" fill="#1C1B19" />
+          <circle cx="50" cy="53" r="4" fill="#1C1B19" />
         </g>
       )}
       {scene.id === 'bookshop' && (
         <g fill={scene.badgeAccent}>
           <rect x="24" y="24" width="15" height="32" rx="2" />
           <rect x="41" y="24" width="15" height="32" rx="2" />
-          <line x1="27" y1="32" x2="36" y2="32" stroke="#0F172A" strokeWidth="2" />
-          <line x1="44" y1="32" x2="53" y2="32" stroke="#0F172A" strokeWidth="2" />
-          <line x1="44" y1="38" x2="53" y2="38" stroke="#0F172A" strokeWidth="2" />
+          <line x1="27" y1="32" x2="36" y2="32" stroke="#1C1B19" strokeWidth="2" />
+          <line x1="44" y1="32" x2="53" y2="32" stroke="#1C1B19" strokeWidth="2" />
+          <line x1="44" y1="38" x2="53" y2="38" stroke="#1C1B19" strokeWidth="2" />
         </g>
       )}
       {scene.id === 'post_office' && (
         <g fill={scene.badgeAccent}>
           <rect x="22" y="28" width="36" height="24" rx="3" />
-          <path d="M22 30 L40 43 L58 30" fill="none" stroke="#0F172A" strokeWidth="3" strokeLinejoin="round" />
+          <path d="M22 30 L40 43 L58 30" fill="none" stroke="#1C1B19" strokeWidth="3" strokeLinejoin="round" />
         </g>
       )}
       {scene.id === 'library' && (
         <g fill={scene.badgeAccent}>
           <rect x="22" y="52" width="36" height="5" rx="2" />
-          <rect x="26" y="26" width="8" height="25" rx="1.5" />
-          <rect x="36" y="22" width="8" height="29" rx="1.5" />
-          <rect x="46" y="28" width="8" height="23" rx="1.5" transform="rotate(-10 50 40)" />
+          <rect x="26" y="26" width="8" height="25" rx="1" />
+          <rect x="36" y="22" width="8" height="29" rx="1" />
+          <rect x="46" y="28" width="8" height="23" rx="1" transform="rotate(-10 50 40)" />
         </g>
       )}
       {scene.id === 'birthday_party' && (
         <g fill={scene.badgeAccent}>
-          <rect x="24" y="40" width="32" height="16" rx="4" />
-          <rect x="32" y="31" width="4" height="9" rx="1" fill="#FDE047" />
-          <rect x="44" y="31" width="4" height="9" rx="1" fill="#FDE047" />
-          <circle cx="34" cy="27" r="3" fill="#FB923C" />
-          <circle cx="46" cy="27" r="3" fill="#FB923C" />
+          <rect x="24" y="40" width="32" height="16" rx="3" />
+          <rect x="32" y="31" width="4" height="9" rx="1" fill="#E9A820" />
+          <rect x="44" y="31" width="4" height="9" rx="1" fill="#E9A820" />
+          <circle cx="34" cy="27" r="3" fill="#D9432F" />
+          <circle cx="46" cy="27" r="3" fill="#D9432F" />
         </g>
       )}
       {scene.id === 'shopping_mall' && (
         <g fill={scene.badgeAccent}>
           <path d="M26 32 L54 32 L57 58 L23 58 Z" />
           <path d="M32 32 C32 22 48 22 48 32" fill="none" stroke={scene.badgeAccent} strokeWidth="3.5" />
-          <circle cx="40" cy="45" r="5" fill="#0F172A" />
+          <circle cx="40" cy="45" r="5" fill="#1C1B19" />
         </g>
       )}
       {scene.id === 'classroom' && (
         <g fill={scene.badgeAccent}>
-          <rect x="22" y="25" width="36" height="24" rx="3" />
-          <line x1="28" y1="33" x2="52" y2="33" stroke="#0F172A" strokeWidth="2.5" strokeLinecap="round" />
-          <line x1="28" y1="40" x2="46" y2="40" stroke="#0F172A" strokeWidth="2.5" strokeLinecap="round" />
+          <rect x="22" y="25" width="36" height="24" rx="2" />
+          <line x1="28" y1="33" x2="52" y2="33" stroke="#1C1B19" strokeWidth="2.5" strokeLinecap="round" />
+          <line x1="28" y1="40" x2="46" y2="40" stroke="#1C1B19" strokeWidth="2.5" strokeLinecap="round" />
           <rect x="26" y="51" width="28" height="4" rx="2" />
         </g>
       )}
       {scene.id === 'police_help' && (
         <g fill={scene.badgeAccent}>
           <path d="M40 20 L55 27 L52 46 Q40 58 40 58 Q40 58 28 46 L25 27 Z" />
-          <circle cx="40" cy="37" r="5.5" fill="#0F172A" />
+          <circle cx="40" cy="37" r="5.5" fill="#1C1B19" />
         </g>
       )}
       {scene.id === 'college_admission' && (
@@ -218,15 +212,15 @@ export function SceneBadgeSvg({ scene, size = 64 }: { scene: ScenarioDef; size?:
       )}
       {scene.id === 'job_interview' && (
         <g fill={scene.badgeAccent}>
-          <rect x="22" y="31" width="36" height="25" rx="4" />
+          <rect x="22" y="31" width="36" height="25" rx="3" />
           <path d="M33 31 L33 26 Q40 23 47 26 L47 31" fill="none" stroke={scene.badgeAccent} strokeWidth="3.5" />
-          <rect x="36" y="40" width="8" height="5" rx="1" fill="#0F172A" />
+          <rect x="36" y="40" width="8" height="5" rx="1" fill="#1C1B19" />
         </g>
       )}
       {scene.id === 'tourist_info' && (
         <g fill={scene.badgeAccent}>
           <circle cx="40" cy="36" r="14" />
-          <circle cx="40" cy="36" r="6" fill="#0F172A" />
+          <circle cx="40" cy="36" r="6" fill="#1C1B19" />
           <path d="M32 48 L40 60 L48 48 Z" />
         </g>
       )}
@@ -263,7 +257,6 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
   const winStreak = getWinStreak();
   const ordered = getOrderedScenarios();
   const threeStarCount = ordered.filter((s) => getStoredEntryStars(progress.completed[s.id]) >= 3).length;
-
   const unlockedCount = ordered.filter((s) => getStoredEntryStars(progress.completed[s.id]) >= 2).length;
 
   const recommended =
@@ -273,71 +266,70 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
     }) ?? ordered[0];
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="max-w-5xl mx-auto space-y-8 pb-12">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 self-start px-4 py-2.5 min-h-[48px] nb-btn nb-btn-paper font-bold text-sm"
+          className="inline-flex items-center gap-2 self-start px-4 py-2.5 min-h-[46px] nb-btn nb-btn-paper font-bold text-sm"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to Interview
         </button>
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <div className="nb-tag bg-[#E9A820] text-[#1C1B19] py-1 px-3">
-            <MessageSquareText className="w-3.5 h-3.5" />
-            {unlockedCount} / {REAL_LIFE_SCENARIOS.length} Passed (2★+) · {threeStarCount} Mastered (3★) · {completedCount} Played
-          </div>
+
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-bold text-[var(--nb-ink-soft)]">
+          <span>
+            {unlockedCount} of {REAL_LIFE_SCENARIOS.length} passed
+          </span>
+          <span>{threeStarCount} mastered</span>
+          <span>{completedCount} played</span>
           {winStreak > 0 && (
-            <div className="nb-tag bg-[#D9432F] text-[#FFFDF8] py-1 px-3">
-              <Flame className="w-3.5 h-3.5 fill-current" /> Streak: {winStreak} {winStreak % 3 === 2 ? '(1 win to Hat-Trick!)' : ''}
-            </div>
+            <span className="inline-flex items-center gap-1 text-[#D9432F]">
+              <Flame className="w-4 h-4 fill-current" />
+              Streak {winStreak}
+            </span>
           )}
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <p className="font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--nb-ink-soft)]">
-          Real-Life Talk · Winding Bus Route
-        </p>
-        <h1 className="font-display font-extrabold text-3xl sm:text-4xl tracking-tight">
-          20 Everyday Town Stops
+      <div className="space-y-2">
+        <h1 className="font-display font-extrabold text-3xl sm:text-5xl leading-tight text-[var(--nb-ink)]">
+          20 everyday town stops
         </h1>
-        <p className="text-[var(--nb-ink-soft)] max-w-2xl">
-          Every stop plays in <strong>Challenge Mode</strong> with natural replies, no mid-talk hints, and feedback at the end. Earn <strong>2 stars</strong> (65%+ score) to punch your ticket and unlock the next stop.
-          {isAdmin && (
-            <span className="ml-2 nb-tag bg-[#3D7EA6] text-[#FFFDF8]">
-              Admin Override Active
-            </span>
-          )}
+        <p className="text-base text-[var(--nb-ink-soft)] max-w-2xl leading-relaxed">
+          Every stop runs in Challenge Mode with natural replies and feedback at the end. Earn two stars (65% or higher) to punch your ticket and unlock the next stop.
+          {isAdmin ? ' Admin override is active.' : ''}
         </p>
       </div>
 
-      {/* Highlighted Recommended Scene (flat notebook card, zero gradients) */}
+      {/* Highlighted recommended stop — flat bus-red surface */}
       <button
         type="button"
         onClick={() => onSelectScenario(recommended)}
-        className="w-full text-left p-5 sm:p-6 bg-[#D9432F] text-[#FFFDF8] border-2 border-[var(--pop-border)] rounded-[6px] shadow-[4px_4px_0_var(--pop-border)] hover:-translate-y-0.5 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition-[transform,box-shadow] flex flex-col sm:flex-row items-center gap-5 cursor-pointer"
+        className="w-full text-left p-6 sm:p-7 bg-[#D9432F] text-[#FFFAF0] rounded-[4px] flex flex-col sm:flex-row items-center gap-6 cursor-pointer hover:bg-[#C13624] transition-colors"
       >
-        <div className="shrink-0 bg-[#FFFDF8] border-2 border-[#1C1B19] rounded-[6px] p-1.5">
+        <div className="shrink-0 bg-[#FFFAF0] rounded-[4px] p-2">
           <SideCharacterAvatar id={recommended.npcId} className="w-24 h-28" />
         </div>
         <div className="flex-1 text-center sm:text-left space-y-1.5">
-          <span className="nb-tag bg-[#E9A820] text-[#1C1B19]">
-            <Sparkles className="w-3.5 h-3.5" /> Recommended for {level}
-          </span>
-          <h2 className="font-display font-extrabold text-2xl sm:text-3xl">{recommended.title}</h2>
-          <p className="text-sm text-[#FFFDF8]/92">{recommended.subtitle}</p>
-          <p className="text-xs font-mono-num font-bold text-[#F6E7C5]">
+          <p className="text-xs font-bold text-[#F6E7C5]">
+            Recommended for {level}
+          </p>
+          <h2 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight">
+            {recommended.title}
+          </h2>
+          <p className="text-sm sm:text-base text-[#FFFAF0]/92">{recommended.subtitle}</p>
+          <p className="text-xs font-bold text-[#F6E7C5] pt-1">
             Meet {recommended.npcName} · {recommended.tasks.length} goals · Badge: {recommended.badgeName}
           </p>
         </div>
-        <div className="shrink-0 px-5 py-3 bg-[#FFFDF8] text-[#1C1B19] border-2 border-[#1C1B19] rounded-[5px] font-extrabold text-sm shadow-[3px_3px_0_#1C1B19]">
-          Enter Stop →
+        <div className="shrink-0 px-5 py-3 bg-[#FFFAF0] text-[#1C1B19] rounded-[4px] font-bold text-sm inline-flex items-center gap-2">
+          Enter stop
+          <ArrowRight className="w-4 h-4" />
         </div>
       </button>
 
-      {/* Winding Bus-Route Journey Map across 5 towns & 20 stops (exact unlock logic preserved) */}
+      {/* Winding Bus-Route Journey Map across 5 towns & 20 stops */}
       <BusRouteMap
         completedMap={progress.completed}
         userXp={userXp}

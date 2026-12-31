@@ -67,11 +67,11 @@ export function LearnHub() {
 
   return (
     <div className="w-full max-w-[1320px] mx-auto space-y-8 pb-16">
-      {/* Notebook tab strip — horizontally scrollable on narrow phones, flat 2px ink rule */}
+      {/* Flat tab strip separated by background colour instead of borders */}
       <nav
         role="tablist"
         aria-label="Learn sections"
-        className="flex items-center gap-5 overflow-x-auto border-b-2 border-[var(--pop-border)] pb-px"
+        className="flex items-center gap-2 overflow-x-auto p-1.5 rounded-[4px] bg-[var(--nb-paper-muted)]"
       >
         {TABS.map(({ id, label }) => {
           const active = tab === id;
@@ -82,20 +82,21 @@ export function LearnHub() {
               role="tab"
               aria-selected={active}
               onClick={() => setTab(id)}
-              className={`relative min-h-[46px] py-3 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`relative min-h-[44px] px-4 py-2 text-sm font-bold rounded-[4px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 active
                   ? 'text-[var(--nb-ink)]'
                   : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
               }`}
             >
-              <span>{label}</span>
               {active && (
                 <motion.span
-                  layoutId="learn-active-tab-line"
+                  layoutId="learn-active-tab-bg"
                   transition={reducedMotion || liteMode ? { duration: 0 } : { duration: 0.2 }}
-                  className="absolute inset-x-0 -bottom-[2px] h-[4px] bg-[#D9432F] dark:bg-[#EC6956]"
+                  className="absolute inset-0 rounded-[4px] bg-[var(--nb-paper-card)]"
+                  aria-hidden="true"
                 />
               )}
+              <span className="relative z-10">{label}</span>
             </button>
           );
         })}
@@ -106,7 +107,7 @@ export function LearnHub() {
         fallback={
           <div className="py-16 flex flex-col items-center justify-center gap-3" role="status" aria-live="polite">
             <div className="w-6 h-6 border-2 border-[#D9432F] border-t-transparent rounded-full animate-spin" />
-            <p className="font-mono-num text-sm text-[var(--nb-ink-soft)]">
+            <p className="text-sm font-bold text-[var(--nb-ink-soft)]">
               Opening {activeLabel}...
             </p>
           </div>

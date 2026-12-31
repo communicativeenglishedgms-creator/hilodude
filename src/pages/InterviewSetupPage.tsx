@@ -28,6 +28,12 @@ import { KokoroTtsService } from '@/src/services/KokoroTtsService';
 import { SpeechService } from '@/src/services/SpeechService';
 import { AnimalInterviewScene } from '@/src/components/Interview/AnimalInterviewScene';
 import { useAppStore } from '@/src/store/useAppStore';
+import { REAL_LIFE_SCENARIOS, type ScenarioDef } from '@/src/constants/scenarios';
+import { loadScenarioProgress, RealLifeTalkHub } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
+import { ScenarioPreview } from '@/src/components/RealLifeTalk/ScenarioPreview';
+import ScenarioSession from '@/src/components/RealLifeTalk/ScenarioSession';
+import { REAL_LIFE_SCENARIO_HANDOFF_KEY } from '@/src/components/Town/TownDioramaStaticSvg';
+import type { ConversationMode } from '@/src/services/RealLifeConversationEngine';
 
 const FAV_ANIMAL_KEY = 'hilodude_fav_animal_v1';
 
@@ -67,10 +73,20 @@ const EXTRA_TOPIC_IDS = ['everyday'] as const;
  */
 export function InterviewSetupPage() {
   const {
+    user,
     resumableInterview,
+    interviewStartPhase,
+    setInterviewStartPhase,
     setActiveSetup,
     setRoute,
   } = useAppStore();
+
+  const [selectedScenario, setSelectedScenario] = useState<ScenarioDef | null>(null);
+  const [activeScenarioSession, setActiveScenarioSession] = useState<{
+    scene: ScenarioDef;
+    mode: ConversationMode;
+    lowPerf: boolean;
+  } | null>(null);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [favAnimalId, setFavAnimalId] = useState<AnimalId | null>(() => readFavAnimal());
@@ -82,6 +98,22 @@ export function InterviewSetupPage() {
   const [difficulty, setDifficulty] = useState<InterviewDifficulty>('normal');
   const [typeOnly, setTypeOnly] = useState(false);
   const [playingSampleId, setPlayingSampleId] = useState<AnimalId | null>(null);
+
+  useEffect(() => {
+    try {
+      const handoffId = window.sessionStorage.getItem(REAL_LIFE_SCENARIO_HANDOFF_KEY);
+      if (handoffId) {
+        window.sessionStorage.removeItem(REAL_LIFE_SCENARIO_HANDOFF_KEY);
+        const found = REAL_LIFE_SCENARIOS.find((s) => s.id === handoffId);
+        if (found) {
+          setSelectedScenario(found);
+          setInterviewStartPhase('reallife');
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [interviewStartPhase, setInterviewStartPhase]);
 
   useEffect(() => {
     return () => {
@@ -183,6 +215,49 @@ export function InterviewSetupPage() {
       typedMode: typeOnly,
     });
     setRoute('interview-live');
+  }
+
+  if (activeScenarioSession) {
+    return (
+      <ScenarioSession
+        scene={activeScenarioSession.scene}
+        initialMode={activeScenarioSession.mode}
+        lowPerf={activeScenarioSession.lowPerf}
+        onExit={() => {
+          setActiveScenarioSession(null);
+          setSelectedScenario(null);
+        }}
+        onPickAnother={() => {
+          setActiveScenarioSession(null);
+          setSelectedScenario(null);
+        }}
+      />
+    );
+  }
+
+  if (interviewStartPhase === 'reallife') {
+    const progress = loadScenarioProgress();
+    if (selectedScenario) {
+      return (
+        <ScenarioPreview
+          scene={selectedScenario}
+          completedCount={Object.keys(progress.completed).length}
+          progressMap={progress.completed}
+          userXp={user?.xp ?? 0}
+          bypassLock={user?.role === 'admin'}
+          onBack={() => setSelectedScenario(null)}
+          onStart={(mode, lowPerf) =>
+            setActiveScenarioSession({ scene: selectedScenario, mode, lowPerf })
+          }
+        />
+      );
+    }
+    return (
+      <RealLifeTalkHub
+        onBack={() => setInterviewStartPhase('setup')}
+        onSelectScenario={(scene) => setSelectedScenario(scene)}
+      />
+    );
   }
 
   if (step === 1) {

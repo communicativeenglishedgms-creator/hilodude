@@ -4,10 +4,10 @@ import type { ScenarioId } from '@/src/constants/scenarios';
 import type { WorldMode } from './TownDioramaStaticSvg';
 
 const MODE_LIGHTING: Record<WorldMode, { sky: number; fog: number; sunColor: number; sunInt: number; hemiTop: number; hemiBot: number }> = {
-  talk: { sky: 0xddebf1, fog: 0xddebf1, sunColor: 0xfff0d0, sunInt: 1.55, hemiTop: 0xfff8ea, hemiBot: 0x7c8d74 },
-  interview: { sky: 0xd2e0ea, fog: 0xd2e0ea, sunColor: 0xf4f7fc, sunInt: 1.35, hemiTop: 0xe6eff6, hemiBot: 0x6f7f82 },
-  vocab: { sky: 0xf1dec0, fog: 0xf1dec0, sunColor: 0xffd088, sunInt: 1.5, hemiTop: 0xffe9c2, hemiBot: 0x7b6f55 },
-  tamil: { sky: 0xf0cab8, fog: 0xf0cab8, sunColor: 0xffa675, sunInt: 1.4, hemiTop: 0xffd7c2, hemiBot: 0x6d5d52 },
+  talk: { sky: 0xdbeaf2, fog: 0xdbeaf2, sunColor: 0xfff0d0, sunInt: 1.5, hemiTop: 0xfff8ea, hemiBot: 0x7c8d74 },
+  interview: { sky: 0xcde0ea, fog: 0xcde0ea, sunColor: 0xf4f7fc, sunInt: 1.35, hemiTop: 0xe6eff6, hemiBot: 0x6f7f82 },
+  vocab: { sky: 0xf0dec1, fog: 0xf0dec1, sunColor: 0xffd088, sunInt: 1.5, hemiTop: 0xffe9c2, hemiBot: 0x7b6f55 },
+  tamil: { sky: 0xf0cbb8, fog: 0xf0cbb8, sunColor: 0xffa675, sunInt: 1.4, hemiTop: 0xffd7c2, hemiBot: 0x6d5d52 },
 };
 
 function isSoftwareGl(renderer: THREE.WebGLRenderer): boolean {
@@ -54,12 +54,9 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
       return;
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    renderer.setPixelRatio(dpr);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(container.clientWidth || 640, container.clientHeight || 360);
     renderer.shadowMap.enabled = false;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -68,7 +65,7 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
     const currentSunColor = new THREE.Color(initial.sunColor);
     const currentHemiTop = new THREE.Color(initial.hemiTop);
     scene.background = currentSky;
-    scene.fog = new THREE.Fog(initial.fog, 20, 48);
+    scene.fog = new THREE.Fog(initial.fog, 22, 50);
 
     const camera = new THREE.PerspectiveCamera(
       36,
@@ -88,8 +85,8 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
 
     const geometries: THREE.BufferGeometry[] = [];
     const materials: THREE.Material[] = [];
-    const makeMat = (color: number, roughness = 0.85) => {
-      const m = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.04, flatShading: true });
+    const makeMat = (color: number) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.0, flatShading: true });
       materials.push(m);
       return m;
     };
@@ -99,27 +96,19 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
       return new THREE.Mesh(g, makeMat(color));
     };
 
-    const inkEdgeMat = new THREE.LineBasicMaterial({ color: 0x1c1b19, transparent: true, opacity: 0.55 });
-    materials.push(inkEdgeMat);
-    const addInkOutline = (mesh: THREE.Mesh) => {
-      const edges = new THREE.EdgesGeometry(mesh.geometry);
-      geometries.push(edges);
-      mesh.add(new THREE.LineSegments(edges, inkEdgeMat));
-    };
-
-    // Ground plane & street road
-    const ground = makeBox(32, 0.4, 18, 0x8fb094);
+    // Ground & road (clean flat solid colours, no dark wireframe outlines)
+    const ground = makeBox(36, 0.4, 18, 0x8fb094);
     ground.position.set(0, -0.2, -1);
     scene.add(ground);
 
-    const road = makeBox(32, 0.08, 4.4, 0xcabca3);
+    const road = makeBox(36, 0.08, 4.4, 0xcabca3);
     road.position.set(0, 0.04, 3.6);
     scene.add(road);
 
-    const dashMat = makeMat(0x1c1b19, 0.9);
-    const dashGeo = new THREE.BoxGeometry(1.1, 0.04, 0.14);
+    const dashMat = makeMat(0xf6f0e4);
+    const dashGeo = new THREE.BoxGeometry(1.3, 0.04, 0.14);
     geometries.push(dashGeo);
-    for (let x = -12; x <= 12; x += 2.6) {
+    for (let x = -14; x <= 14; x += 2.8) {
       const d = new THREE.Mesh(dashGeo, dashMat);
       d.position.set(x, 0.09, 3.6);
       scene.add(d);
@@ -133,35 +122,30 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
       pickables.push({ mesh: group, scenarioId });
     };
 
-    // 1. Tea Stall
+    // Tea stall
     const tea = new THREE.Group();
     tea.position.set(-7.6, 0, -0.6);
-    const teaBody = makeBox(2.5, 2.0, 2.0, 0xfffdf8);
+    const teaBody = makeBox(2.5, 2.0, 2.0, 0xfffaf0);
     teaBody.position.y = 1.0;
-    addInkOutline(teaBody);
     const teaRoof = makeBox(2.9, 0.35, 2.4, 0xd9432f);
     teaRoof.position.y = 2.18;
-    addInkOutline(teaRoof);
     const teaCounter = makeBox(2.2, 0.75, 0.55, 0xe9a820);
     teaCounter.position.set(0, 0.5, 1.02);
-    addInkOutline(teaCounter);
     tea.add(teaBody, teaRoof, teaCounter);
     tagPickable(tea, 'meeting_friends');
     scene.add(tea);
 
-    // 2. Bus Stop Shelter + moving little red bus
+    // Bus stop + cruising bus
     const busStop = new THREE.Group();
     busStop.position.set(-3.8, 0, 0.1);
     const bsRoof = makeBox(2.6, 0.25, 1.4, 0xe9a820);
     bsRoof.position.y = 2.15;
-    addInkOutline(bsRoof);
     const bsP1 = makeBox(0.16, 2.1, 0.16, 0x1c1b19);
     bsP1.position.set(-1.1, 1.05, -0.4);
     const bsP2 = makeBox(0.16, 2.1, 0.16, 0x1c1b19);
     bsP2.position.set(1.1, 1.05, -0.4);
     const bench = makeBox(1.8, 0.45, 0.5, 0xd9432f);
     bench.position.set(0, 0.32, -0.2);
-    addInkOutline(bench);
     busStop.add(bsRoof, bsP1, bsP2, bench);
     tagPickable(busStop, 'bus_stand');
     scene.add(busStop);
@@ -169,10 +153,9 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
     const bus = new THREE.Group();
     bus.position.set(-5.2, 0.58, 3.6);
     const busBody = makeBox(2.5, 1.05, 1.0, 0xd9432f);
-    addInkOutline(busBody);
     const busStripe = makeBox(2.54, 0.18, 1.02, 0xe9a820);
     busStripe.position.y = -0.15;
-    const busWin = makeBox(2.0, 0.38, 1.03, 0xe7f0f4);
+    const busWin = makeBox(2.0, 0.38, 1.03, 0xdbeaf2);
     busWin.position.y = 0.2;
     const wheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 1.12, 10);
     geometries.push(wheelGeo);
@@ -185,15 +168,13 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
     bus.add(busBody, busStripe, busWin, w1, w2);
     scene.add(bus);
 
-    // 3. Grocery Shop
+    // Grocery shop
     const shop = new THREE.Group();
     shop.position.set(0.0, 0, -0.8);
-    const shopBody = makeBox(2.8, 2.3, 2.2, 0xf6e7c5);
+    const shopBody = makeBox(2.8, 2.3, 2.2, 0xf2e2bf);
     shopBody.position.y = 1.15;
-    addInkOutline(shopBody);
     const shopSign = makeBox(3.0, 0.5, 2.45, 0x2f6b4f);
     shopSign.position.y = 2.48;
-    addInkOutline(shopSign);
     const crate1 = makeBox(0.55, 0.4, 0.5, 0xd9432f);
     crate1.position.set(-0.7, 0.2, 1.32);
     const crate2 = makeBox(0.55, 0.4, 0.5, 0xe9a820);
@@ -204,28 +185,24 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
     tagPickable(shop, 'grocery');
     scene.add(shop);
 
-    // 4. College Gate
+    // College gate
     const college = new THREE.Group();
     college.position.set(4.1, 0, -0.6);
-    const colL = makeBox(0.65, 2.8, 0.65, 0xfffdf8);
+    const colL = makeBox(0.65, 2.8, 0.65, 0xfffaf0);
     colL.position.set(-1.1, 1.4, 0);
-    addInkOutline(colL);
-    const colR = makeBox(0.65, 2.8, 0.65, 0xfffdf8);
+    const colR = makeBox(0.65, 2.8, 0.65, 0xfffaf0);
     colR.position.set(1.1, 1.4, 0);
-    addInkOutline(colR);
     const colArch = makeBox(3.1, 0.62, 0.85, 0x3d7ea6);
     colArch.position.set(0, 2.95, 0);
-    addInkOutline(colArch);
     college.add(colL, colR, colArch);
     tagPickable(college, 'college_admission');
     scene.add(college);
 
-    // 5. Town Office
+    // Office
     const office = new THREE.Group();
     office.position.set(7.9, 0, -1.0);
     const offBody = makeBox(2.9, 3.8, 2.4, 0xe8dfce);
     offBody.position.y = 1.9;
-    addInkOutline(offBody);
     const offRoof = makeBox(3.15, 0.35, 2.6, 0x1c1b19);
     offRoof.position.y = 3.9;
     const winGeo = new THREE.BoxGeometry(0.45, 0.45, 0.08);
@@ -244,12 +221,11 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
     tagPickable(office, 'job_interview');
     scene.add(office);
 
-    // Procedural Bear Mascot waving
+    // Bear mascot waving
     const bear = new THREE.Group();
     bear.position.set(2.0, 0, 1.8);
     const bearTorso = makeBox(0.8, 0.9, 0.55, 0xd9432f);
     bearTorso.position.y = 0.72;
-    addInkOutline(bearTorso);
     const headGeo = new THREE.SphereGeometry(0.46, 12, 10);
     geometries.push(headGeo);
     const bearMat = makeMat(0x9e6a40);
@@ -269,7 +245,6 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
     bear.add(bearTorso, bearHead, earL, earR, waveArm);
     scene.add(bear);
 
-    // Raycaster for building clicks
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     const onPointerClick = (e: PointerEvent) => {
@@ -303,7 +278,6 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
     };
     window.addEventListener('resize', onResize);
 
-    // Off-screen & tab-hidden pause
     let isVisible = true;
     let isTabVisible = !document.hidden;
     const observer = new IntersectionObserver(
@@ -329,15 +303,15 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
       if (!isVisible || !isTabVisible) return;
 
       const t = clock.getElapsedTime();
-      const scrollShift = Math.min(1.8, window.scrollY * 0.0022);
+      // Scrolling moves camera smoothly down the street
+      const scrollRatio = Math.min(1, (window.scrollY || 0) / 560);
+      const streetX = (scrollRatio - 0.5) * 5.2 + pointerX * 1.2;
 
-      // Gentle camera parallax + scroll glide
-      camera.position.x += (pointerX * 1.4 - camera.position.x) * 0.04;
-      camera.position.y += (6.1 - pointerY * 0.6 - scrollShift * 0.55 - camera.position.y) * 0.04;
-      camera.position.z += (16.2 + scrollShift * 0.9 - camera.position.z) * 0.04;
-      camera.lookAt(0, 1.15, -0.3);
+      camera.position.x += (streetX - camera.position.x) * 0.06;
+      camera.position.y += (5.8 - pointerY * 0.5 - scrollRatio * 1.2 - camera.position.y) * 0.06;
+      camera.position.z += (15.8 - scrollRatio * 3.1 - camera.position.z) * 0.06;
+      camera.lookAt(streetX * 0.45, 1.2, -0.4);
 
-      // Smoothly transition sky & lighting for active mode world
       const m = MODE_LIGHTING[modeRef.current];
       targetSky.setHex(m.sky);
       targetSun.setHex(m.sunColor);
@@ -350,10 +324,9 @@ export default function TownDiorama3D({ mode, onPickStop, onFallback }: TownDior
       sunLight.intensity += (m.sunInt - sunLight.intensity) * 0.06;
       hemiLight.color.copy(currentHemiTop);
 
-      // Subtle living motion: bus cruises, bear waves
-      bus.position.x = -12 + ((t * 1.65) % 24);
-      waveArm.rotation.z = -0.8 + Math.sin(t * 4.2) * 0.35;
-      bear.position.y = Math.abs(Math.sin(t * 2.1)) * 0.06;
+      bus.position.x = -12 + ((t * 1.55) % 24);
+      waveArm.rotation.z = -0.8 + Math.sin(t * 4.0) * 0.35;
+      bear.position.y = Math.abs(Math.sin(t * 2.0)) * 0.05;
 
       renderer.render(scene, camera);
     };

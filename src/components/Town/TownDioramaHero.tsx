@@ -33,7 +33,6 @@ export function TownDioramaHero({ onOpenScenario }: TownDioramaHeroProps) {
 
   const allow3D = !liteMode && !reducedMotion && !webglFailed;
 
-  // Lazy-mount Three.js after first paint so the static SVG renders immediately
   useEffect(() => {
     if (!allow3D || !canUseWebGL()) {
       setMount3D(false);
@@ -49,16 +48,16 @@ export function TownDioramaHero({ onOpenScenario }: TownDioramaHeroProps) {
   }, []);
 
   return (
-    <div className="space-y-3">
-      {/* Mode world switcher */}
+    <div className="space-y-4">
+      {/* Mode world switcher — flat solid buttons, no eyebrow/uppercase label */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--nb-ink-soft)]">
+        <span className="text-sm font-bold text-[var(--nb-ink-soft)]">
           Switch your mode
         </span>
         <div
           role="group"
           aria-label="Switch colour world"
-          className="inline-flex flex-wrap gap-1.5"
+          className="inline-flex flex-wrap gap-2"
         >
           {MODE_OPTIONS.map((opt) => {
             const active = worldMode === opt.id;
@@ -68,15 +67,13 @@ export function TownDioramaHero({ onOpenScenario }: TownDioramaHeroProps) {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setWorldMode(opt.id)}
-                className={`px-3 min-h-[34px] text-xs font-bold inline-flex items-center gap-1.5 rounded-[5px] border-2 border-[var(--pop-border)] cursor-pointer transition-colors ${
-                  active
-                    ? 'bg-[#1C1B19] text-[#F6F0E4] dark:bg-[#F2EBDC] dark:text-[#1C1B19]'
-                    : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink)] hover:bg-[var(--nb-paper-muted)]'
+                className={`px-3 min-h-[38px] text-sm font-bold inline-flex items-center gap-2 nb-btn ${
+                  active ? 'nb-btn-ink' : 'nb-btn-paper'
                 }`}
               >
                 <span
                   aria-hidden="true"
-                  className="w-2.5 h-2.5 rounded-[2px] border border-[#1C1B19] shrink-0"
+                  className="w-2.5 h-2.5 rounded-[2px] shrink-0"
                   style={{ backgroundColor: opt.dot }}
                 />
                 <span>{opt.label}</span>
@@ -86,8 +83,8 @@ export function TownDioramaHero({ onOpenScenario }: TownDioramaHeroProps) {
         </div>
       </div>
 
-      {/* Diorama frame with hard offset shadow & keyboard-accessible building tags */}
-      <div className="nb-card relative w-full aspect-[16/10] sm:aspect-[16/9] min-h-[260px] overflow-hidden bg-[var(--nb-mode-sky)]">
+      {/* Pure flat diorama frame — zero borders, zero shadows */}
+      <div className="relative w-full aspect-[16/10] sm:aspect-[16/9] min-h-[260px] rounded-[4px] overflow-hidden bg-[var(--nb-mode-sky)]">
         {mount3D && allow3D ? (
           <Suspense fallback={<TownDioramaStaticSvg mode={worldMode} onPickStop={onOpenScenario} />}>
             <TownDiorama3D mode={worldMode} onPickStop={onOpenScenario} onFallback={handleFallback} />
@@ -95,34 +92,26 @@ export function TownDioramaHero({ onOpenScenario }: TownDioramaHeroProps) {
         ) : (
           <TownDioramaStaticSvg mode={worldMode} onPickStop={onOpenScenario} />
         )}
-
-        {/* Mode caption stamp (top-left) */}
-        <div className="pointer-events-none absolute top-3 left-3 nb-tag bg-[var(--nb-paper-card)] text-[var(--nb-ink)]">
-          {MODE_OPTIONS.find((m) => m.id === worldMode)?.timeLabel}
-          {liteMode ? ' · 2D' : ''}
-        </div>
       </div>
 
-      {/* Accessible HTML building buttons directly below canvas — clickable & keyboard operable */}
+      {/* Plain keyboard-accessible building buttons (no borders, no shadows) */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2" role="group" aria-label="Town buildings">
         {TOWN_STOPS.map((stop) => (
           <button
             key={stop.id}
             type="button"
             onClick={() => onOpenScenario(stop.scenarioId)}
-            className="text-left px-3 py-2.5 min-h-[54px] nb-btn nb-btn-paper flex flex-col justify-between"
+            className="text-left px-3 py-3 min-h-[54px] nb-btn nb-btn-paper flex flex-col justify-between"
           >
-            <div className="flex items-center gap-1.5">
+            <span className="font-display font-bold text-sm leading-tight truncate flex items-center gap-2">
               <span
                 aria-hidden="true"
-                className="w-2.5 h-2.5 rounded-[2px] border border-[#1C1B19] shrink-0"
+                className="w-2.5 h-2.5 rounded-[2px] shrink-0"
                 style={{ backgroundColor: stop.color }}
               />
-              <span className="font-display font-bold text-sm leading-tight truncate">
-                {stop.label}
-              </span>
-            </div>
-            <span className="text-[11px] font-medium text-[var(--nb-ink-soft)] leading-tight mt-0.5 truncate">
+              {stop.label}
+            </span>
+            <span className="text-xs text-[var(--nb-ink-soft)] leading-tight mt-1 truncate">
               {stop.actionLabel}
             </span>
           </button>

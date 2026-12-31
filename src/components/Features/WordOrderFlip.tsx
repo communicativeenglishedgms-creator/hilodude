@@ -91,28 +91,28 @@ export function WordOrderFlip() {
   const completedInLevel = levelItems.filter((it) => doneIds.has(it.id)).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1">
-          <p className="nb-tag bg-[#E9A820] text-[#1C1B19]">Tamil → English order</p>
-          <h2 className="font-display font-extrabold text-3xl sm:text-4xl">
+        <div className="space-y-2">
+          <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-[var(--nb-ink)]">
             Word-Order Flip
           </h2>
-          <p className="text-sm sm:text-base text-[var(--nb-ink-soft)] max-w-2xl">
+          <p className="text-sm sm:text-base text-[var(--nb-ink-soft)] max-w-2xl leading-relaxed">
             Tamil puts the verb at the end (S-O-V). English puts it right after the person (S-V-O). Drag blocks or use the arrow buttons to flip each sentence.
           </p>
         </div>
 
-        <div className="nb-card-flat px-4 py-2 font-mono-num text-sm font-bold">
-          {doneIds.size} / {WORD_ORDER_ITEMS.length} flipped
-        </div>
+        <p className="text-sm font-bold text-[var(--nb-ink-soft)]">
+          {doneIds.size} of {WORD_ORDER_ITEMS.length} flipped
+        </p>
       </div>
 
-      {/* 3 Difficulty levels */}
+      {/* Difficulty levels */}
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Difficulty level">
         {([1, 2, 3] as FlipDifficulty[]).map((lv) => {
           const active = level === lv;
-          const label = lv === 1 ? 'Level 1 · Everyday' : lv === 2 ? 'Level 2 · Place & Time' : 'Level 3 · Work & Reasons';
+          const label =
+            lv === 1 ? 'Everyday' : lv === 2 ? 'Place and time' : 'Work and reasons';
           return (
             <button
               key={lv}
@@ -120,7 +120,7 @@ export function WordOrderFlip() {
               role="tab"
               aria-selected={active}
               onClick={() => loadItem(lv, 0)}
-              className={`px-4 min-h-[42px] text-sm font-bold nb-btn ${
+              className={`px-4 min-h-[44px] text-sm font-bold nb-btn ${
                 active ? 'nb-btn-red' : 'nb-btn-paper'
               }`}
             >
@@ -130,35 +130,35 @@ export function WordOrderFlip() {
         })}
       </div>
 
-      {/* Active card */}
-      <div className="nb-card nb-ruled p-5 sm:p-7 space-y-6">
+      {/* Active card — flat surface, zero borders, zero shadows */}
+      <div className="nb-surface p-6 sm:p-8 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="font-mono-num text-xs font-bold text-[var(--nb-ink-soft)]">
-            Sentence {index + 1} of {levelItems.length} · Level done: {completedInLevel}/{levelItems.length}
+          <span className="text-sm font-bold text-[var(--nb-ink-soft)]">
+            Sentence {index + 1} of {levelItems.length} · {completedInLevel} done here
           </span>
           <button
             type="button"
             onClick={() => setShowTamilNote((v) => !v)}
-            className="text-xs font-bold underline underline-offset-4 cursor-pointer"
+            className="text-sm font-bold underline underline-offset-4 cursor-pointer text-[var(--nb-ink)] hover:text-[#D9432F]"
           >
             {showTamilNote ? 'Hide Tamil note' : 'Show Tamil note'}
           </button>
         </div>
 
         {/* Tamil source sentence */}
-        <div className="p-4 border-2 border-[var(--pop-border)] rounded-[5px] bg-[var(--nb-paper)]">
-          <p className="font-mono-num text-[11px] font-bold uppercase text-[var(--nb-ink-soft)] mb-1">
+        <div className="p-5 rounded-[4px] bg-[var(--nb-paper)] space-y-1.5">
+          <p className="text-xs font-bold text-[var(--nb-ink-soft)]">
             Tamil sentence (S-O-V)
           </p>
-          <p className="font-tamil text-xl sm:text-2xl font-bold leading-snug">
+          <p className="font-tamil text-xl sm:text-2xl font-bold leading-snug text-[var(--nb-ink)]">
             {item.tamil}
           </p>
         </div>
 
-        {/* Draggable + keyboard-arrow word blocks */}
-        <div className="space-y-2">
-          <p className="font-mono-num text-xs font-bold text-[var(--nb-ink-soft)]">
-            Drag blocks or press ‹ / › to arrange in English order (S-V-O):
+        {/* Draggable and keyboard-arrow word blocks */}
+        <div className="space-y-3">
+          <p className="text-sm font-bold text-[var(--nb-ink-soft)]">
+            Drag blocks or press the arrows to build English order (S-V-O)
           </p>
           <div className="flex flex-wrap gap-3">
             {blocks.map((word, idx) => {
@@ -176,12 +176,12 @@ export function WordOrderFlip() {
                     if (dragIdx !== null) swap(dragIdx, idx);
                     setDragIdx(null);
                   }}
-                  className={`flex items-center gap-1.5 px-2.5 py-2 border-2 border-[var(--pop-border)] rounded-[6px] shadow-[3px_3px_0_var(--pop-border)] select-none cursor-grab active:cursor-grabbing ${
+                  className={`flex items-center gap-1.5 px-2.5 py-2.5 rounded-[4px] select-none cursor-grab active:cursor-grabbing ${
                     correctSlot
-                      ? 'bg-[#2F6B4F] text-[#FFFDF8]'
+                      ? 'bg-[#2F6B4F] text-[#FFFAF0]'
                       : movedFromStart
                         ? 'bg-[#E9A820] text-[#1C1B19]'
-                        : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink)]'
+                        : 'bg-[var(--nb-paper-muted)] text-[var(--nb-ink)]'
                   }`}
                 >
                   <button
@@ -189,9 +189,9 @@ export function WordOrderFlip() {
                     aria-label={`Move "${word}" left`}
                     disabled={idx === 0}
                     onClick={() => swap(idx, idx - 1)}
-                    className="min-w-[28px] min-h-[28px] flex items-center justify-center rounded-[3px] border border-current/40 disabled:opacity-30 cursor-pointer"
+                    className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-[4px] bg-black/10 hover:bg-black/15 disabled:opacity-30 cursor-pointer"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <ArrowLeft className="w-4 h-4" />
                   </button>
                   <span className="font-display font-bold text-lg px-2">{word}</span>
                   <button
@@ -199,9 +199,9 @@ export function WordOrderFlip() {
                     aria-label={`Move "${word}" right`}
                     disabled={idx === blocks.length - 1}
                     onClick={() => swap(idx, idx + 1)}
-                    className="min-w-[28px] min-h-[28px] flex items-center justify-center rounded-[3px] border border-current/40 disabled:opacity-30 cursor-pointer"
+                    className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-[4px] bg-black/10 hover:bg-black/15 disabled:opacity-30 cursor-pointer"
                   >
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 </motion.div>
               );
@@ -248,7 +248,7 @@ export function WordOrderFlip() {
         {checked !== 'idle' && (
           <div
             role="status"
-            className={`p-4 border-2 border-[var(--pop-border)] rounded-[5px] space-y-1.5 ${
+            className={`p-5 rounded-[4px] space-y-1.5 ${
               checked === 'right'
                 ? 'bg-[#DFECE3] text-[#1C1B19]'
                 : 'bg-[#F8E5D8] text-[#1C1B19]'
@@ -267,7 +267,7 @@ export function WordOrderFlip() {
         )}
 
         {/* Prev / Next */}
-        <div className="pt-3 border-t-2 border-dashed border-[var(--pop-border)]/35 flex items-center justify-between gap-3">
+        <div className="pt-2 flex items-center justify-between gap-3">
           <button
             type="button"
             disabled={index === 0}

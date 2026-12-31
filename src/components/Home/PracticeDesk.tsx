@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
 import { loadScenarioProgress } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
 import {
@@ -6,7 +7,6 @@ import {
   CassetteLineIcon,
   DiceLineIcon,
   GrammarLineIcon,
-  HandArrow,
   TicketLineIcon,
   WordsLineIcon,
 } from '@/src/components/Icons/NotebookIcons';
@@ -25,14 +25,40 @@ interface DeskItem {
   progress: string;
   bg: string;
   ink: string;
-  tilt: string;
   Icon: typeof TicketLineIcon;
   span: string;
 }
 
 export function PracticeDesk({ onOpen }: PracticeDeskProps) {
-  const { reports, learnedWords, grammarProgress, attempts } = useAppStore();
+  const { reports, learnedWords, grammarProgress, attempts, reducedMotion, liteMode } =
+    useAppStore();
   const [mobileView, setMobileView] = useState<'pile' | 'list'>('pile');
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const still = reducedMotion || liteMode;
+  const [entered, setEntered] = useState<boolean>(still);
+
+  useEffect(() => {
+    if (still) {
+      setEntered(true);
+      return;
+    }
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setEntered(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setEntered(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.1 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [still]);
 
   const scenarioProgress = useMemo(() => loadScenarioProgress(), []);
   const passedScenarios = useMemo(
@@ -55,11 +81,10 @@ export function PracticeDesk({ onOpen }: PracticeDeskProps) {
       id: 'talk',
       title: 'Real-Life Talk',
       objectLabel: 'Bus ticket',
-      desc: '20 everyday town places: grocery, bus stand, clinic, bank, and more.',
-      progress: `${passedScenarios}/20 passed`,
+      desc: '20 everyday town places: grocery, bus stand, clinic, bank, and more',
+      progress: `${passedScenarios} of 20 passed`,
       bg: '#D9432F',
-      ink: '#FFFDF8',
-      tilt: 'nb-desk-tilt-a',
+      ink: '#FFFAF0',
       Icon: TicketLineIcon,
       span: 'lg:col-span-5',
     },
@@ -67,11 +92,10 @@ export function PracticeDesk({ onOpen }: PracticeDeskProps) {
       id: 'interview',
       title: 'Interview Room',
       objectLabel: 'ID badge',
-      desc: 'Practice HR, college, and job rounds with honest answer checks.',
+      desc: 'Practise HR, college, and job rounds with honest answer checks',
       progress: `${reports.length} completed`,
       bg: '#3D7EA6',
-      ink: '#FFFDF8',
-      tilt: 'nb-desk-tilt-b',
+      ink: '#FFFAF0',
       Icon: BadgeLineIcon,
       span: 'lg:col-span-4',
     },
@@ -79,35 +103,32 @@ export function PracticeDesk({ onOpen }: PracticeDeskProps) {
       id: 'vocab',
       title: 'Vocabulary',
       objectLabel: 'Flashcard stack',
-      desc: 'Daily word card, synonyms, and spoken pronunciation drills.',
+      desc: 'Daily word card, synonyms, and spoken pronunciation drills',
       progress: `${learnedWords.length} learned`,
       bg: '#E9A820',
       ink: '#1C1B19',
-      tilt: 'nb-desk-tilt-c',
       Icon: WordsLineIcon,
       span: 'lg:col-span-3',
     },
     {
       id: 'grammar',
-      title: 'Grammar & Labs',
+      title: 'Grammar and Labs',
       objectLabel: 'Ruled notebook',
-      desc: 'Living English labs, Word-Order Flip, Tone Dial, and Repair drills.',
+      desc: 'Living English labs, Word-Order Flip, Tone Dial, and Repair drills',
       progress: `${avgGrammar}% avg mastery`,
       bg: '#2F6B4F',
-      ink: '#FFFDF8',
-      tilt: 'nb-desk-tilt-b',
+      ink: '#FFFAF0',
       Icon: GrammarLineIcon,
       span: 'lg:col-span-4',
     },
     {
       id: 'tamil',
-      title: 'Listening & Tamil',
+      title: 'Listening and Tamil',
       objectLabel: 'Cassette tape',
-      desc: 'Tamil-to-English speaking zone, slow audio, and movie lines.',
+      desc: 'Tamil-to-English speaking zone, slow audio, and movie lines',
       progress: 'Open anytime',
-      bg: '#FFFDF8',
+      bg: '#FFFAF0',
       ink: '#1C1B19',
-      tilt: 'nb-desk-tilt-a',
       Icon: CassetteLineIcon,
       span: 'lg:col-span-5',
     },
@@ -115,35 +136,31 @@ export function PracticeDesk({ onOpen }: PracticeDeskProps) {
       id: 'arcade',
       title: 'Surprise Arcade',
       objectLabel: 'Pocket dice',
-      desc: 'Short speaking games, daily quizzes, and quick rounds.',
+      desc: 'Short speaking games, daily quizzes, and quick rounds',
       progress: `${attempts.length} quizzes done`,
-      bg: '#EBE3D2',
+      bg: '#EBE2D2',
       ink: '#1C1B19',
-      tilt: 'nb-desk-tilt-d',
       Icon: DiceLineIcon,
       span: 'lg:col-span-3',
     },
   ];
 
   return (
-    <section aria-label="Practice desk" className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="font-mono-num text-xs font-bold uppercase tracking-wider text-[var(--nb-ink-soft)]">
-            On your table
-          </p>
-          <h2 className="font-display font-extrabold text-3xl sm:text-4xl leading-tight">
-            The Practice Desk
-          </h2>
-        </div>
+    <section ref={sectionRef} aria-label="Practice desk" className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h2 className="font-display font-extrabold text-3xl sm:text-4xl leading-tight text-[var(--nb-ink)]">
+          Practice Desk
+        </h2>
 
         {/* Mobile pile vs list switch */}
-        <div className="sm:hidden inline-flex border-2 border-[var(--pop-border)] rounded-[5px] overflow-hidden bg-[var(--nb-paper-card)]">
+        <div className="sm:hidden inline-flex rounded-[4px] overflow-hidden bg-[var(--nb-paper-muted)]">
           <button
             type="button"
             onClick={() => setMobileView('pile')}
-            className={`px-3 min-h-[38px] text-xs font-bold cursor-pointer ${
-              mobileView === 'pile' ? 'bg-[#1C1B19] text-[#F6F0E4] dark:bg-[#F2EBDC] dark:text-[#1C1B19]' : ''
+            className={`px-3.5 min-h-[42px] text-xs font-bold cursor-pointer transition-colors ${
+              mobileView === 'pile'
+                ? 'bg-[#1C1B19] text-[#F6F0E4] dark:bg-[#F2EBDC] dark:text-[#1C1B19]'
+                : 'text-[var(--nb-ink)]'
             }`}
           >
             Swipe pile
@@ -151,8 +168,10 @@ export function PracticeDesk({ onOpen }: PracticeDeskProps) {
           <button
             type="button"
             onClick={() => setMobileView('list')}
-            className={`px-3 min-h-[38px] text-xs font-bold cursor-pointer border-l-2 border-[var(--pop-border)] ${
-              mobileView === 'list' ? 'bg-[#1C1B19] text-[#F6F0E4] dark:bg-[#F2EBDC] dark:text-[#1C1B19]' : ''
+            className={`px-3.5 min-h-[42px] text-xs font-bold cursor-pointer transition-colors ${
+              mobileView === 'list'
+                ? 'bg-[#1C1B19] text-[#F6F0E4] dark:bg-[#F2EBDC] dark:text-[#1C1B19]'
+                : 'text-[var(--nb-ink)]'
             }`}
           >
             List
@@ -160,43 +179,46 @@ export function PracticeDesk({ onOpen }: PracticeDeskProps) {
         </div>
       </div>
 
-      {/* Desktop asymmetrical editorial desk */}
-      <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-12 gap-5 lg:gap-6 items-stretch">
-        {items.map((item) => {
+      {/* Desktop asymmetrical flat desk — objects slide into place once on scroll */}
+      <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-12 gap-5 items-stretch">
+        {items.map((item, idx) => {
           const Icon = item.Icon;
+          const offsetX = idx % 2 === 0 ? -18 : 18;
+          const slideStyle = still
+            ? undefined
+            : {
+                transform: entered ? 'translate3d(0, 0, 0)' : `translate3d(${offsetX}px, 22px, 0)`,
+                opacity: entered ? 1 : 0,
+                transition: `transform 460ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 55}ms, opacity 420ms ease ${idx * 55}ms`,
+              };
+
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onOpen(item.id)}
-              style={{ backgroundColor: item.bg, color: item.ink }}
-              className={`${item.span} ${item.tilt} group text-left p-5 sm:p-6 min-h-[170px] border-2 border-[var(--pop-border)] rounded-[6px] shadow-[4px_4px_0_var(--pop-border)] hover:rotate-0 hover:-translate-y-1 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition-[transform,box-shadow] duration-150 cursor-pointer flex flex-col justify-between relative`}
+              style={{ backgroundColor: item.bg, color: item.ink, ...slideStyle }}
+              className={`${item.span} group text-left p-6 sm:p-7 min-h-[192px] rounded-[4px] flex flex-col justify-between cursor-pointer hover:brightness-[0.97] active:translate-y-0.5`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <span
-                    className="inline-block font-mono-num text-[11px] font-bold uppercase tracking-wider opacity-85 border-b border-current pb-0.5"
-                  >
-                    {item.objectLabel}
-                  </span>
+                  <span className="text-xs font-bold opacity-85">{item.objectLabel}</span>
                   <h3 className="font-display font-extrabold text-2xl leading-tight">
                     {item.title}
                   </h3>
                 </div>
-                <span className="p-2 border-2 border-current rounded-[4px] group-hover:rotate-6 transition-transform">
-                  <Icon size={24} />
-                </span>
+                <Icon size={26} />
               </div>
 
-              <p className="text-sm leading-snug opacity-92 mt-3 max-w-sm">
+              <p className="text-sm sm:text-[0.95rem] leading-relaxed opacity-92 mt-4 max-w-sm">
                 {item.desc}
               </p>
 
-              <div className="mt-4 pt-3 border-t border-current/30 flex items-center justify-between gap-2 text-xs font-mono-num font-bold">
+              <div className="mt-6 flex items-center justify-between gap-2 text-sm font-bold">
                 <span>{item.progress}</span>
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 group-hover:translate-x-1 transition-transform">
                   Open
-                  <HandArrow className="w-7 h-3 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-4 h-4" />
                 </span>
               </div>
             </button>
@@ -204,10 +226,10 @@ export function PracticeDesk({ onOpen }: PracticeDeskProps) {
         })}
       </div>
 
-      {/* Mobile: swipeable pile OR visible list alternative */}
+      {/* Mobile: swipeable pile or plain flat list */}
       <div className="sm:hidden">
         {mobileView === 'pile' ? (
-          <div className="flex gap-3.5 overflow-x-auto pb-4 snap-x snap-mandatory -mx-4 px-4">
+          <div className="flex gap-4 overflow-x-auto pb-3 snap-x snap-mandatory -mx-4 px-4">
             {items.map((item) => {
               const Icon = item.Icon;
               return (
@@ -216,30 +238,28 @@ export function PracticeDesk({ onOpen }: PracticeDeskProps) {
                   type="button"
                   onClick={() => onOpen(item.id)}
                   style={{ backgroundColor: item.bg, color: item.ink }}
-                  className="snap-center shrink-0 w-[82vw] max-w-[300px] min-h-[188px] text-left p-5 border-2 border-[var(--pop-border)] rounded-[6px] shadow-[4px_4px_0_var(--pop-border)] flex flex-col justify-between cursor-pointer active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+                  className="snap-center shrink-0 w-[82vw] max-w-[300px] min-h-[196px] text-left p-6 rounded-[4px] flex flex-col justify-between cursor-pointer active:translate-y-0.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-mono-num text-[11px] font-bold uppercase opacity-85">
-                        {item.objectLabel}
-                      </p>
+                      <p className="text-xs font-bold opacity-85">{item.objectLabel}</p>
                       <h3 className="font-display font-extrabold text-2xl leading-tight mt-0.5">
                         {item.title}
                       </h3>
                     </div>
-                    <Icon size={22} />
+                    <Icon size={24} />
                   </div>
-                  <p className="text-sm leading-snug opacity-92 my-2">{item.desc}</p>
-                  <div className="pt-2 border-t border-current/30 flex items-center justify-between text-xs font-mono-num font-bold">
+                  <p className="text-sm leading-relaxed opacity-92 my-3">{item.desc}</p>
+                  <div className="flex items-center justify-between text-sm font-bold">
                     <span>{item.progress}</span>
-                    <span>Tap to open →</span>
+                    <span>Open</span>
                   </div>
                 </button>
               );
             })}
           </div>
         ) : (
-          <ul className="divide-y-2 divide-[var(--pop-border)] nb-card-flat overflow-hidden">
+          <ul className="space-y-2">
             {items.map((item) => {
               const Icon = item.Icon;
               return (
@@ -247,21 +267,23 @@ export function PracticeDesk({ onOpen }: PracticeDeskProps) {
                   <button
                     type="button"
                     onClick={() => onOpen(item.id)}
-                    className="w-full px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--nb-paper-muted)]"
+                    className="w-full px-4 py-3.5 min-h-[58px] rounded-[4px] nb-surface flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[var(--nb-paper-muted)]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span
-                        className="w-9 h-9 rounded-[4px] border-2 border-[var(--pop-border)] flex items-center justify-center shrink-0"
+                        className="w-10 h-10 rounded-[4px] flex items-center justify-center shrink-0"
                         style={{ backgroundColor: item.bg, color: item.ink }}
                       >
-                        <Icon size={18} />
+                        <Icon size={20} />
                       </span>
                       <div className="min-w-0">
-                        <p className="font-display font-bold text-base truncate">{item.title}</p>
-                        <p className="font-mono-num text-xs text-[var(--nb-ink-soft)]">{item.progress}</p>
+                        <p className="font-display font-bold text-base text-[var(--nb-ink)] truncate">
+                          {item.title}
+                        </p>
+                        <p className="text-xs text-[var(--nb-ink-soft)]">{item.progress}</p>
                       </div>
                     </div>
-                    <span className="font-bold text-sm shrink-0">→</span>
+                    <ArrowRight className="w-4 h-4 shrink-0 text-[var(--nb-ink-soft)]" />
                   </button>
                 </li>
               );

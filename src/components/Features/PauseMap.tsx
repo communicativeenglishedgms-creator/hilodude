@@ -207,23 +207,22 @@ export function PauseMap() {
   const fillerHits = useMemo(() => countFillers(effectiveTranscript), [effectiveTranscript]);
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <p className="nb-tag bg-[#2F6B4F] text-[#FFFDF8]">On-device only · never uploaded</p>
-        <h2 className="font-display font-extrabold text-3xl sm:text-4xl">
+    <div className="space-y-7">
+      <div className="space-y-2">
+        <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-[var(--nb-ink)]">
           Pause Map
         </h2>
-        <p className="text-sm sm:text-base text-[var(--nb-ink-soft)] max-w-2xl">
-          Read one sentence out loud to see where you spoke and where you paused longer than 1.2 seconds. Audio stays strictly inside your browser — no invented scores.
+        <p className="text-sm sm:text-base text-[var(--nb-ink-soft)] max-w-2xl leading-relaxed">
+          Read one sentence out loud to see where you spoke and where you paused longer than 1.2 seconds. Audio stays strictly on your device and is never uploaded or scored.
         </p>
       </div>
 
-      <div className="nb-card p-5 sm:p-7 space-y-5">
+      <div className="nb-surface p-6 sm:p-8 space-y-6">
         {/* Practice sentence selector */}
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono-num text-xs font-bold uppercase text-[var(--nb-ink-soft)]">
-              Sentence to try ({promptIdx + 1}/{PRACTICE_PROMPTS.length})
+            <span className="text-sm font-bold text-[var(--nb-ink-soft)]">
+              Sentence {promptIdx + 1} of {PRACTICE_PROMPTS.length}
             </span>
             <button
               type="button"
@@ -231,12 +230,12 @@ export function PauseMap() {
                 retrySentence();
                 setPromptIdx((i) => (i + 1) % PRACTICE_PROMPTS.length);
               }}
-              className="text-xs font-bold underline underline-offset-4 cursor-pointer"
+              className="text-sm font-bold underline underline-offset-4 cursor-pointer text-[var(--nb-ink)] hover:text-[#D9432F]"
             >
               Switch sentence
             </button>
           </div>
-          <p className="p-4 border-2 border-[var(--pop-border)] rounded-[5px] bg-[var(--nb-paper)] font-display font-bold text-xl leading-snug">
+          <p className="p-5 rounded-[4px] bg-[var(--nb-paper)] font-display font-bold text-xl sm:text-2xl leading-snug text-[var(--nb-ink)]">
             “{PRACTICE_PROMPTS[promptIdx]}”
           </p>
         </div>
@@ -259,7 +258,7 @@ export function PauseMap() {
               className="min-h-[48px] px-5 nb-btn nb-btn-turmeric font-bold inline-flex items-center gap-2"
             >
               <Square className="w-4 h-4 fill-current" />
-              Stop & map pauses
+              Stop and map pauses
             </button>
           )}
           <button
@@ -273,38 +272,40 @@ export function PauseMap() {
         </div>
 
         {errorMsg && (
-          <div role="alert" className="p-3.5 border-2 border-[var(--pop-border)] rounded-[5px] bg-[#F8E5D8] text-[#1C1B19] text-sm font-medium">
+          <div role="alert" className="p-4 rounded-[4px] bg-[#F8E5D8] text-[#1C1B19] text-sm font-medium">
             {errorMsg}
           </div>
         )}
 
         {/* Speech / Pause timeline bars */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs font-mono-num font-bold text-[var(--nb-ink-soft)]">
-            <span>Timeline (green = speaking, red = pause ≥ 1.2s, cream = short breath)</span>
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[var(--nb-ink-soft)]">
+            <span>Green means speaking, red means pause 1.2s or longer, sand means short breath</span>
             <span>{totalMs > 0 ? `${(totalMs / 1000).toFixed(1)}s captured` : 'Waiting'}</span>
           </div>
 
-          <div className="min-h-[68px] p-3 border-2 border-[var(--pop-border)] rounded-[5px] bg-[var(--nb-paper)] flex items-end gap-1 overflow-x-auto">
+          <div className="min-h-[76px] p-4 rounded-[4px] bg-[var(--nb-paper)] flex items-end gap-1.5 overflow-x-auto">
             {segments.length === 0 ? (
-              <p className="text-xs font-mono-num text-[var(--nb-ink-soft)] self-center">
-                {recording ? 'Listening locally... speak normally and click Stop when done.' : 'Press Start to record your speech & silence bars.'}
+              <p className="text-sm text-[var(--nb-ink-soft)] self-center">
+                {recording
+                  ? 'Listening locally... speak normally and press Stop when finished.'
+                  : 'Press Start to record your speech and silence bars.'}
               </p>
             ) : (
               segments.map((seg, i) => {
                 const isLongPause = seg.kind === 'pause' && seg.ms >= LONG_PAUSE_MS;
-                const widthPx = Math.max(10, Math.min(180, Math.round(seg.ms / 28)));
+                const widthPx = Math.max(12, Math.min(180, Math.round(seg.ms / 28)));
                 return (
                   <div
                     key={i}
                     title={`${seg.kind === 'speech' ? 'Speech' : isLongPause ? 'Long pause' : 'Short pause'}: ${(seg.ms / 1000).toFixed(1)}s`}
                     style={{ width: `${widthPx}px` }}
-                    className={`shrink-0 border border-[#1C1B19] rounded-[3px] flex items-center justify-center font-mono-num text-[10px] font-bold ${
+                    className={`shrink-0 rounded-[4px] flex items-center justify-center text-[11px] font-bold ${
                       seg.kind === 'speech'
-                        ? 'h-10 bg-[#2F6B4F] text-[#FFFDF8]'
+                        ? 'h-11 bg-[#2F6B4F] text-[#FFFAF0]'
                         : isLongPause
-                          ? 'h-10 bg-[#D9432F] text-[#FFFDF8]'
-                          : 'h-5 bg-[#EBE3D2] text-[#1C1B19]'
+                          ? 'h-11 bg-[#D9432F] text-[#FFFAF0]'
+                          : 'h-5 bg-[#DFD6C5] text-[#1C1B19]'
                     }`}
                   >
                     {seg.ms >= 700 ? `${(seg.ms / 1000).toFixed(1)}s` : ''}
@@ -317,34 +318,40 @@ export function PauseMap() {
 
         {/* Honest facts only — never invent a score */}
         {segments.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm font-mono-num">
-            <div className="p-3.5 border-2 border-[var(--pop-border)] rounded-[5px] bg-[var(--nb-paper)]">
-              <p className="text-xs text-[var(--nb-ink-soft)]">Long pauses (1.2s+)</p>
-              <p className="text-2xl font-extrabold mt-0.5">{longPauses.length}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-[4px] bg-[var(--nb-paper)]">
+              <p className="text-xs font-bold text-[var(--nb-ink-soft)]">Long pauses (1.2s+)</p>
+              <p className="font-display text-3xl font-extrabold text-[var(--nb-ink)] mt-1">
+                {longPauses.length}
+              </p>
             </div>
-            <div className="p-3.5 border-2 border-[var(--pop-border)] rounded-[5px] bg-[var(--nb-paper)]">
-              <p className="text-xs text-[var(--nb-ink-soft)]">Transcript filler words</p>
+            <div className="p-4 rounded-[4px] bg-[var(--nb-paper)]">
+              <p className="text-xs font-bold text-[var(--nb-ink-soft)]">Transcript filler words</p>
               {effectiveTranscript ? (
                 fillerHits.length > 0 ? (
-                  <p className="text-base font-bold mt-1">
+                  <p className="text-base font-bold text-[var(--nb-ink)] mt-1">
                     {fillerHits.map((f) => `"${f.word}" × ${f.count}`).join(', ')}
                   </p>
                 ) : (
-                  <p className="text-base font-bold mt-1">None detected in transcript</p>
+                  <p className="text-base font-bold text-[var(--nb-ink)] mt-1">
+                    None detected in transcript
+                  </p>
                 )
               ) : (
-                <p className="text-sm mt-1">No transcript available (mic text or type below)</p>
+                <p className="text-sm text-[var(--nb-ink-soft)] mt-1">
+                  No transcript available yet — type your sentence below to check fillers
+                </p>
               )}
             </div>
           </div>
         )}
 
         {/* Transcript display / typing fallback */}
-        <div className="space-y-2 pt-2 border-t-2 border-dashed border-[var(--pop-border)]/35">
-          <label htmlFor="pause-map-text" className="block font-mono-num text-xs font-bold text-[var(--nb-ink-soft)]">
+        <div className="space-y-2 pt-2">
+          <label htmlFor="pause-map-text" className="block text-sm font-bold text-[var(--nb-ink-soft)]">
             {speechSupported
-              ? 'Transcript / typing fallback (check fillers in your actual words):'
-              : 'Live speech recognition is unavailable here — type what you said to check filler words:'}
+              ? 'Transcript or typing fallback (check fillers in your actual words)'
+              : 'Live speech recognition is unavailable here — type what you said to check filler words'}
           </label>
           <textarea
             id="pause-map-text"
@@ -355,7 +362,7 @@ export function PauseMap() {
               setTypedFallback(e.target.value);
             }}
             placeholder="Type or dictate your sentence here..."
-            className="w-full p-3 border-2 border-[var(--pop-border)] rounded-[5px] bg-[var(--nb-paper-card)] text-sm font-medium resize-y"
+            className="w-full p-3.5 rounded-[4px] bg-[var(--nb-paper)] text-[var(--nb-ink)] text-sm font-medium resize-y"
           />
         </div>
       </div>
