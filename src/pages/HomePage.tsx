@@ -1,14 +1,37 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useAppStore } from '@/src/store/useAppStore';
-import { FilmSetCanvas, type FilmSetHandle } from '@/src/components/HomeFilmSet/FilmSetCanvas';
+import studyRoomStill from '@/src/assets/images/study_room_still_1798705543766.jpg';
 
-/**
- * Redesigned HILO DUDE home page — one continuous golden-hour animated 3D film set.
- * Scrolling glides a single camera through four places:
- *   Welcome -> Real-Life Talk -> Interview practice -> Learn English through Tamil.
- * Fonts: Baloo 2 (headings) and Nunito (body). Accent: #1D4ED8.
- * Text sits directly over open sunlit space with zero cards, borders, tags, or pills.
- */
+const LazyStudyRoomCanvas = lazy(() =>
+  import('@/src/components/HomeStudyRoom/StudyRoomCanvas').then((m) => ({
+    default: m.StudyRoomCanvas,
+  })),
+);
+
+function shouldStartWithStillImage(reducedMotion: boolean): boolean {
+  if (typeof window === 'undefined') return true;
+  if (reducedMotion) return true;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
+
+  const nav = navigator as Navigator & {
+    connection?: { saveData?: boolean };
+    deviceMemory?: number;
+  };
+  if (nav.connection?.saveData) return true;
+  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return true;
+
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return true;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    return true;
+  }
+
+  return false;
+}
+
 export function HomePage() {
   const {
     user,
@@ -20,13 +43,12 @@ export function HomePage() {
 
   const scrollProgressRef = useRef(0);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const sceneRef = useRef<FilmSetHandle | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [glbStatus, setGlbStatus] = useState<string | null>(null);
-  const [draggingGlb, setDraggingGlb] = useState(false);
+  const [mount3d, setMount3d] = useState(false);
+  const [forceStill, setForceStill] = useState(false);
 
-  const handleGlbStatus = useCallback((msg: string | null) => {
-    setGlbStatus(msg);
+  const handleFallbackToStill = useCallback(() => {
+    setForceStill(true);
+    setMount3d(false);
   }, []);
 
   useEffect(() => {
@@ -35,8 +57,7 @@ export function HomePage() {
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const totalScroll = Math.max(1, el.offsetHeight - window.innerHeight);
-      const progress = Math.max(0, Math.min(1, -rect.top / totalScroll));
-      scrollProgressRef.current = progress;
+      scrollProgressRef.current = Math.max(0, Math.min(1, -rect.top / totalScroll));
     };
 
     updateScroll();
@@ -47,6 +68,38 @@ export function HomePage() {
       window.removeEventListener('resize', updateScroll);
     };
   }, []);
+
+  // Paint headings and buttons first; lazily mount 3D only when device conditions allow.
+  useEffect(() => {
+    if (forceStill || shouldStartWithStillImage(reducedMotion)) {
+      setMount3d(false);
+      return;
+    }
+
+    let cancelled = false;
+    const start = () => {
+      if (!cancelled) setMount3d(true);
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(start, { timeout: 600 });
+      return () => {
+        cancelled = true;
+        win.cancelIdleCallback?.(idleId);
+      };
+    }
+
+    const timer = window.setTimeout(start, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [reducedMotion, forceStill]);
 
   if (!user) return null;
 
@@ -67,83 +120,63 @@ export function HomePage() {
     setRoute('tamil-zone');
   }
 
-  async function handleFileSelect(file: File | undefined) {
-    if (!file) return;
-    await sceneRef.current?.loadBearGlb(file);
-  }
-
   const sections = [
     {
-      id: 'welcome',
-      heading: 'Speak English with confidence',
-      body: `Hi ${user.displayName}. Meet your bear coach beside the mic and practise everyday speaking at your own pace.`,
+      id: 'introduction',
+      heading: 'Clear English for study and work',
+      body: 'Practise calm, structured speaking in a quiet environment designed for daily progress.',
       actionLabel: 'Start speaking',
       onAction: openRealLifeTalk,
     },
     {
       id: 'real-life-talk',
       heading: 'Real-Life Talk',
-      body: 'Step into familiar places like a tea stall, bus stop, clinic, and grocery shop with natural replies.',
-      actionLabel: 'Open Real-Life Talk',
+      body: 'Rehearse everyday conversations across workplaces, travel, clinics, and public offices.',
+      actionLabel: 'Explore scenarios',
       onAction: openRealLifeTalk,
     },
     {
       id: 'interview-practice',
       heading: 'Interview practice',
-      body: 'Sit at the desk and answer job, college, and HR questions out loud or by typing.',
+      body: 'Answer formal academic and job interview questions by speaking aloud or typing.',
       actionLabel: 'Enter interview',
       onAction: openInterviewPractice,
     },
     {
       id: 'tamil-zone',
       heading: 'Learn English through Tamil',
-      body: 'Build clear English sentences starting from familiar Tamil phrases, with slow audio whenever you need it.',
+      body: 'Move steadily from familiar Tamil expressions to natural English sentences.',
+      tamilLine: 'தமிழ் வழியாக ஆங்கிலம் கற்றுக்கொள்ளுங்கள்',
       actionLabel: 'Open Tamil zone',
       onAction: openTamilZone,
     },
   ];
 
   return (
-    <div
-      ref={trackRef}
-      className="home-film-scope relative w-full"
-      onDragOver={(e) => {
-        e.preventDefault();
-        if (!draggingGlb) setDraggingGlb(true);
-      }}
-      onDragLeave={() => setDraggingGlb(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDraggingGlb(false);
-        const file = e.dataTransfer.files?.[0];
-        if (file && /\.(glb|gltf)$/i.test(file.name)) {
-          void handleFileSelect(file);
-        }
-      }}
-    >
-      {/* Full-bleed sticky 3D animated film-set canvas (or golden-hour still image if WebGL is unavailable) */}
-      <div className="fixed inset-0 w-full h-[100svh] z-0 pointer-events-none bg-[#F6E7CF]">
-        <FilmSetCanvas
-          ref={sceneRef}
-          scrollProgressRef={scrollProgressRef}
-          reducedMotion={reducedMotion}
-          onGlbStatus={handleGlbStatus}
+    <div ref={trackRef} className="home-study-scope relative w-full">
+      {/* Calm golden-hour still image shown immediately; lazy 3D study room mounts over it when supported */}
+      <div className="fixed inset-0 w-full h-[100svh] z-0 pointer-events-none bg-[#F7F3EC]">
+        <img
+          src={studyRoomStill}
+          alt="Quiet study room with a wooden desk, closed book, open notebook, and fountain pen in soft evening sunlight"
+          className="w-full h-full object-cover object-center"
+          referrerPolicy="no-referrer"
+          decoding="async"
         />
+        {mount3d && !forceStill && (
+          <div className="absolute inset-0 w-full h-full">
+            <Suspense fallback={null}>
+              <LazyStudyRoomCanvas
+                scrollProgressRef={scrollProgressRef}
+                reducedMotion={reducedMotion}
+                onFallbackToStill={handleFallbackToStill}
+              />
+            </Suspense>
+          </div>
+        )}
       </div>
 
-      {/* Subtle screen-reader drag notice when dropping a GLB bear model */}
-      {draggingGlb && (
-        <div
-          aria-live="polite"
-          className="fixed inset-x-0 bottom-20 lg:bottom-8 z-30 flex justify-center pointer-events-none px-4"
-        >
-          <p className="home-film-text-read text-base font-bold text-[#1D4ED8]">
-            Drop your rigged bear GLB file to place it beside the mic
-          </p>
-        </div>
-      )}
-
-      {/* Four full-viewport scroll story sections sitting directly on the sunlit scene */}
+      {/* Four calm full-viewport sections: rendered immediately, plain formal English, one button each */}
       <div className="relative z-10 w-full">
         {sections.map((section, idx) => (
           <section
@@ -156,88 +189,70 @@ export function HomePage() {
               {idx === 0 ? (
                 <h1
                   id={`${section.id}-title`}
-                  className="home-film-text-read font-extrabold text-[2.6rem] sm:text-[3.5rem] lg:text-[4rem] leading-[1.06] text-[#261810]"
+                  className="font-semibold text-[2.25rem] sm:text-[3rem] lg:text-[3.5rem] leading-[1.12] text-[#142640]"
                 >
                   {section.heading}
                 </h1>
               ) : (
                 <h2
                   id={`${section.id}-title`}
-                  className="home-film-text-read font-extrabold text-[2.35rem] sm:text-[3.1rem] lg:text-[3.5rem] leading-[1.08] text-[#261810]"
+                  className="font-semibold text-[2rem] sm:text-[2.65rem] lg:text-[3.1rem] leading-[1.14] text-[#142640]"
                 >
                   {section.heading}
                 </h2>
               )}
 
-              <p className="home-film-text-read text-[1.05rem] sm:text-[1.18rem] font-semibold leading-[1.55] text-[#352318]">
+              <p className="text-[1.05rem] sm:text-[1.15rem] font-normal leading-[1.6] text-[#24364F]">
                 {section.body}
               </p>
+
+              {section.tamilLine && (
+                <p className="font-tamil text-[1.02rem] sm:text-[1.1rem] font-medium leading-[1.6] text-[#24364F]">
+                  {section.tamilLine}
+                </p>
+              )}
 
               <div className="pt-2">
                 <button
                   type="button"
                   onClick={section.onAction}
-                  className="home-film-btn min-h-[52px] px-7 text-[1rem] sm:text-[1.05rem]"
+                  className="home-study-btn min-h-[48px] px-7 text-[1rem]"
                 >
                   {section.actionLabel}
                 </button>
               </div>
             </div>
 
-            {/* Quiet footer links on the final stop so every route stays reachable without clutter */}
             {idx === sections.length - 1 && (
-              <footer className="mt-16 md:mt-24 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm font-bold text-[#352318] home-film-text-read pb-8 lg:pb-0">
+              <footer className="mt-16 md:mt-24 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm font-medium text-[#24364F] pb-8 lg:pb-0">
                 <button
                   type="button"
                   onClick={() => setRoute('learn')}
-                  className="hover:text-[#1D4ED8] cursor-pointer"
+                  className="hover:text-[#142640] underline-offset-4 hover:underline cursor-pointer"
                 >
                   Learn
                 </button>
                 <button
                   type="button"
                   onClick={() => setRoute('practice')}
-                  className="hover:text-[#1D4ED8] cursor-pointer"
+                  className="hover:text-[#142640] underline-offset-4 hover:underline cursor-pointer"
                 >
                   Practice
                 </button>
                 <button
                   type="button"
                   onClick={() => setRoute('scene-typing')}
-                  className="hover:text-[#1D4ED8] cursor-pointer"
+                  className="hover:text-[#142640] underline-offset-4 hover:underline cursor-pointer"
                 >
                   Cinema
                 </button>
                 <button
                   type="button"
                   onClick={() => setRoute('progress')}
-                  className="hover:text-[#1D4ED8] cursor-pointer"
+                  className="hover:text-[#142640] underline-offset-4 hover:underline cursor-pointer"
                 >
                   Progress
                 </button>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="hover:text-[#1D4ED8] cursor-pointer"
-                >
-                  Load bear GLB
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".glb,.gltf"
-                  className="sr-only"
-                  aria-label="Upload a rigged bear GLB model"
-                  onChange={(e) => {
-                    void handleFileSelect(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-                {glbStatus && (
-                  <span role="status" className="text-[#1D4ED8]">
-                    {glbStatus}
-                  </span>
-                )}
               </footer>
             )}
           </section>

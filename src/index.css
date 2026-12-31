@@ -319,41 +319,35 @@
     outline-offset: 2px;
   }
 
-  /* Scoped strictly to the redesigned Home page film set */
-  .home-film-scope {
-    font-family: "Nunito", ui-sans-serif, system-ui, sans-serif;
+  /* Scoped strictly to the formal Home page study room */
+  .home-study-scope {
+    font-family: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
     letter-spacing: 0;
-    background-color: #f6e7cf;
-    color: #261810;
+    background-color: #f7f3ec;
+    color: #142640;
   }
-  .home-film-scope h1,
-  .home-film-scope h2,
-  .home-film-scope h3,
-  .home-film-heading {
-    font-family: "Baloo 2", ui-sans-serif, system-ui, sans-serif;
+  .home-study-scope h1,
+  .home-study-scope h2,
+  .home-study-scope h3,
+  .home-study-heading {
+    font-family: "Source Serif 4", Georgia, serif;
     letter-spacing: 0;
   }
-  .home-film-text-read {
-    text-shadow: 0 1px 14px rgba(252, 238, 212, 0.92), 0 0 4px rgba(252, 238, 212, 0.85);
-  }
-  .home-film-btn {
-    background-color: #1d4ed8;
-    color: #ffffff;
-    font-family: "Nunito", ui-sans-serif, system-ui, sans-serif;
-    font-weight: 800;
+  .home-study-btn {
+    background-color: #142640;
+    color: #f7f3ec;
+    font-family: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
+    font-weight: 600;
     border: none;
-    border-radius: 10px;
-    transition: background-color 0.14s ease, transform 0.1s ease;
+    border-radius: 6px;
+    transition: background-color 0.14s ease;
     cursor: pointer;
   }
-  .home-film-btn:hover {
-    background-color: #1e40af;
+  .home-study-btn:hover {
+    background-color: #0d1a2e;
   }
-  .home-film-btn:active {
-    transform: scale(0.98);
-  }
-  .home-film-btn:focus-visible {
-    outline: 3px solid #1d4ed8;
+  .home-study-btn:focus-visible {
+    outline: 3px solid #142640;
     outline-offset: 3px;
   }
 }

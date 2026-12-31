@@ -85,7 +85,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const hideChrome = route === 'scene-typing' && scenePlayerOpen;
-  const isHomeFilm = route === 'home' && !hideChrome;
+  const isHomeStudy = route === 'home' && !hideChrome;
 
   return (
     <div
@@ -93,20 +93,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       data-world={route}
       data-mode={worldMode}
       className={`min-h-[100dvh] w-full overflow-x-clip flex flex-col relative ${
-        isHomeFilm ? 'bg-[#F6E7CF] text-[#261810]' : 'text-[var(--nb-ink)]'
+        isHomeStudy ? 'bg-[#F7F3EC] text-[#142640]' : 'text-[var(--nb-ink)]'
       }`}
     >
-      {/* Other pages keep their exact drifting-letter background; Home owns its full-bleed 3D film set */}
-      {!hideChrome && !isHomeFilm && <DriftingLettersBg />}
+      {/* Other pages keep their exact drifting-letter background; Home owns its quiet study room */}
+      {!hideChrome && !isHomeStudy && <DriftingLettersBg />}
 
-      {/* Navbar: clean & sunlit on Home; untouched flat bar on every other page */}
+      {/* Navbar: restrained formal bar on Home; untouched flat bar on every other page */}
       <header
         aria-hidden={hideChrome || undefined}
         className={
           hideChrome
             ? 'hidden'
-            : isHomeFilm
-              ? 'fixed inset-x-0 top-0 z-30 safe-pt no-print'
+            : isHomeStudy
+              ? 'fixed inset-x-0 top-0 z-30 safe-pt no-print bg-[#F7F3EC]'
               : `sticky top-0 z-30 safe-pt transition-colors duration-200 no-print ${
                   scrolled ? 'bg-[var(--nb-paper-card)]' : 'bg-[var(--nb-paper)]'
                 }`
@@ -117,13 +117,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             type="button"
             data-tour="home"
             onClick={() => setRoute('home')}
-            className="flex items-center shrink-0 rounded-[6px] cursor-pointer py-1"
+            className="flex items-center shrink-0 rounded-[4px] cursor-pointer py-1"
             aria-label="Go to HILO DUDE home"
           >
-            {isHomeFilm ? (
+            {isHomeStudy ? (
               <span
-                className="font-extrabold text-xl sm:text-2xl text-[#261810] home-film-text-read"
-                style={{ fontFamily: '"Baloo 2", ui-sans-serif, system-ui, sans-serif' }}
+                className="font-semibold text-lg sm:text-xl text-[#142640] whitespace-nowrap"
+                style={{ fontFamily: '"Source Serif 4", Georgia, serif' }}
               >
                 HILO DUDE
               </span>
@@ -135,9 +135,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           {user && (
             <nav
               aria-label="Primary"
-              className={`hidden lg:flex items-center gap-7 text-[0.95rem] font-bold ${
-                isHomeFilm ? 'home-film-text-read' : ''
+              className={`hidden lg:flex items-center gap-7 text-[0.95rem] ${
+                isHomeStudy ? 'font-medium' : 'font-bold'
               }`}
+              style={isHomeStudy ? { fontFamily: '"Source Sans 3", ui-sans-serif, system-ui, sans-serif' } : undefined}
             >
               {DESKTOP_NAV.map((item) => {
                 const isActive =
@@ -150,17 +151,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                     onClick={() => navigateTo(item.route, item.phase)}
                     aria-current={isActive ? 'page' : undefined}
                     className={`relative py-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                      isHomeFilm
+                      isHomeStudy
                         ? isActive
-                          ? 'text-[#1D4ED8]'
-                          : 'text-[#261810] hover:text-[#1D4ED8]'
+                          ? 'text-[#142640] font-semibold underline underline-offset-4'
+                          : 'text-[#314560] hover:text-[#142640]'
                         : isActive
                           ? 'text-[var(--nb-ink)]'
                           : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
                     }`}
                   >
                     {item.label}
-                    {isActive && !isHomeFilm && (
+                    {isActive && !isHomeStudy && (
                       <motion.span
                         layoutId="primary-nav-underline"
                         transition={reducedMotion || liteMode ? { duration: 0 } : { duration: 0.22, ease: [0.2, 0.85, 0.3, 1] }}
@@ -177,7 +178,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {user && (
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              {!isHomeFilm && (
+              {!isHomeStudy && (
                 <>
                   <button
                     type="button"
@@ -200,28 +201,39 @@ export function AppShell({ children }: { children: ReactNode }) {
                 data-tour="profile"
                 onClick={() => setRoute('profile')}
                 aria-label="Open profile and settings"
-                className={`min-h-[40px] flex items-center gap-2 px-2 py-1 rounded-[8px] cursor-pointer transition-colors shrink-0 ${
+                className={`min-h-[40px] flex items-center gap-2 px-2 py-1 rounded-[6px] cursor-pointer transition-colors shrink-0 ${
                   route === 'profile'
                     ? 'bg-[#E9A820] text-[#1C1B19]'
-                    : isHomeFilm
-                      ? 'hover:bg-[#261810]/10'
+                    : isHomeStudy
+                      ? 'text-[#142640] hover:bg-[#142640]/10'
                       : 'hover:bg-[var(--nb-paper-muted)]'
                 }`}
               >
-                <BuddyAvatar
-                  buddyId={user.buddyId}
-                  size="xs"
-                  interactive={false}
-                  accessory={String(prefs?.buddyAccessory || 'none')}
-                  customBuddies={settings.customBuddies}
-                  className="!w-8 !h-8"
-                />
-                <span className={`hidden xl:inline text-sm font-bold max-w-[96px] truncate ${isHomeFilm ? 'text-[#261810] home-film-text-read' : ''}`}>
-                  {user.displayName}
-                </span>
+                {isHomeStudy ? (
+                  <span
+                    className="text-sm font-semibold max-w-[120px] truncate px-1"
+                    style={{ fontFamily: '"Source Sans 3", ui-sans-serif, system-ui, sans-serif' }}
+                  >
+                    {user.displayName}
+                  </span>
+                ) : (
+                  <>
+                    <BuddyAvatar
+                      buddyId={user.buddyId}
+                      size="xs"
+                      interactive={false}
+                      accessory={String(prefs?.buddyAccessory || 'none')}
+                      customBuddies={settings.customBuddies}
+                      className="!w-8 !h-8"
+                    />
+                    <span className="hidden xl:inline text-sm font-bold max-w-[96px] truncate">
+                      {user.displayName}
+                    </span>
+                  </>
+                )}
               </button>
 
-              {!isHomeFilm && (
+              {!isHomeStudy && (
                 <button
                   type="button"
                   onClick={() => navigateTo('interview', 'reallife')}
@@ -235,10 +247,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      {/* Main Content — full-bleed on Home film set, unchanged on every other page */}
+      {/* Main Content — full-bleed on Home study room, unchanged on every other page */}
       <main
         className={
-          hideChrome || isHomeFilm
+          hideChrome || isHomeStudy
             ? 'flex-1 w-full min-h-[100dvh] relative z-10'
             : 'flex-1 max-w-[1320px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 pb-24 lg:pb-16 relative z-10'
         }
@@ -251,7 +263,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav
           aria-label="Mobile primary navigation"
           className={`lg:hidden sticky bottom-0 z-30 safe-pb no-print ${
-            isHomeFilm ? 'bg-[#FBF2E3]' : 'bg-[var(--nb-paper-card)]'
+            isHomeStudy ? 'bg-[#F7F3EC]' : 'bg-[var(--nb-paper-card)]'
           }`}
         >
           <div className="grid grid-cols-5">
@@ -268,11 +280,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => navigateTo(tabRoute, phase)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-xs font-bold transition-colors cursor-pointer ${
-                    isHomeFilm
+                  className={`min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    isHomeStudy
                       ? isActive
-                        ? 'bg-[#1D4ED8] text-white'
-                        : 'text-[#352318] hover:text-[#1D4ED8]'
+                        ? 'bg-[#142640] text-[#F7F3EC]'
+                        : 'text-[#314560] hover:text-[#142640]'
                       : isActive
                         ? 'bg-[#D9432F] text-[#F6F0E4]'
                         : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
@@ -312,7 +324,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      {user && !hideChrome && <RoamingHelper onOpenTamilZone={() => setRoute('tamil-zone')} />}
+      {user && !hideChrome && !isHomeStudy && <RoamingHelper onOpenTamilZone={() => setRoute('tamil-zone')} />}
       {user && !hideChrome && <GuidedTour />}
       {user && !hideChrome && <BreakReminder />}
     </div>
