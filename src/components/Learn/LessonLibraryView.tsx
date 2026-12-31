@@ -1212,27 +1212,27 @@ export function LearnHub() {
       </section>
 
       {/* Filters & Search */}
-      <section className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <section className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-0 sm:min-w-[200px] sm:max-w-sm">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search lessons (e.g. tenses, modals)…"
-            className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:border-blue-600"
+            className="w-full min-h-[48px] pl-10 pr-4 py-2.5 rounded-[8px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-base font-medium focus:border-blue-600"
           />
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full">
           {(['All', 'Beginner', 'Intermediate', 'Advanced'] as const).map((lv) => (
             <button
               key={lv}
               type="button"
               onClick={() => setLevelFilter(lv)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+              className={`min-h-[48px] px-4 rounded-[8px] text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 levelFilter === lv
-                  ? 'bg-[#0c1a3a] text-sky-300'
-                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  ? 'bg-[#1D4ED8] text-white'
+                  : 'btn-secondary'
               }`}
             >
               {lv}

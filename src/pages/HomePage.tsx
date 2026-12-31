@@ -6,6 +6,7 @@ import {
   Clapperboard,
   Languages,
   LineChart,
+  Loader2,
   MessageSquare,
   Mic,
   MicOff,
@@ -40,9 +41,18 @@ function shouldStartWithStillImage(liteMode: boolean, reducedMotion: boolean): b
   const nav = navigator as Navigator & {
     connection?: { saveData?: boolean };
     deviceMemory?: number;
+    hardwareConcurrency?: number;
   };
   if (nav.connection?.saveData) return true;
   if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return true;
+  // Serve still image on low-memory or entry-level phones
+  if (
+    window.innerWidth < 600 &&
+    ((typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 3) ||
+      (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4))
+  ) {
+    return true;
+  }
 
   try {
     const probe = document.createElement('canvas');
@@ -153,6 +163,7 @@ export function HomePage() {
   const [sampleResult, setSampleResult] = useState<{ status: string; note: string } | null>(null);
   const [listening, setListening] = useState(false);
   const [micNote, setMicNote] = useState<string | null>(null);
+  const [openingInterview, setOpeningInterview] = useState(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -227,6 +238,8 @@ export function HomePage() {
   };
 
   const openInterview = () => {
+    if (openingInterview) return;
+    setOpeningInterview(true);
     setWorldMode('interview');
     setInterviewStartPhase('setup');
     setRoute('interview');
@@ -342,22 +355,28 @@ export function HomePage() {
         <div className="lg:col-span-5 space-y-5">
           <h1
             id="home-opening-title"
-            className="font-display font-bold text-3xl sm:text-5xl leading-[1.1] text-[var(--nb-ink)]"
+            className="font-display font-bold text-[clamp(1.75rem,4.5vw,3rem)] leading-[1.1] text-[var(--nb-ink)]"
           >
             Practise clear English for interviews and daily life
           </h1>
-          <p className="text-base sm:text-lg text-[var(--nb-ink-soft)] leading-relaxed max-w-xl">
+          <p className="text-[clamp(1rem,1.4vw,1.125rem)] text-[var(--nb-ink-soft)] leading-relaxed max-w-xl">
             Build calm, accurate speaking habits through structured interviews, interactive lessons, real-life dialogues, and Tamil explanations.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
             <button
               type="button"
               onClick={openInterview}
-              className="min-h-[48px] px-6 nb-btn nb-btn-red text-base font-bold inline-flex items-center gap-2"
+              aria-busy={openingInterview}
+              disabled={openingInterview}
+              className="w-full sm:w-auto min-h-[52px] px-6 btn-primary text-base font-bold inline-flex items-center justify-center gap-2.5"
             >
-              <span>Start mock interview</span>
-              <ArrowRight className="w-4 h-4" />
+              {openingInterview ? (
+                <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+              ) : (
+                <Mic className="w-5 h-5 shrink-0" />
+              )}
+              <span>{openingInterview ? 'Opening interview…' : 'Start mock interview'}</span>
             </button>
             <button
               type="button"
@@ -365,9 +384,10 @@ export function HomePage() {
                 setWorldMode('vocab');
                 setRoute('learn');
               }}
-              className="min-h-[48px] px-5 nb-btn nb-btn-sky text-base font-bold"
+              className="w-full sm:w-auto min-h-[52px] px-5 btn-secondary text-base font-bold inline-flex items-center justify-center gap-2"
             >
-              Open Learn
+              <span>Start a lesson</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
 
@@ -439,9 +459,10 @@ export function HomePage() {
                 key={id}
                 type="button"
                 onClick={() => handle3dTarget(id)}
-                className="min-h-[38px] px-3 nb-btn nb-btn-paper border border-[var(--hd-rule)] text-xs sm:text-sm font-semibold"
+                className="min-h-[48px] px-3.5 btn-secondary text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
               >
-                {label}
+                <span>{label}</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </button>
             ))}
           </div>
@@ -466,7 +487,7 @@ export function HomePage() {
               setSampleAnswer('');
               setSampleResult(null);
             }}
-            className="min-h-[40px] px-3.5 nb-btn nb-btn-paper border border-[var(--hd-rule)] text-sm font-bold inline-flex items-center gap-1.5"
+            className="min-h-[48px] px-4 btn-secondary text-sm font-bold inline-flex items-center gap-1.5"
           >
             <RefreshCw className="w-4 h-4" />
             <span>Next question</span>
@@ -480,7 +501,7 @@ export function HomePage() {
           <button
             type="button"
             onClick={() => SpeechService.speak(sampleQ.question, { lang: 'en-IN', rate: 0.9 })}
-            className="min-h-[38px] px-3 nb-btn nb-btn-paper border border-[var(--hd-rule)] text-sm font-semibold inline-flex items-center gap-1.5"
+            className="min-h-[48px] px-4 btn-secondary text-sm font-bold inline-flex items-center gap-1.5"
           >
             <Volume2 className="w-4 h-4" />
             <span>Hear question</span>
@@ -503,30 +524,34 @@ export function HomePage() {
             className="w-full rounded-[4px] border border-[var(--hd-rule)] bg-[var(--nb-paper)] px-4 py-3 text-base text-[var(--nb-ink)] placeholder:text-[var(--nb-ink-soft)]/70"
           />
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
             <button
               type="button"
               onClick={handleSampleMic}
-              className={`min-h-[44px] px-4 nb-btn text-sm font-bold inline-flex items-center gap-2 ${
-                listening ? 'nb-btn-red' : 'nb-btn-paper border border-[var(--hd-rule)]'
+              className={`w-full sm:w-auto min-h-[48px] px-4 text-sm font-bold inline-flex items-center justify-center gap-2 ${
+                listening ? 'nb-btn nb-btn-red' : 'btn-secondary'
               }`}
             >
-              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              {listening ? <MicOff className="w-4 h-4 shrink-0" /> : <Mic className="w-4 h-4 shrink-0" />}
               <span>{listening ? 'Stop mic' : 'Answer by voice'}</span>
             </button>
             <button
               type="button"
               onClick={() => setSampleResult(checkSampleAnswer(sampleQ.question, sampleAnswer))}
-              className="min-h-[44px] px-5 nb-btn nb-btn-sky text-sm font-bold"
+              className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
             >
-              Check answer
+              <span>Check answer</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
             <button
               type="button"
               onClick={openInterview}
-              className="min-h-[44px] px-5 nb-btn nb-btn-red text-sm font-bold ml-auto"
+              aria-busy={openingInterview}
+              disabled={openingInterview}
+              className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold sm:ml-auto inline-flex items-center justify-center gap-2"
             >
-              Open full interview studio
+              <span>Open interview studio</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
 
@@ -558,16 +583,17 @@ export function HomePage() {
               Complete a quick three-question check, open full lessons, or study through Tamil
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => {
                 setWorldMode('vocab');
                 setRoute('learn');
               }}
-              className="min-h-[42px] px-4 nb-btn nb-btn-sky text-sm font-bold"
+              className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
             >
-              Open lessons
+              <span>Start a lesson</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
             <button
               type="button"
@@ -575,9 +601,10 @@ export function HomePage() {
                 setWorldMode('tamil');
                 setRoute('tamil-zone');
               }}
-              className="min-h-[42px] px-4 nb-btn nb-btn-paper border border-[var(--hd-rule)] text-sm font-bold"
+              className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
             >
-              Tamil zone
+              <span>Open Tamil zone</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
         </div>
@@ -599,7 +626,7 @@ export function HomePage() {
                   setChallengeSeed((s) => s + 1);
                   setAnswers({});
                 }}
-                className="min-h-[38px] px-3 nb-btn nb-btn-paper border border-[var(--hd-rule)] text-xs font-bold inline-flex items-center gap-1.5"
+                className="min-h-[48px] px-4 btn-secondary text-sm font-bold inline-flex items-center gap-1.5"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>New questions</span>
@@ -674,10 +701,10 @@ export function HomePage() {
               setInterviewStartPhase('reallife');
               setRoute('interview');
             }}
-            className="min-h-[42px] px-4 nb-btn nb-btn-paper border border-[var(--hd-rule)] text-sm font-bold inline-flex items-center gap-1.5"
+            className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
           >
-            <span>See all {REAL_LIFE_SCENARIOS.length} scenarios</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>Choose a scenario</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </div>
 
@@ -717,14 +744,14 @@ export function HomePage() {
           <p className="text-base text-[var(--nb-ink-soft)] leading-relaxed">
             Practise listening and typing real dialogue lines with subtitles, slow 0.75× playback, instant replay, shadowing drills, and saved phrases from your sessions.
           </p>
-          <div className="flex flex-wrap gap-2.5 pt-1">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => setRoute('scene-typing')}
-              className="min-h-[44px] px-5 nb-btn nb-btn-sky text-sm font-bold inline-flex items-center gap-2"
+              className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
             >
-              <Clapperboard className="w-4 h-4" />
               <span>Open Cinema</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
         </div>

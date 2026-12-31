@@ -600,6 +600,7 @@ export function SceneTypingStage({
             disablekb: 1,
             playsinline: 1,
             cc_load_policy: 0,
+            fs: 1,
           },
           events: {
             onReady: () => {
@@ -609,6 +610,15 @@ export function SceneTypingStage({
               playerReadyRef.current = true;
               setPlayerReady(true);
               setPlayerError('');
+              try {
+                const iframe = ytHostRef.current?.querySelector('iframe');
+                if (iframe) {
+                  iframe.setAttribute('allowfullscreen', 'true');
+                  iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+                }
+              } catch {
+                // ignore attribute assignment error
+              }
               try {
                 const pending = pendingPlayAfterReadyRef.current;
                 const initStart = Math.max(

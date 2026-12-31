@@ -245,9 +245,9 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
           <span className="text-xs font-mono-num text-[var(--nb-ink-soft)]">{today}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-w-full min-w-0">
           {!compact && (
-            <div className="flex items-center gap-1 text-xs font-bold">
+            <div className="flex items-center gap-1.5 text-xs font-bold overflow-x-auto max-w-full pb-0.5">
               {(
                 [
                   ['today', 'Today'],
@@ -263,9 +263,9 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
                     setTab(id);
                     if (id === 'quiz') setQuizChoice(null);
                   }}
-                  className={`min-h-[36px] px-3 rounded-[4px] transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[44px] px-3.5 rounded-[8px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     tab === id
-                      ? 'bg-[#3D7EA6] text-[#F6F0E4]'
+                      ? 'bg-[#1D4ED8] text-white'
                       : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
                   }`}
                 >
@@ -280,10 +280,10 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
             disabled={busySave}
             onClick={() => void handleToggleSave(entry.word)}
             aria-label={isSaved ? 'Remove from saved words' : 'Save word'}
-            className={`min-h-[38px] min-w-[38px] px-2.5 rounded-[4px] border border-[var(--hd-rule)] inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer ${
+            className={`min-h-[48px] min-w-[48px] px-3 rounded-[8px] border border-[var(--hd-rule)] inline-flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer shrink-0 ${
               isSaved
-                ? 'bg-[#3D7EA6] text-[#F6F0E4] border-[#3D7EA6]'
-                : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink)] hover:bg-[#e5dccb] dark:hover:bg-[#3a3630]'
+                ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                : 'btn-secondary'
             }`}
           >
             {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
@@ -340,15 +340,15 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
                 “{entry.example}”
               </p>
 
-              <div className="pt-1 flex flex-wrap items-center gap-2.5">
+              <div className="pt-1 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
                 <button
                   type="button"
                   disabled={busyLearn}
                   onClick={() => void handleMarkLearned()}
-                  className={`min-h-[44px] px-5 text-sm font-bold nb-btn inline-flex items-center justify-center gap-2 whitespace-nowrap ${
+                  className={`w-full sm:w-auto min-h-[48px] px-5 text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap ${
                     isLearnedToday
-                      ? 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#79C7A1] border border-[#2F6B4F]'
-                      : 'nb-btn-leaf'
+                      ? 'nb-btn bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#79C7A1] border border-[#2F6B4F]'
+                      : 'nb-btn nb-btn-leaf'
                   }`}
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -358,8 +358,8 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
                 <button
                   type="button"
                   onClick={handleSayIt}
-                  className={`min-h-[44px] px-5 text-sm font-bold nb-btn inline-flex items-center justify-center gap-2 whitespace-nowrap ${
-                    listening ? 'nb-btn-red' : 'nb-btn-sky'
+                  className={`w-full sm:w-auto min-h-[48px] px-5 text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap ${
+                    listening ? 'nb-btn nb-btn-red' : 'btn-secondary'
                   }`}
                 >
                   {listening ? <MicOff className="w-4 h-4 shrink-0" /> : <Mic className="w-4 h-4 shrink-0" />}

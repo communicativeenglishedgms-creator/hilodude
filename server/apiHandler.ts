@@ -2217,17 +2217,21 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
       const t = (await request.json()) as Record<string, unknown>;
       const id = String(t.id || uid('trn'));
       const now = new Date().toISOString();
-      await env.DB.prepare(
-        `INSERT OR REPLACE INTO turns (id, interview_id, user_id, turn_index, question_text, student_answer, is_follow_up, used_hint, typed_fallback, skipped, duration_sec, wpm, pause_count, filler_counts_json, eval_json, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-        .bind(id, intId, session.uid, Number(t.turnIndex) || 0, String(t.questionText || ''), String(t.studentAnswer || ''), t.isFollowUp ? 1 : 0, t.usedHint ? 1 : 0, t.typedFallback ? 1 : 0, t.skipped ? 1 : 0, Number(t.durationSec) || 0, Number(t.wpm) || 0, Number(t.pauseCount) || 0, JSON.stringify(t.fillerCounts || {}), t.evalJson ? JSON.stringify(t.evalJson) : '', now)
-        .run();
-      await env.DB.prepare('UPDATE interviews SET current_index=?, duration_sec=? WHERE id=? AND user_id=?')
-        .bind((Number(t.turnIndex) || 0) + 1, Number(t.totalElapsedSec) || 0, intId, session.uid)
-        .run();
       const reqTz = getRequestTimezone(request);
-      await env.DB.prepare('UPDATE users SET last_practice_at=?, last_active_date=? WHERE id=?').bind(now, todayISO(0, reqTz), session.uid).run();
+      await Promise.all([
+        env.DB.prepare(
+          `INSERT OR REPLACE INTO turns (id, interview_id, user_id, turn_index, question_text, student_answer, is_follow_up, used_hint, typed_fallback, skipped, duration_sec, wpm, pause_count, filler_counts_json, eval_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+          .bind(id, intId, session.uid, Number(t.turnIndex) || 0, String(t.questionText || ''), String(t.studentAnswer || ''), t.isFollowUp ? 1 : 0, t.usedHint ? 1 : 0, t.typedFallback ? 1 : 0, t.skipped ? 1 : 0, Number(t.durationSec) || 0, Number(t.wpm) || 0, Number(t.pauseCount) || 0, JSON.stringify(t.fillerCounts || {}), t.evalJson ? JSON.stringify(t.evalJson) : '', now)
+          .run(),
+        env.DB.prepare('UPDATE interviews SET current_index=?, duration_sec=? WHERE id=? AND user_id=?')
+          .bind((Number(t.turnIndex) || 0) + 1, Number(t.totalElapsedSec) || 0, intId, session.uid)
+          .run(),
+        env.DB.prepare('UPDATE users SET last_practice_at=?, last_active_date=? WHERE id=?')
+          .bind(now, todayISO(0, reqTz), session.uid)
+          .run(),
+      ]);
       return json({ id });
     }
 
@@ -2281,16 +2285,17 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
           now
         )
         .run();
-      await env.DB.prepare("UPDATE interviews SET status='completed', report_id=?, ended_at=? WHERE id=? AND user_id=?")
-        .bind(id, now, String(r.interviewId), session.uid)
-        .run();
-
-      const turnCountRow = await env.DB.prepare('SELECT COUNT(*) as c FROM turns WHERE interview_id = ?')
-        .bind(String(r.interviewId))
-        .first<{ c: number }>();
-      const totalReportsRow = await env.DB.prepare('SELECT COUNT(*) as c FROM reports WHERE user_id = ?')
-        .bind(session.uid)
-        .first<{ c: number }>();
+      const [, turnCountRow, totalReportsRow] = await Promise.all([
+        env.DB.prepare("UPDATE interviews SET status='completed', report_id=?, ended_at=? WHERE id=? AND user_id=?")
+          .bind(id, now, String(r.interviewId), session.uid)
+          .run(),
+        env.DB.prepare('SELECT COUNT(*) as c FROM turns WHERE interview_id = ?')
+          .bind(String(r.interviewId))
+          .first<{ c: number }>(),
+        env.DB.prepare('SELECT COUNT(*) as c FROM reports WHERE user_id = ?')
+          .bind(session.uid)
+          .first<{ c: number }>(),
+      ]);
       const tCount = Number(turnCountRow?.c || 0);
       const totalReps = Number(totalReportsRow?.c || 1);
       const fillersObj = (r.fillerWords as Record<string, number>) || {};

@@ -165,20 +165,78 @@
     border-radius: 4px;
   }
 
-  /* Solid buttons that visibly change colour on hover and press */
-  .nb-btn {
+  /* Unified button system — 8px corners, >=48px touch target, lift on hover, press-down on tap, zero glow/gradients */
+  .nb-btn,
+  .btn-primary,
+  .btn-secondary {
     border: none;
-    border-radius: 4px;
-    transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+    border-radius: 8px;
+    min-height: 48px;
+    transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
     cursor: pointer;
+    font-weight: 700;
   }
-  .nb-btn:active:not(:disabled) {
-    transform: scale(0.985);
+  .nb-btn:hover:not(:disabled),
+  .btn-primary:hover:not(:disabled),
+  .btn-secondary:hover:not(:disabled) {
+    transform: translateY(-2px);
   }
-  .nb-btn:disabled {
-    opacity: 0.48;
+  .nb-btn:active:not(:disabled),
+  .btn-primary:active:not(:disabled),
+  .btn-secondary:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
+  }
+  .nb-btn:disabled,
+  .btn-primary:disabled,
+  .btn-secondary:disabled,
+  [aria-busy="true"].nb-btn,
+  [aria-busy="true"].btn-primary,
+  [aria-busy="true"].btn-secondary {
+    opacity: 0.62;
     cursor: not-allowed;
+    transform: none;
   }
+
+  .btn-primary,
+  .nb-btn-primary {
+    background-color: #1d4ed8;
+    color: #ffffff;
+  }
+  .btn-primary:hover:not(:disabled),
+  .nb-btn-primary:hover:not(:disabled) {
+    background-color: #1e40af;
+    color: #ffffff;
+  }
+  .btn-primary:active:not(:disabled),
+  .nb-btn-primary:active:not(:disabled) {
+    background-color: #1e3a8a;
+  }
+
+  .btn-secondary,
+  .nb-btn-secondary {
+    background-color: #e8dec9;
+    color: #1c1b19;
+  }
+  .btn-secondary:hover:not(:disabled),
+  .nb-btn-secondary:hover:not(:disabled) {
+    background-color: #dcd0b6;
+    color: #1c1b19;
+  }
+  .btn-secondary:active:not(:disabled),
+  .nb-btn-secondary:active:not(:disabled) {
+    background-color: #d0c2a4;
+  }
+  .dark .btn-secondary,
+  .dark .nb-btn-secondary {
+    background-color: #332f28;
+    color: #f6f0e4;
+  }
+  .dark .btn-secondary:hover:not(:disabled),
+  .dark .nb-btn-secondary:hover:not(:disabled) {
+    background-color: #413c33;
+    color: #f6f0e4;
+  }
+
   .nb-btn-red {
     background-color: #d9432f;
     color: #f6f0e4;
@@ -306,7 +364,7 @@
   select:focus-visible,
   textarea:focus-visible,
   [role="button"]:focus-visible {
-    outline: 3px solid #1c1b19;
+    outline: 3px solid #1d4ed8;
     outline-offset: 2px;
   }
   .dark button:focus-visible,

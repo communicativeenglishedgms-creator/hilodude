@@ -17,7 +17,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { InterviewTurnRecord, Report } from '@/src/types';
+import type { InterviewTurnRecord, Report, TurnEval } from '@/src/types';
 import {
   DIFFICULTY_OPTIONS,
   findTopicById,
@@ -40,6 +40,17 @@ import { DataService } from '@/src/services/DataService';
 import { buildInstantReport, mergeFinalAI } from '@/src/services/ScoringService';
 import { useAppStore } from '@/src/store/useAppStore';
 import { calcWpm, detectFillers, formatDuration, uid } from '@/src/utils/helpers';
+import { classifyInterviewAnswer } from '@/src/utils/answerRelevance';
+import {
+  enqueueEvalSave,
+  enqueueInterviewUpdate,
+  enqueueReportSave,
+  enqueueTurnSave,
+  flushInterviewSaveQueue,
+  subscribeInterviewSaveStatus,
+  subscribeSavedReports,
+  type SaveStatus,
+} from '@/src/utils/interviewSaveQueue';
 
 type VoiceSource = 'kokoro' | 'browser' | 'silent';
 
@@ -127,6 +138,9 @@ export function InterviewLivePage() {
   const [draft, setDraft] = useState('');
   const [interimText, setInterimText] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [pendingSaves, setPendingSaves] = useState(0);
+  const [keyboardViewportH, setKeyboardViewportH] = useState<number | null>(null);
 
   // Strict single active animation state: speaking > listening > thinking > idle
   const activeAnimState = useMemo(
@@ -164,6 +178,8 @@ export function InterviewLivePage() {
   const draftRef = useRef('');
   const isSpeakingRef = useRef(false);
   const isThinkingRef = useRef(false);
+  const lastSubmittedSigRef = useRef<{ sig: string; at: number }>({ sig: '', at: 0 });
+  const bgSyncSeqRef = useRef(0);
 
   useEffect(() => { mutedRef.current = muted; }, [muted]);
   useEffect(() => { turnsRef.current = turns; }, [turns]);
@@ -178,18 +194,47 @@ export function InterviewLivePage() {
     }
   }, [activeSetup, resumableInterview, setRoute]);
 
-  // Keep focused input visible when phone keyboard opens
+  // Keep focused input and submit button visible above phone on-screen keyboard
   useEffect(() => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     if (!vv) return;
     const onResize = () => {
-      if (document.activeElement === textareaRef.current) {
+      const keyboardOpen = window.innerHeight - vv.height > 120;
+      setKeyboardViewportH(keyboardOpen ? Math.round(vv.height) : null);
+      if (keyboardOpen && document.activeElement === textareaRef.current) {
         textareaRef.current?.scrollIntoView({ block: 'nearest' });
       }
     };
+    onResize();
     vv.addEventListener('resize', onResize);
     return () => vv.removeEventListener('resize', onResize);
   }, []);
+
+  // Subscribe to background save queue status & server-confirmed reports
+  useEffect(() => {
+    const offStatus = subscribeInterviewSaveStatus((status, info) => {
+      if (!mountedRef.current) return;
+      setSaveStatus(status);
+      setPendingSaves(info.pendingCount);
+    });
+    const offReports = subscribeSavedReports((saved) => {
+      if (saved.report) addReport(saved.report, saved.user);
+      if (saved.xpGain) {
+        applyXpResult({
+          xpGain: saved.xpGain,
+          oldLevel: saved.oldLevel,
+          newLevel: saved.newLevel,
+          newBadges: saved.newBadges,
+          breakdown: saved.breakdown,
+          user: saved.user,
+        });
+      }
+    });
+    return () => {
+      offStatus();
+      offReports();
+    };
+  }, [addReport, applyXpResult]);
 
   // Elapsed timer (pauses cleanly on hidden tab)
   useEffect(() => {
@@ -491,12 +536,9 @@ export function InterviewLivePage() {
       media.stopCamera();
       skipVoice();
 
-      const bye = pickCastLine(animal.goodbyes, finalTurns.length);
-      await speakLine(bye, 'goodbye');
-
       const ivId = interviewIdRef.current || uid('iv');
       const prevScore = reports[0]?.overallScore;
-      let report: Report = buildInstantReport({
+      const report: Report = buildInstantReport({
         interviewId: ivId,
         userId: user.id,
         userName: user.displayName,
@@ -509,56 +551,53 @@ export function InterviewLivePage() {
         previousScore: prevScore,
       });
 
-      try {
-        const aiEnd = await AIService.evaluateInterviewEnd({
-          track: topic.label,
-          level: user.level,
-          turns: finalTurns.map((t) => ({
-            turnIndex: t.turnIndex,
-            question: t.questionText,
-            answer: t.studentAnswer,
-            skipped: Boolean(t.skipped),
-          })),
+      // 1. Save immediately on device and queue parallel background sync (never block navigation!)
+      addReport(report);
+      if (interviewIdRef.current) {
+        enqueueInterviewUpdate(interviewIdRef.current, {
+          currentIndex: finalTurns.length,
+          summary: summaryRef.current,
+          durationSec: elapsedSec,
+          status: 'completed',
         });
-        if (aiEnd.available && aiEnd.source === 'provider') {
-          report = mergeFinalAI(report, {
-            strengths: aiEnd.strengths || [],
-            weaknesses: aiEnd.weaknesses || [],
-            tips: aiEnd.tips || [],
-            coachSummary: aiEnd.coachSummary || '',
-            nextPractice: aiEnd.nextPractice || [],
-          });
-        }
-      } catch {
-        // Keep instant rubric report cleanly
+      }
+      enqueueReportSave(report);
+
+      // 2. Play short goodbye asynchronously while moving straight to report
+      const bye = pickCastLine(animal.goodbyes, finalTurns.length);
+      if (!mutedRef.current) {
+        void speakLine(bye, 'goodbye');
       }
 
-      try {
-        if (interviewIdRef.current) {
-          await DataService.updateInterview(interviewIdRef.current, {
-            currentIndex: finalTurns.length,
-            summary: summaryRef.current,
-            durationSec: elapsedSec,
-            status: 'completed',
-          });
-        }
-        const saved = await DataService.saveReport(report);
-        addReport(saved.report || report, saved.user);
-        if (saved.xpGain) {
-          applyXpResult({
-            xpGain: saved.xpGain,
-            oldLevel: saved.oldLevel,
-            newLevel: saved.newLevel,
-            newBadges: saved.newBadges,
-            breakdown: saved.breakdown,
-            user: saved.user,
-          });
-        }
-      } catch {
-        addReport(report);
-        pushToast('Report saved locally while reconnecting.', 'info');
-      }
+      // 3. Upgrade report with AI feedback in the background without blocking exit
+      void AIService.evaluateInterviewEnd({
+        track: topic.label,
+        level: user.level,
+        turns: finalTurns.map((t) => ({
+          turnIndex: t.turnIndex,
+          question: t.questionText,
+          answer: t.studentAnswer,
+          skipped: Boolean(t.skipped),
+        })),
+      })
+        .then((aiEnd) => {
+          if (aiEnd.available && aiEnd.source === 'provider') {
+            const merged = mergeFinalAI(report, {
+              strengths: aiEnd.strengths || [],
+              weaknesses: aiEnd.weaknesses || [],
+              tips: aiEnd.tips || [],
+              coachSummary: aiEnd.coachSummary || '',
+              nextPractice: aiEnd.nextPractice || [],
+            });
+            addReport(merged);
+            enqueueReportSave(merged);
+          }
+        })
+        .catch(() => {
+          // Keep instant rubric report cleanly
+        });
 
+      // 4. Open report screen right away
       if (mountedRef.current) {
         if (reducedMotion) {
           setRoute('report');
@@ -566,7 +605,7 @@ export function InterviewLivePage() {
           setFadeOut(true);
           window.setTimeout(() => {
             if (mountedRef.current) setRoute('report');
-          }, 180);
+          }, 160);
         }
       }
     },
@@ -575,10 +614,8 @@ export function InterviewLivePage() {
       addReport,
       animal.goodbyes,
       animal.name,
-      applyXpResult,
       elapsedSec,
       media.stopCamera,
-      pushToast,
       reducedMotion,
       reports,
       setRoute,
@@ -700,17 +737,45 @@ export function InterviewLivePage() {
       return;
     }
 
+    // Prevent duplicate saves from rapid repeated clicks
+    const submitSig = `${currentQuestion}::${skipped ? '__SKIP__' : answerText}`;
+    const nowMs = Date.now();
+    if (lastSubmittedSigRef.current.sig === submitSig && nowMs - lastSubmittedSigRef.current.at < 2000) {
+      return;
+    }
+    lastSubmittedSigRef.current = { sig: submitSig, at: nowMs };
+
     submittingRef.current = true;
     try {
       stopMicImmediately();
-      setIsThinking(true);
       setDraft('');
       setInterimText('');
       setShowHint(false);
-      setCaption(`${animal.name} is thinking…`);
 
       const turnDuration = Math.max(2, Math.round((Date.now() - answerStartedAtRef.current) / 1000));
       const turnIndex = turnsRef.current.length;
+      const qKey = currentQuestion.trim().toLowerCase();
+      const attemptCount = skipped ? 1 : (triesByQuestionRef.current[qKey] || 0) + 1;
+      if (!skipped) {
+        triesByQuestionRef.current[qKey] = attemptCount;
+      }
+
+      // Instant local relevance check (no network wait)
+      const instantEval = classifyInterviewAnswer({
+        question: currentQuestion,
+        answer: skipped ? '' : answerText,
+        topicId: topic.id,
+        attemptCount,
+        neutralOnly: true,
+      });
+
+      const localEvalJson: TurnEval = {
+        score: instantEval.score,
+        mistakes: [],
+        note: `[${instantEval.category}] ${instantEval.matchedKeywords.join(', ')}`.trim(),
+        modelAnswer: '',
+      };
+
       const newTurn: InterviewTurnRecord = {
         id: uid('turn'),
         turnIndex,
@@ -724,17 +789,17 @@ export function InterviewLivePage() {
         wpm: skipped ? 0 : calcWpm(answerText, turnDuration),
         pauseCount: 0,
         fillerCounts: skipped ? {} : detectFillers(answerText),
-        evalJson: null,
+        evalJson: localEvalJson,
       };
 
+      // 1. Update local state + durable localStorage save queue IMMEDIATELY
       const updatedTurns = [...turnsRef.current, newTurn];
       setTurns(updatedTurns);
-
       if (interviewIdRef.current) {
-        void DataService.saveTurn(interviewIdRef.current, {
+        enqueueTurnSave(interviewIdRef.current, {
           ...newTurn,
           totalElapsedSec: elapsedSec,
-        }).catch(() => {});
+        });
       }
 
       if (askedCount >= questionLimit) {
@@ -743,125 +808,98 @@ export function InterviewLivePage() {
         return;
       }
 
-      if (weakQueue.length > 0) {
-        const nextQ = weakQueue[askedCount % weakQueue.length];
-        askedQuestionsRef.current = [...askedQuestionsRef.current, nextQ];
-        setCurrentQuestion(nextQ);
+      // 2. Choose & show the NEXT question immediately without waiting for AI or server
+      const bankItem = topic.questions[askedCount % topic.questions.length];
+      const nextBankQuestion = bankItem?.question || topic.questions[0].question;
+      let chosenReaction = '';
+      let chosenQuestion = weakQueue.length > 0 ? weakQueue[askedCount % weakQueue.length] : nextBankQuestion;
+
+      if (weakQueue.length === 0 && !skipped && instantEval.retrySameQuestion) {
+        // Stay on same question for unclear/too-short first attempt
+        setIsThinking(false);
+        await speakLine(instantEval.reply, 'thinking');
+        if (!mountedRef.current) return;
+        answerStartedAtRef.current = Date.now();
+        scheduleAutoMic();
+      } else {
+        if (weakQueue.length === 0 && !skipped && instantEval.category === 'relevant' && !followUpUsedRef.current[turnIndex]) {
+          const kw = pickKeywordFollowUp({
+            animalId: animal.id,
+            answer: answerText,
+            askedQuestions: askedQuestionsRef.current,
+            seed: turnIndex + answerText.length,
+          });
+          if (kw) {
+            followUpUsedRef.current[turnIndex] = true;
+            chosenReaction = instantEval.reply;
+            chosenQuestion = kw.question;
+          } else {
+            chosenReaction = instantEval.reply;
+          }
+        } else if (weakQueue.length === 0 && !skipped) {
+          chosenReaction = instantEval.reply || '';
+        }
+
+        askedQuestionsRef.current = [...askedQuestionsRef.current, chosenQuestion];
+        setCurrentQuestion(chosenQuestion);
         setAskedCount((c) => c + 1);
         setThinkLeftSec(diffCfg.thinkSeconds);
         setIsThinking(false);
         usedVoiceRef.current = false;
-        await speakLine(nextQ, 'speaking');
-        answerStartedAtRef.current = Date.now();
-        scheduleAutoMic();
-        return;
-      }
 
-      const bankItem = topic.questions[askedCount % topic.questions.length];
-      const nextBankQuestion = bankItem?.question || topic.questions[0].question;
-
-      const qKey = currentQuestion.trim().toLowerCase();
-      const attemptCount = skipped ? 1 : (triesByQuestionRef.current[qKey] || 0) + 1;
-      if (!skipped) {
-        triesByQuestionRef.current[qKey] = attemptCount;
-      }
-
-      const aiTurn = await AIService.nextTurn({
-        level: user.level,
-        goal: user.goal,
-        topicType: activeSetup?.topicType || 'english',
-        topicId: topic.id,
-        attemptCount,
-        questionIndex: askedCount,
-        limit: questionLimit,
-        allowFollowUp: !skipped && !followUpUsedRef.current[turnIndex],
-        difficulty: difficulty === 'easy' ? 1 : difficulty === 'hard' ? 3 : 2,
-        summary: summaryRef.current,
-        studentAnswer: skipped ? '' : answerText,
-        nextBankQuestion,
-        currentQuestion,
-        askedQuestions: askedQuestionsRef.current,
-        recentTurns: updatedTurns.slice(-2).map((t) => ({ q: t.questionText, a: t.studentAnswer })),
-      });
-
-      if (!mountedRef.current) return;
-      summaryRef.current = aiTurn.summaryUpdate || summaryRef.current;
-
-      // Save deterministic relevance classification immediately on the turn record
-      newTurn.evalJson = {
-        score: aiTurn.score,
-        mistakes: [],
-        note: `[${aiTurn.relevanceCategory || aiTurn.category}] ${aiTurn.evidence_from_answer || ''}`.trim(),
-        modelAnswer: '',
-      };
-
-      // 1st attempt was off-topic / too short / unclear / rude -> politely stay on the SAME question
-      if (!skipped && aiTurn.retrySameQuestion) {
-        setIsThinking(false);
-        await speakLine(aiTurn.reply, 'thinking');
-        if (!mountedRef.current) return;
-        answerStartedAtRef.current = Date.now();
-        scheduleAutoMic();
-        return;
-      }
-
-      let chosenReaction = '';
-      let chosenQuestion = nextBankQuestion;
-      let isProviderFollowUp = false;
-      const isRelevant = aiTurn.relevanceCategory === 'relevant';
-
-      if (aiTurn.source === 'provider') {
-        isProviderFollowUp = true;
-        // Only praise when Gemini explicitly classified as relevant — never fall back to generic encouragements!
-        chosenReaction = isRelevant ? (aiTurn.reaction || '') : '';
-        chosenQuestion = aiTurn.questionOnly || nextBankQuestion;
-        if (aiTurn.nextAction === 'followup') followUpUsedRef.current[turnIndex] = true;
-      } else if (aiTurn.movedOnAfterMaxTries) {
-        // After 2 tries on the same question: move on with low score and neutral explanation
-        chosenReaction = aiTurn.reply;
-        chosenQuestion = nextBankQuestion;
-      } else if (!skipped && isRelevant && !followUpUsedRef.current[turnIndex]) {
-        // Without Gemini: use neutral reply from relevance classifier (NEVER generic praise)
-        const kw = pickKeywordFollowUp({
-          animalId: animal.id,
-          answer: answerText,
-          askedQuestions: askedQuestionsRef.current,
-          seed: turnIndex + answerText.length,
-        });
-        if (kw) {
-          followUpUsedRef.current[turnIndex] = true;
-          chosenReaction = aiTurn.reply; // strictly neutral non-Gemini note
-          chosenQuestion = kw.question;
-        } else {
-          chosenReaction = aiTurn.reply;
+        // Speak short transition & next question right away
+        const spokenPrompt = chosenReaction ? `${chosenReaction} ${chosenQuestion}` : chosenQuestion;
+        await speakLine(spokenPrompt, 'speaking');
+        if (mountedRef.current) {
+          answerStartedAtRef.current = Date.now();
+          scheduleAutoMic();
         }
-      } else {
-        chosenReaction = skipped ? '' : (aiTurn.reply || '');
       }
 
-      setIsThinking(false);
-      if (!skipped && chosenReaction) {
-        const animTone: InterviewState =
-          isProviderFollowUp && isRelevant ? 'happy' : aiTurn.relevanceCategory === 'rude' ? 'thinking' : 'speaking';
-        await speakLine(chosenReaction, animTone);
-        if (!mountedRef.current) return;
+      // 3. Request richer AI evaluation in the background (NEVER blocks next question)
+      if (weakQueue.length === 0) {
+        const bgSeq = ++bgSyncSeqRef.current;
+        const turnIdForPatch = newTurn.id;
+        void AIService.nextTurn({
+          level: user.level,
+          goal: user.goal,
+          topicType: activeSetup?.topicType || 'english',
+          topicId: topic.id,
+          attemptCount,
+          questionIndex: askedCount,
+          limit: questionLimit,
+          allowFollowUp: false,
+          difficulty: difficulty === 'easy' ? 1 : difficulty === 'hard' ? 3 : 2,
+          summary: summaryRef.current,
+          studentAnswer: skipped ? '' : answerText,
+          nextBankQuestion,
+          currentQuestion,
+          askedQuestions: askedQuestionsRef.current,
+          recentTurns: updatedTurns.slice(-2).map((t) => ({ q: t.questionText, a: t.studentAnswer })),
+        })
+          .then((aiTurn) => {
+            if (!mountedRef.current) return;
+            if (bgSeq === bgSyncSeqRef.current && aiTurn.summaryUpdate) {
+              summaryRef.current = aiTurn.summaryUpdate;
+            }
+            if (aiTurn.source === 'provider') {
+              const enrichedEval: TurnEval = {
+                score: aiTurn.score,
+                mistakes: [],
+                note: `[${aiTurn.relevanceCategory || aiTurn.category}] ${aiTurn.evidence_from_answer || ''}`.trim(),
+                modelAnswer: '',
+              };
+              setTurns((prev) =>
+                prev.map((t) => (t.id === turnIdForPatch ? { ...t, evalJson: enrichedEval } : t)),
+              );
+              // Persist ONLY changed eval JSON field
+              enqueueEvalSave(turnIdForPatch, enrichedEval);
+            }
+          })
+          .catch(() => {
+            // Instant local eval is already safely saved
+          });
       }
-
-      askedQuestionsRef.current = [...askedQuestionsRef.current, chosenQuestion];
-      setCurrentQuestion(chosenQuestion);
-      setAskedCount((c) => c + 1);
-      setThinkLeftSec(diffCfg.thinkSeconds);
-
-      usedVoiceRef.current = false;
-      await speakLine(
-        isProviderFollowUp && aiTurn.spokenText && aiTurn.spokenText !== aiTurn.reaction
-          ? aiTurn.spokenText
-          : chosenQuestion,
-        'speaking'
-      );
-      if (!mountedRef.current) return;
-      answerStartedAtRef.current = Date.now();
-      scheduleAutoMic();
     } finally {
       if (mountedRef.current) setIsThinking(false);
       submittingRef.current = false;
@@ -879,12 +917,13 @@ export function InterviewLivePage() {
 
   return (
     <div
-      className={`h-[100dvh] w-full overflow-hidden overflow-x-clip bg-[#1A130F] text-stone-100 flex flex-col transition-opacity duration-200 ${
+      className={`w-full overflow-hidden overflow-x-clip bg-[#1A130F] text-stone-100 flex flex-col transition-opacity duration-200 ${
         fadeOut ? 'opacity-0' : 'opacity-100'
       }`}
       style={{
+        height: keyboardViewportH ? `${keyboardViewportH}px` : '100dvh',
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: 'env(safe-area-inset-bottom)',
+        paddingBottom: keyboardViewportH ? '0px' : 'env(safe-area-inset-bottom)',
         paddingLeft: 'env(safe-area-inset-left)',
         paddingRight: 'env(safe-area-inset-right)',
       }}
@@ -921,11 +960,36 @@ export function InterviewLivePage() {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {saveStatus !== 'idle' && (
+            saveStatus === 'retry' ? (
+              <button
+                type="button"
+                onClick={() => void flushInterviewSaveQueue(true)}
+                className="min-h-[36px] px-2.5 rounded-[6px] bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+                title="Tap to retry syncing saved answers"
+              >
+                Retry{pendingSaves > 0 ? ` (${pendingSaves})` : ''}
+              </button>
+            ) : (
+              <span
+                role="status"
+                aria-live="polite"
+                className={`px-2 py-1 rounded-[6px] text-xs font-bold whitespace-nowrap ${
+                  saveStatus === 'saving'
+                    ? 'bg-stone-800 text-amber-300'
+                    : 'bg-emerald-950/80 text-emerald-300'
+                }`}
+              >
+                {saveStatus === 'saving' ? 'Saving' : 'Saved'}
+              </span>
+            )
+          )}
+
           <button
             type="button"
             onClick={media.toggleCamera}
             aria-label={media.cameraEnabled ? 'Turn off camera' : 'Turn on camera'}
-            className={`min-w-[40px] min-h-[40px] rounded-lg border flex items-center justify-center cursor-pointer shrink-0 ${
+            className={`min-w-[44px] min-h-[44px] rounded-[8px] border flex items-center justify-center cursor-pointer shrink-0 ${
               media.cameraActive
                 ? 'border-emerald-600/80 bg-emerald-950/50 text-emerald-300'
                 : 'border-stone-700 text-stone-300 hover:bg-stone-800'
@@ -942,7 +1006,7 @@ export function InterviewLivePage() {
               if (next) skipVoice();
             }}
             aria-label={muted ? `Unmute ${animal.name}` : `Mute ${animal.name}`}
-            className="min-w-[40px] min-h-[40px] rounded-lg border border-stone-700 text-stone-300 hover:bg-stone-800 flex items-center justify-center cursor-pointer shrink-0"
+            className="min-w-[44px] min-h-[44px] rounded-[8px] border border-stone-700 text-stone-300 hover:bg-stone-800 flex items-center justify-center cursor-pointer shrink-0"
           >
             {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -1106,7 +1170,7 @@ export function InterviewLivePage() {
                     }
                   }}
                   placeholder={interimText || 'Type your answer…'}
-                  className="flex-1 min-w-0 resize-none rounded-xl bg-stone-950 border border-stone-700 px-3.5 py-2.5 text-sm sm:text-base text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
+                  className="flex-1 min-w-0 resize-none rounded-[8px] bg-stone-950 border border-stone-700 px-3.5 py-2.5 text-base text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                 />
                 <button
                   type="button"

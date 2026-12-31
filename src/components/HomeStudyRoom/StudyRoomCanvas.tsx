@@ -39,13 +39,21 @@ function isLowEndDevice(): boolean {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const cores = nav.hardwareConcurrency ?? 4;
   const mem = nav.deviceMemory ?? 4;
-  return mem <= 2 || cores <= 2;
+  if (mem <= 2 || cores <= 2) return true;
+  if (typeof window !== 'undefined' && window.innerWidth < 600 && (mem <= 3 || cores <= 4)) {
+    return true;
+  }
+  return false;
 }
 
 function frameCamera(aspect: number, camera: THREE.PerspectiveCamera) {
   // Fit the entire desk, side chair, open book, screen, calendar, and recessed window comfortably
-  // with safe side margins across 360px, 768px, and 1440px viewports.
-  if (aspect < 0.9) {
+  // with safe side margins across 320px, 360px, 390px, 768px, 1024px, and 1440px viewports.
+  if (aspect < 0.78) {
+    camera.fov = 46;
+    camera.position.set(0.32, 2.1, 5.75);
+    camera.lookAt(0.28, 0.88, -0.15);
+  } else if (aspect < 0.95) {
     camera.fov = 44;
     camera.position.set(0.35, 2.05, 5.45);
     camera.lookAt(0.28, 0.88, -0.15);

@@ -759,7 +759,7 @@ export function LoginPage() {
                   setAdminErr('');
                   setPasscode(e.target.value);
                 }}
-                className="w-full min-h-[50px] px-4 py-3 rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+                className="w-full min-h-[50px] px-4 py-3 rounded-[8px] border-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base font-semibold"
               />
               {adminErr && (
                 <p role="alert" className="text-sm font-bold text-rose-600 dark:text-rose-400">

@@ -77,20 +77,20 @@ export function ProgressPage() {
   return (
     <div className="space-y-6">
       <div>
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-start justify-between gap-4">
           <div>
-            <h1 className="font-display font-bold text-3xl sm:text-4xl">Progress Dashboard</h1>
+            <h1 className="font-display font-bold text-[clamp(1.75rem,4vw,2.5rem)] leading-tight">Progress Dashboard</h1>
             <p className="text-[var(--nb-ink-soft)] mt-1">
               Every interview, quiz, and grammar fix is saved permanently to your account.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2 no-print">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 no-print">
             <button
               type="button"
               onClick={() => window.print()}
-              className="min-h-[42px] px-4 nb-btn nb-btn-paper border border-[var(--hd-rule)] text-sm font-bold inline-flex items-center gap-2"
+              className="w-full sm:w-auto min-h-[48px] px-4 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-4 h-4 shrink-0" />
               <span>Print teacher report</span>
             </button>
             <button
@@ -101,9 +101,9 @@ export function ProgressPage() {
                   void navigator.clipboard.writeText(inviteText);
                 }
               }}
-              className="min-h-[42px] px-4 nb-btn nb-btn-sky text-sm font-bold inline-flex items-center gap-2"
+              className="w-full sm:w-auto min-h-[48px] px-4 btn-primary text-sm font-bold inline-flex items-center justify-center gap-2"
             >
-              <Share2 className="w-4 h-4" />
+              <Share2 className="w-4 h-4 shrink-0" />
               <span>Copy teacher summary</span>
             </button>
           </div>
