@@ -478,7 +478,9 @@ body.tab-hidden .anime-pop,
 body.tab-hidden .anime-dot,
 body.tab-hidden .anime-listen-arc,
 body.tab-hidden .streak-banner-in,
-body.tab-hidden .hd-page-enter {
+body.tab-hidden .hd-page-enter,
+body.tab-hidden .manga-page-turn,
+body.tab-hidden .manga-panel-reveal {
   animation-play-state: paused !important;
 }
 
@@ -823,10 +825,63 @@ html, body {
   .anime-pop,
   .anime-dot,
   .anime-listen-arc,
-  .streak-banner-in {
+  .streak-banner-in,
+  .manga-page-turn,
+  .manga-panel-reveal {
     transition: none !important;
     animation: none !important;
     transform: none !important;
   }
+}
+
+/* Manga Story — flat angled panel geometry, crisp ink speed lines, page-turn & panel-reveal (no gradients/glow) */
+@media (min-width: 768px) {
+  .manga-shape-slant-l {
+    clip-path: polygon(0 0, 100% 0, 98.5% 100%, 0 100%);
+  }
+  .manga-shape-slant-r {
+    clip-path: polygon(1.5% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .manga-shape-burst {
+    clip-path: polygon(0 1.5%, 99% 0, 100% 98.5%, 1% 100%);
+  }
+}
+
+/* Crisp black-ink diagonal speed lines (zero soft color gradients) */
+.manga-speed-lines {
+  background-image: repeating-linear-gradient(
+    -24deg,
+    transparent 0px,
+    transparent 16px,
+    rgba(20, 25, 35, 0.08) 16px,
+    rgba(20, 25, 35, 0.08) 18px
+  );
+}
+
+@keyframes mangaPageTurn {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes mangaPanelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.manga-page-turn {
+  animation: mangaPageTurn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.manga-panel-reveal {
+  animation: mangaPanelReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 

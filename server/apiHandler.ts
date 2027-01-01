@@ -955,6 +955,82 @@ export async function handleApiRequest(
       return json(caps);
     }
 
+    if (sub === 'manga/suggest' && method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as {
+        title?: string;
+        skill?: string;
+        chapterText?: string;
+        panelCaptions?: string[];
+      };
+      const title = String(body.title || 'Classroom Chapter').slice(0, 120);
+      const skill = String(body.skill || 'Grammar in context').slice(0, 100);
+      const chapterText = String(body.chapterText || '').slice(0, 4500);
+      const captions = Array.isArray(body.panelCaptions)
+        ? body.panelCaptions.slice(0, 8).map((c) => String(c || '').slice(0, 120)).join('; ')
+        : '';
+
+      if (!caps.ai.enabled) {
+        return json({ ok: false, source: 'unconfigured', error: 'AI_NOT_CONFIGURED' });
+      }
+
+      const aiRes = await callProviderAI(rawEnv, {
+        system:
+          'You help English teachers turn permissioned manga chapters into simple English grammar lessons for students. Never quote copyrighted dialogue verbatim; write completely original simple example sentences. Return strict JSON with keys: vocabulary (array of 3-4 objects: word, meaning, example), grammar (array of 1-2 objects: sentence, highlight, ruleTitle, explanation), questions (array of 2 objects: sentenceBefore, sentenceAfter, options (array of 3 strings), correctIndex (0|1|2), explanation). Keep language warm, simple, and age-appropriate.',
+        user: `Lesson title: ${title}\nTarget English skill: ${skill}\nSelected panels: ${captions || 'none'}\nChapter text snippet:\n${chapterText || '(image-only chapter — invent original simple sentences fitting the topic)'}`,
+        maxTokens: 900,
+        temperature: 0.4,
+        timeoutMs: 18000,
+      });
+
+      if (!aiRes.available || !aiRes.text) {
+        return json({ ok: false, source: 'fallback', error: aiRes.error || 'AI_EMPTY' });
+      }
+
+      const parsed = extractJsonObject(aiRes.text) as {
+        vocabulary?: Array<{ word?: string; meaning?: string; example?: string }>;
+        grammar?: Array<{ sentence?: string; highlight?: string; ruleTitle?: string; explanation?: string }>;
+        questions?: Array<{
+          sentenceBefore?: string;
+          sentenceAfter?: string;
+          options?: string[];
+          correctIndex?: number;
+          explanation?: string;
+        }>;
+      } | null;
+
+      if (!parsed) {
+        return json({ ok: false, source: 'fallback', error: 'INVALID_JSON' });
+      }
+
+      return json({
+        ok: true,
+        source: 'provider',
+        vocabulary: (Array.isArray(parsed.vocabulary) ? parsed.vocabulary : []).slice(0, 6).map((v) => ({
+          word: sanitizeChildSafeReply(String(v.word || '')),
+          meaning: sanitizeChildSafeReply(String(v.meaning || '')),
+          example: sanitizeChildSafeReply(String(v.example || '')),
+        })),
+        grammar: (Array.isArray(parsed.grammar) ? parsed.grammar : []).slice(0, 4).map((g) => ({
+          sentence: sanitizeChildSafeReply(String(g.sentence || '')),
+          highlight: sanitizeChildSafeReply(String(g.highlight || '')),
+          ruleTitle: sanitizeChildSafeReply(String(g.ruleTitle || '')),
+          explanation: sanitizeChildSafeReply(String(g.explanation || '')),
+        })),
+        questions: (Array.isArray(parsed.questions) ? parsed.questions : []).slice(0, 4).map((q) => {
+          const opts = Array.isArray(q.options) ? q.options.slice(0, 3).map((o) => sanitizeChildSafeReply(String(o || ''))) : ['', '', ''];
+          while (opts.length < 3) opts.push('');
+          const ci = Number(q.correctIndex);
+          return {
+            sentenceBefore: sanitizeChildSafeReply(String(q.sentenceBefore || '')),
+            sentenceAfter: sanitizeChildSafeReply(String(q.sentenceAfter || '')),
+            options: [opts[0], opts[1], opts[2]] as [string, string, string],
+            correctIndex: (ci === 1 || ci === 2 ? ci : 0) as 0 | 1 | 2,
+            explanation: sanitizeChildSafeReply(String(q.explanation || '')),
+          };
+        }),
+      });
+    }
+
     if (sub === 'health' && method === 'GET') {
       let dbReachable = false;
       let tables: string[] = [];

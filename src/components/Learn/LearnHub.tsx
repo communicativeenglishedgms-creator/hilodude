@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { useAppStore } from '@/src/store/useAppStore';
 import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 
-const LivingEnglishStudio = lazy(() => import('@/src/components/LivingEnglish/LivingEnglishStudio'));
+const MangaStoryHub = lazy(() => import('@/src/components/MangaStory/MangaStoryHub'));
 const LessonLibrary = lazy(() =>
   import('@/src/components/Learn/LessonLibraryView').then((mod) => ({ default: mod.LearnHub }))
 );
@@ -23,7 +23,7 @@ const PauseMap = lazy(() =>
 export type LearnTabId = 'living' | 'flip' | 'rescue' | 'tone' | 'pause' | 'library';
 
 const TABS: Array<{ id: LearnTabId; label: string }> = [
-  { id: 'living', label: 'Living English' },
+  { id: 'living', label: 'Manga Story' },
   { id: 'flip', label: 'Word-Order Flip' },
   { id: 'rescue', label: 'Rescue Phrases' },
   { id: 'tone', label: 'Tone Dial' },
@@ -64,7 +64,7 @@ export function LearnHub() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [tab]);
 
-  const activeLabel = TABS.find((t) => t.id === tab)?.label || 'Living English';
+  const activeLabel = TABS.find((t) => t.id === tab)?.label || 'Manga Story';
 
   return (
     <div className="w-full max-w-[1320px] mx-auto space-y-8 pb-16">
@@ -114,7 +114,7 @@ export function LearnHub() {
           </div>
         }
       >
-        {tab === 'living' && <LivingEnglishStudio />}
+        {tab === 'living' && <MangaStoryHub />}
         {tab === 'flip' && <WordOrderFlip />}
         {tab === 'rescue' && <RescuePhrases />}
         {tab === 'tone' && <ToneDial />}
