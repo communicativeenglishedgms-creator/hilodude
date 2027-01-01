@@ -4,6 +4,7 @@ import { useAppStore } from '@/src/store/useAppStore';
 import { AppShell } from '@/src/components/Layout/AppShell';
 import { HomePage } from '@/src/pages/HomePage';
 import { useKeyboardShortcuts } from '@/src/hooks/useKeyboardShortcuts';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 
 // Route-level code splitting so initial home visit stays tiny on slow networks
 const LoginPage = lazy(() => import('@/src/pages/LoginPage').then((m) => ({ default: m.LoginPage })));
@@ -157,47 +158,50 @@ export default function App() {
       </Suspense>
     );
   } else {
+    const pageAnimClass = isLowEndDevice() ? '' : 'hd-page-enter';
     view = (
       <AppShell>
-        {route === 'interview' ? (
-          <Suspense fallback={<PageLoadingFallback label="interviews" />}>
-            <InterviewSetupPage />
-          </Suspense>
-        ) : route === 'learn' ? (
-          <Suspense fallback={<PageLoadingFallback label="learning library" />}>
-            <LearnHub />
-          </Suspense>
-        ) : route === 'report' ? (
-          <Suspense fallback={<PageLoadingFallback label="report" />}>
-            <ReportPage />
-          </Suspense>
-        ) : route === 'practice' ? (
-          <Suspense fallback={<PageLoadingFallback label="practice" />}>
-            <PracticePage />
-          </Suspense>
-        ) : route === 'scene-typing' ? (
-          <Suspense fallback={<PageLoadingFallback label="cinema" />}>
-            <SceneTypingPage />
-          </Suspense>
-        ) : route === 'grammar-fix' ? (
-          <Suspense fallback={<PageLoadingFallback label="grammar fix" />}>
-            <GrammarFixPage />
-          </Suspense>
-        ) : route === 'progress' ? (
-          <Suspense fallback={<PageLoadingFallback label="progress" />}>
-            <ProgressPage />
-          </Suspense>
-        ) : route === 'profile' ? (
-          <Suspense fallback={<PageLoadingFallback label="profile" />}>
-            <ProfilePage />
-          </Suspense>
-        ) : route === 'tamil-zone' ? (
-          <Suspense fallback={<PageLoadingFallback label="Tamil zone" />}>
-            <TamilEnglishZone embedded onClose={() => setRoute('home')} />
-          </Suspense>
-        ) : (
-          <HomePage />
-        )}
+        <div key={route} className={pageAnimClass}>
+          {route === 'interview' ? (
+            <Suspense fallback={<PageLoadingFallback label="interviews" />}>
+              <InterviewSetupPage />
+            </Suspense>
+          ) : route === 'learn' ? (
+            <Suspense fallback={<PageLoadingFallback label="learning library" />}>
+              <LearnHub />
+            </Suspense>
+          ) : route === 'report' ? (
+            <Suspense fallback={<PageLoadingFallback label="report" />}>
+              <ReportPage />
+            </Suspense>
+          ) : route === 'practice' ? (
+            <Suspense fallback={<PageLoadingFallback label="practice" />}>
+              <PracticePage />
+            </Suspense>
+          ) : route === 'scene-typing' ? (
+            <Suspense fallback={<PageLoadingFallback label="cinema" />}>
+              <SceneTypingPage />
+            </Suspense>
+          ) : route === 'grammar-fix' ? (
+            <Suspense fallback={<PageLoadingFallback label="grammar fix" />}>
+              <GrammarFixPage />
+            </Suspense>
+          ) : route === 'progress' ? (
+            <Suspense fallback={<PageLoadingFallback label="progress" />}>
+              <ProgressPage />
+            </Suspense>
+          ) : route === 'profile' ? (
+            <Suspense fallback={<PageLoadingFallback label="profile" />}>
+              <ProfilePage />
+            </Suspense>
+          ) : route === 'tamil-zone' ? (
+            <Suspense fallback={<PageLoadingFallback label="Tamil zone" />}>
+              <TamilEnglishZone embedded onClose={() => setRoute('home')} />
+            </Suspense>
+          ) : (
+            <HomePage />
+          )}
+        </div>
       </AppShell>
     );
   }

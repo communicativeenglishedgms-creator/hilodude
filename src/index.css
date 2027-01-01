@@ -459,8 +459,27 @@
 
 body.tab-hidden .fan-spin,
 body.tab-hidden .buddy-float,
-body.tab-hidden .mic-ring {
-  animation-play-state: paused;
+body.tab-hidden .mic-ring,
+body.tab-hidden .char-enter-glide,
+body.tab-hidden .char-enter-dash,
+body.tab-hidden .char-enter-stamp,
+body.tab-hidden .char-enter-bound,
+body.tab-hidden .char-enter-stride,
+body.tab-hidden .char-load-wave,
+body.tab-hidden .char-load-adjust,
+body.tab-hidden .char-load-adjust-arm,
+body.tab-hidden .char-load-notebook,
+body.tab-hidden .char-load-lines,
+body.tab-hidden .char-load-sparkle,
+body.tab-hidden .char-load-bar,
+body.tab-hidden .anime-line-burst,
+body.tab-hidden .anime-sparkle,
+body.tab-hidden .anime-pop,
+body.tab-hidden .anime-dot,
+body.tab-hidden .anime-listen-arc,
+body.tab-hidden .streak-banner-in,
+body.tab-hidden .hd-page-enter {
+  animation-play-state: paused !important;
 }
 
 @media print {
@@ -516,10 +535,16 @@ html, body {
   .iv-order-3 { order: 3; }
 }
 
-/* Study building interactive SVG — strictly transform & opacity, paused in Lite / reduced motion */
+/* Study building interactive SVG — strictly transform & opacity, auto-calms on reduced motion */
 .sb-room {
   cursor: pointer;
   outline: none;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.sb-room:active {
+  transform: scale(0.992);
 }
 .sb-room:focus-visible .sb-room-frame {
   stroke: #1d4ed8;
@@ -557,32 +582,39 @@ html, body {
   transform-origin: center;
 }
 .sb-room:hover .sb-act-page,
-.sb-room:focus-visible .sb-act-page {
+.sb-room:focus-visible .sb-act-page,
+.sb-room:active .sb-act-page {
   transform: scaleX(0.55) translateX(6px);
 }
 .sb-room:hover .sb-act-leaf,
-.sb-room:focus-visible .sb-act-leaf {
+.sb-room:focus-visible .sb-act-leaf,
+.sb-room:active .sb-act-leaf {
   transform: translateY(-3px) rotate(-3deg);
   transform-origin: top center;
 }
 .sb-room:hover .sb-act-slide,
-.sb-room:focus-visible .sb-act-slide {
+.sb-room:focus-visible .sb-act-slide,
+.sb-room:active .sb-act-slide {
   transform: translateX(-44px);
 }
 .sb-room:hover .sb-act-slide-r,
-.sb-room:focus-visible .sb-act-slide-r {
+.sb-room:focus-visible .sb-act-slide-r,
+.sb-room:active .sb-act-slide-r {
   transform: translateX(46px);
 }
 .sb-room:hover .sb-act-nod,
-.sb-room:focus-visible .sb-act-nod {
+.sb-room:focus-visible .sb-act-nod,
+.sb-room:active .sb-act-nod {
   transform: translateY(2px);
 }
 .sb-room:hover .sb-act-rise,
-.sb-room:focus-visible .sb-act-rise {
+.sb-room:focus-visible .sb-act-rise,
+.sb-room:active .sb-act-rise {
   transform: translateY(-3px);
 }
 .sb-room:hover .sb-act-talk,
-.sb-room:focus-visible .sb-act-talk {
+.sb-room:focus-visible .sb-act-talk,
+.sb-room:active .sb-act-talk {
   opacity: 1;
   transform: translateY(-2px);
 }
@@ -590,38 +622,127 @@ html, body {
   opacity: 0.45;
 }
 .sb-room-card {
-  transition: transform 180ms ease, background-color 180ms ease;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
 }
 .sb-room-card:hover,
 .sb-room-card:focus-visible {
   transform: translateY(-2px);
 }
-
-/* Character loading animation: wave warmly, then sit down with 3 sound bars */
-@keyframes charLoadWave {
-  0%, 100% { transform: rotate(0deg); }
-  14% { transform: rotate(-18deg); }
-  28% { transform: rotate(10deg); }
-  42% { transform: rotate(-16deg); }
-  56% { transform: rotate(6deg); }
-  72%, 100% { transform: rotate(0deg); }
+.sb-room-card:active {
+  transform: translateY(1px) scale(0.98);
 }
-@keyframes charLoadSit {
-  0%, 48% { transform: translateY(-8px); }
-  76%, 100% { transform: translateY(2px); }
+
+/* Crisp press & release feedback on interactive buttons (transform only) */
+.btn-primary,
+.btn-secondary,
+.nb-btn {
+  transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, opacity 160ms ease;
+}
+.btn-primary:active:not(:disabled),
+.btn-secondary:active:not(:disabled),
+.nb-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.975);
+}
+
+/* Smooth fast page transition (transform + opacity only) */
+@keyframes hdPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.hd-page-enter {
+  animation: hdPageEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Per-character loading entrances (3.2s loop: enter with notebook -> slide to desk -> adjust clothes -> wave) */
+@keyframes charEnterGlide {
+  0% { transform: translate(-115px, -18px) rotate(-6deg); opacity: 0; }
+  20% { transform: translate(6px, -6px) rotate(2deg); opacity: 1; }
+  30%, 88% { transform: translate(0px, 0px) rotate(0deg); opacity: 1; }
+  100% { transform: translate(0px, 0px) rotate(0deg); opacity: 1; }
+}
+@keyframes charEnterDash {
+  0% { transform: translate(-145px, 0px) skewX(-8deg); opacity: 0; }
+  16% { transform: translate(12px, 0px) skewX(5deg); opacity: 1; }
+  24% { transform: translate(-3px, 0px) skewX(-2deg); opacity: 1; }
+  30%, 100% { transform: translate(0px, 0px) skewX(0deg); opacity: 1; }
+}
+@keyframes charEnterStamp {
+  0% { transform: translate(-100px, -2px); opacity: 0; }
+  10% { transform: translate(-62px, -8px); opacity: 1; }
+  18% { transform: translate(-32px, 3px); opacity: 1; }
+  25% { transform: translate(-8px, -4px); opacity: 1; }
+  32%, 100% { transform: translate(0px, 0px); opacity: 1; }
+}
+@keyframes charEnterBound {
+  0% { transform: translate(-125px, -22px); opacity: 0; }
+  12% { transform: translate(-66px, 2px); opacity: 1; }
+  20% { transform: translate(-22px, -18px); opacity: 1; }
+  28% { transform: translate(4px, 2px); opacity: 1; }
+  34%, 100% { transform: translate(0px, 0px); opacity: 1; }
+}
+@keyframes charEnterStride {
+  0% { transform: translate(-110px, 0px) rotate(-2deg); opacity: 0; }
+  15% { transform: translate(-48px, -6px) rotate(1.5deg); opacity: 1; }
+  28% { transform: translate(4px, 0px) rotate(-0.5deg); opacity: 1; }
+  34%, 100% { transform: translate(0px, 0px) rotate(0deg); opacity: 1; }
+}
+@keyframes charLoadNotebook {
+  0%, 20% { transform: translate(18px, -6px) rotate(-10deg); }
+  38% { transform: translate(-6px, 10px) rotate(4deg); }
+  44%, 100% { transform: translate(-6px, 12px) rotate(0deg); }
+}
+@keyframes charLoadAdjust {
+  0%, 34% { transform: scale(1) translateY(0px); }
+  44% { transform: scale(1.06) translateY(-2px); }
+  52% { transform: scale(0.98) translateY(1px); }
+  58%, 100% { transform: scale(1) translateY(0px); }
+}
+@keyframes charLoadAdjustArm {
+  0%, 32% { transform: rotate(0deg); }
+  42% { transform: rotate(-18deg) translate(4px, -4px); }
+  50% { transform: rotate(-8deg) translate(2px, -1px); }
+  58%, 100% { transform: rotate(0deg); }
+}
+@keyframes charLoadWave {
+  0%, 54% { transform: rotate(0deg); }
+  64% { transform: rotate(-20deg); }
+  74% { transform: rotate(10deg); }
+  84% { transform: rotate(-18deg); }
+  94%, 100% { transform: rotate(0deg); }
+}
+@keyframes charLoadLines {
+  0% { opacity: 0; transform: translateX(-18px); }
+  12% { opacity: 0.65; transform: translateX(6px); }
+  26%, 100% { opacity: 0; transform: translateX(26px); }
+}
+@keyframes charLoadSparkle {
+  0%, 58% { opacity: 0; transform: scale(0.5); }
+  72% { opacity: 0.95; transform: scale(1.08); }
+  86%, 100% { opacity: 0; transform: scale(0.8); }
 }
 @keyframes charLoadBar {
   0%, 100% { transform: scaleY(0.35); opacity: 0.65; }
   50% { transform: scaleY(1); opacity: 1; }
 }
-.char-load-wave {
-  animation: charLoadWave 2.1s ease-in-out infinite;
-}
-.char-load-sit {
-  animation: charLoadSit 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
+.char-enter-glide { animation: charEnterGlide 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; transform-box: fill-box; transform-origin: center; }
+.char-enter-dash { animation: charEnterDash 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; transform-box: fill-box; transform-origin: center; }
+.char-enter-stamp { animation: charEnterStamp 3.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.char-enter-bound { animation: charEnterBound 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; transform-box: fill-box; transform-origin: center; }
+.char-enter-stride { animation: charEnterStride 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; transform-box: fill-box; transform-origin: center; }
+.char-load-notebook { animation: charLoadNotebook 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; transform-box: fill-box; transform-origin: center; }
+.char-load-adjust { animation: charLoadAdjust 3.2s ease-in-out infinite; transform-box: fill-box; }
+.char-load-adjust-arm { animation: charLoadAdjustArm 3.2s ease-in-out infinite; transform-box: fill-box; }
+.char-load-wave { animation: charLoadWave 3.2s ease-in-out infinite; transform-box: fill-box; }
+.char-load-lines { animation: charLoadLines 3.2s ease-out infinite; }
+.char-load-sparkle { animation: charLoadSparkle 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .char-load-bar {
-  height: 24px;
+  height: 20px;
   transform-origin: bottom center;
   animation: charLoadBar 0.9s ease-in-out infinite;
 }
@@ -629,7 +750,48 @@ html, body {
 .char-load-bar-2 { animation-delay: 0.18s; }
 .char-load-bar-3 { animation-delay: 0.36s; }
 
+/* Original anime expression & streak FX (transform + opacity only, no strong glow or flashing) */
+@keyframes animeLineBurst {
+  0% { opacity: 0; transform: scale(0.92); }
+  22% { opacity: 0.58; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.06); }
+}
+@keyframes animeSparkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.84) rotate(0deg); }
+  50% { opacity: 0.95; transform: scale(1.08) rotate(12deg); }
+}
+@keyframes animePop {
+  0% { opacity: 0; transform: translate(966px, 206px) scale(0.7); }
+  35% { opacity: 1; transform: translate(966px, 194px) scale(1.06); }
+  100% { opacity: 0.92; transform: translate(966px, 196px) scale(1); }
+}
+@keyframes animeDot {
+  0%, 100% { opacity: 0.45; transform: translateY(0px); }
+  50% { opacity: 0.95; transform: translateY(-4px); }
+}
+@keyframes animeListenArc {
+  0%, 100% { opacity: 0.25; transform: scale(0.94); }
+  50% { opacity: 0.85; transform: scale(1.04); }
+}
+@keyframes streakBannerIn {
+  0% { opacity: 0; transform: translate(-50%, -10px) scale(0.94); }
+  14%, 82% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -6px) scale(0.96); }
+}
+.anime-line-burst { animation: animeLineBurst 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; transform-box: fill-box; transform-origin: center; }
+.anime-sparkle { animation: animeSparkle 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.anime-sparkle-delay { animation-delay: 0.35s; }
+.anime-pop { animation: animePop 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; transform-box: fill-box; transform-origin: center; }
+.anime-dot { animation: animeDot 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.anime-dot-1 { animation-delay: 0s; }
+.anime-dot-2 { animation-delay: 0.22s; }
+.anime-dot-3 { animation-delay: 0.44s; }
+.anime-listen-arc { animation: animeListenArc 1.3s ease-in-out infinite; transform-box: fill-box; transform-origin: left center; }
+.anime-listen-arc-2 { animation-delay: 0.22s; }
+.streak-banner-in { animation: streakBannerIn 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
 @media (prefers-reduced-motion: reduce) {
+  .sb-room,
   .sb-warm-light,
   .sb-beam,
   .sb-act-page,
@@ -640,9 +802,28 @@ html, body {
   .sb-act-rise,
   .sb-act-talk,
   .sb-room-card,
+  .btn-primary,
+  .btn-secondary,
+  .nb-btn,
+  .hd-page-enter,
+  .char-enter-glide,
+  .char-enter-dash,
+  .char-enter-stamp,
+  .char-enter-bound,
+  .char-enter-stride,
+  .char-load-notebook,
+  .char-load-adjust,
+  .char-load-adjust-arm,
   .char-load-wave,
-  .char-load-sit,
-  .char-load-bar {
+  .char-load-lines,
+  .char-load-sparkle,
+  .char-load-bar,
+  .anime-line-burst,
+  .anime-sparkle,
+  .anime-pop,
+  .anime-dot,
+  .anime-listen-arc,
+  .streak-banner-in {
     transition: none !important;
     animation: none !important;
     transform: none !important;

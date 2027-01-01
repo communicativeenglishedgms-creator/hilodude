@@ -1,4 +1,4 @@
-import type { AnimalId } from '@/src/constants/animalCast';
+import type { AnimalId, InterviewState } from '@/src/constants/animalCast';
 
 export interface CharacterRigRefs {
   torsoRef: React.RefObject<SVGGElement | null>;
@@ -104,10 +104,12 @@ export function AnimalBodyAndHeadLayer({
   animalId,
   uid,
   refs,
+  expression = 'idle',
 }: {
   animalId: AnimalId;
   uid: string;
   refs: CharacterRigRefs;
+  expression?: InterviewState;
 }) {
   const pal = SPECIES_PALETTES[animalId];
   return (
@@ -227,6 +229,9 @@ export function AnimalBodyAndHeadLayer({
             fill={`url(#${uid}-tweed)`}
             pointerEvents="none"
           />
+          {/* Crisp anime cel-shading bands on torso (hard edge, no blur/glow) */}
+          <path d="M 696 444 L 722 440 Q 716 552 728 676 L 682 676 Q 674 550 696 444 Z" fill="#180D08" opacity="0.2" pointerEvents="none" />
+          <path d="M 880 440 L 904 444 Q 924 550 918 676 L 892 676 Q 896 552 880 440 Z" fill="#FFF7DF" opacity="0.16" pointerEvents="none" />
           <path d="M 748 434 L 800 542 L 784 550 L 724 448 Z" fill={pal.outfitTrim} opacity="0.52" />
           <path d="M 852 434 L 800 542 L 816 550 L 876 448 Z" fill={pal.outfitTrim} opacity="0.52" />
 
@@ -353,8 +358,10 @@ export function AnimalBodyAndHeadLayer({
             </g>
           </g>
 
-          {/* Head Cranium */}
+          {/* Head Cranium + crisp anime cel-shading bands */}
           <ellipse cx="800" cy="328" rx="134" ry="122" fill={`url(#${uid}-fur-head)`} stroke={pal.furDark} strokeWidth="3" />
+          <path d="M 692 252 Q 664 334 714 416 Q 748 446 798 448 Q 730 434 708 386 Q 684 326 692 252 Z" fill="#180D08" opacity="0.16" pointerEvents="none" />
+          <path d="M 758 214 Q 828 202 886 242 Q 912 262 920 292 Q 892 246 832 224 Q 790 214 758 214 Z" fill="#FFF9E8" opacity="0.28" pointerEvents="none" />
           <path d="M 896 248 Q 934 316 912 390" fill="none" stroke={`url(#${uid}-rim)`} strokeWidth="9" strokeLinecap="round" />
 
           {/* Facial Disc / Cheeks / Eye Patches */}
@@ -389,29 +396,68 @@ export function AnimalBodyAndHeadLayer({
             )}
           </g>
 
-          {/* Eyes White Base */}
-          <circle cx="748" cy="316" r="28" fill="#FFFDF7" stroke="#6E5238" strokeWidth="2.2" />
-          <circle cx="852" cy="316" r="28" fill="#FFFDF7" stroke="#6E5238" strokeWidth="2.2" />
+          {/* Expressive anime cheek warmth (subtle cel blush strokes on happy / encouraging / surprised) */}
+          {(expression === 'happy' || expression === 'encouraging' || expression === 'surprised') && (
+            <g data-expr-fx="blush" opacity={expression === 'happy' ? 0.56 : 0.4} pointerEvents="none">
+              <ellipse cx="708" cy="356" rx="20" ry="10" fill="#F08A7E" />
+              <ellipse cx="892" cy="356" rx="20" ry="10" fill="#F08A7E" />
+              <line x1="700" y1="359" x2="704" y2="352" stroke="#D45F54" strokeWidth="1.8" strokeLinecap="round" />
+              <line x1="708" y1="359" x2="712" y2="352" stroke="#D45F54" strokeWidth="1.8" strokeLinecap="round" />
+              <line x1="886" y1="359" x2="890" y2="352" stroke="#D45F54" strokeWidth="1.8" strokeLinecap="round" />
+              <line x1="894" y1="359" x2="898" y2="352" stroke="#D45F54" strokeWidth="1.8" strokeLinecap="round" />
+            </g>
+          )}
 
-          {/* Irises with double reflection */}
+          {/* Eyes White Base */}
+          <circle cx="748" cy="316" r="28" fill="#FFFDF7" stroke="#6E5238" strokeWidth="2.4" />
+          <circle cx="852" cy="316" r="28" fill="#FFFDF7" stroke="#6E5238" strokeWidth="2.4" />
+          {/* Crisp anime upper lash shadow line */}
+          <path d="M 720 310 Q 748 282 776 310" fill="none" stroke="#24150B" strokeWidth="3.2" strokeLinecap="round" opacity="0.62" />
+          <path d="M 824 310 Q 852 282 880 310" fill="none" stroke="#24150B" strokeWidth="3.2" strokeLinecap="round" opacity="0.62" />
+
+          {/* Irises with crisp cel-shaded rim & lower light crescent */}
           <g id="animal-irises">
-            <circle cx="748" cy="316" r="22" fill={`url(#${uid}-iris)`} />
-            <circle cx="748" cy="316" r="18" fill="none" stroke="#FFF4D0" strokeWidth="1.2" opacity="0.45" />
-            <circle cx="852" cy="316" r="22" fill={`url(#${uid}-iris)`} />
-            <circle cx="852" cy="316" r="18" fill="none" stroke="#FFF4D0" strokeWidth="1.2" opacity="0.45" />
+            <circle cx="748" cy="316" r="22.5" fill={`url(#${uid}-iris)`} />
+            <path d="M 730 326 Q 748 340 766 326 Q 748 333 730 326 Z" fill="#FFF8DD" opacity="0.68" />
+            <circle cx="748" cy="316" r="18.5" fill="none" stroke="#FFF4D0" strokeWidth="1.3" opacity="0.52" />
+            <circle cx="852" cy="316" r="22.5" fill={`url(#${uid}-iris)`} />
+            <path d="M 834 326 Q 852 340 870 326 Q 852 333 834 326 Z" fill="#FFF8DD" opacity="0.68" />
+            <circle cx="852" cy="316" r="18.5" fill="none" stroke="#FFF4D0" strokeWidth="1.3" opacity="0.52" />
           </g>
 
-          {/* Pupils */}
+          {/* Pupils + expressive anime catchlights & stars */}
           <g ref={refs.pupilsRef} id="animal-pupils">
             <g clipPath={`url(#${uid}-eye-l-clip)`}>
-              <circle cx="748" cy="316" r={animalId === 'misha' ? 9 : 11.5} fill="#14100D" />
-              <circle cx="741" cy="308" r="5.5" fill="#FFFFFF" opacity="0.96" />
-              <circle cx="755" cy="323" r="2.8" fill="#FFECC8" opacity="0.72" />
+              <circle
+                cx="748"
+                cy="316"
+                r={expression === 'surprised' ? 8.2 : animalId === 'misha' ? 9 : 11.5}
+                fill="#14100D"
+              />
+              <circle cx="740.5" cy="307.5" r="6.1" fill="#FFFFFF" opacity="0.98" />
+              <circle cx="755.5" cy="323.5" r="3.1" fill="#FFECC8" opacity="0.82" />
+              {(expression === 'happy' || expression === 'encouraging' || expression === 'surprised') && (
+                <path
+                  d="M 757 303 L 758.5 307 L 762.5 308.5 L 758.5 310 L 757 314 L 755.5 310 L 751.5 308.5 L 755.5 307 Z"
+                  fill="#FFFFFF"
+                />
+              )}
             </g>
             <g clipPath={`url(#${uid}-eye-r-clip)`}>
-              <circle cx="852" cy="316" r={animalId === 'misha' ? 9 : 11.5} fill="#14100D" />
-              <circle cx="845" cy="308" r="5.5" fill="#FFFFFF" opacity="0.96" />
-              <circle cx="859" cy="323" r="2.8" fill="#FFECC8" opacity="0.72" />
+              <circle
+                cx="852"
+                cy="316"
+                r={expression === 'surprised' ? 8.2 : animalId === 'misha' ? 9 : 11.5}
+                fill="#14100D"
+              />
+              <circle cx="844.5" cy="307.5" r="6.1" fill="#FFFFFF" opacity="0.98" />
+              <circle cx="859.5" cy="323.5" r="3.1" fill="#FFECC8" opacity="0.82" />
+              {(expression === 'happy' || expression === 'encouraging' || expression === 'surprised') && (
+                <path
+                  d="M 861 303 L 862.5 307 L 866.5 308.5 L 862.5 310 L 861 314 L 859.5 310 L 855.5 308.5 L 859.5 307 Z"
+                  fill="#FFFFFF"
+                />
+              )}
             </g>
           </g>
 

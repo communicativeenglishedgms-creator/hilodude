@@ -132,8 +132,13 @@ export function InterviewLivePage() {
   const media = useUserMediaRig({ initialCameraEnabled: initialCamOn });
 
   const [sessionReady, setSessionReady] = useState(false);
+  const [loadProgress, setLoadProgress] = useState(18);
+  const [loadStage, setLoadStage] = useState('Preparing your interview room…');
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [requestedState, setRequestedState] = useState<InterviewState>('idle');
+  const [streakMilestone, setStreakMilestone] = useState<number | null>(null);
+  const goodStreakRef = useRef(0);
+  const streakTimerRef = useRef<number | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [listening, setListening] = useState(false);
@@ -658,11 +663,15 @@ export function InterviewLivePage() {
     void (async () => {
       try {
         if (activeSetup.resumeInterview) {
+          setLoadProgress(55);
+          setLoadStage('Restoring your saved answers…');
           interviewIdRef.current = activeSetup.resumeInterview.id;
           setTurns(activeSetup.resumeInterview.turns);
           setAskedCount(activeSetup.resumeInterview.turns.length);
           summaryRef.current = activeSetup.resumeInterview.summary || '';
         } else {
+          setLoadProgress(35);
+          setLoadStage(`Setting up ${animal.name}'s desk…`);
           // Create interview record quickly; fall back immediately if network stalls > 6s so user is never blocked
           const created = await Promise.race([
             DataService.createInterview({
@@ -682,6 +691,8 @@ export function InterviewLivePage() {
       }
 
       if (!mountedRef.current) return;
+      setLoadProgress(100);
+      setLoadStage('Ready!');
       setSessionReady(true);
 
       const firstIdx = turnsRef.current.length;
@@ -711,6 +722,8 @@ export function InterviewLivePage() {
     skipVoice();
     stopMicImmediately();
     startedRef.current = false;
+    setLoadProgress(18);
+    setLoadStage('Reconnecting to your room…');
     setSessionReady(false);
     setLoadAttempt((n) => n + 1);
   }
@@ -869,13 +882,34 @@ export function InterviewLivePage() {
       let chosenQuestion = weakQueue.length > 0 ? weakQueue[askedCount % weakQueue.length] : nextBankQuestion;
 
       if (weakQueue.length === 0 && !skipped && instantEval.retrySameQuestion) {
-        // Stay on same question for unclear/too-short first attempt
+        // Warm encouraging expression on weak/short/needs-retry attempt (never mocking)
+        goodStreakRef.current = 0;
         setIsThinking(false);
-        await speakLine(instantEval.reply, 'thinking');
+        await speakLine(instantEval.reply, 'encouraging');
         if (!mountedRef.current) return;
         answerStartedAtRef.current = Date.now();
         scheduleAutoMic();
       } else {
+        const wordCount = skipped ? 0 : answerText.trim().split(/\s+/).filter(Boolean).length;
+        const isStrongAnswer = !skipped && instantEval.category === 'relevant' && instantEval.score >= 60;
+        let reactionState: InterviewState = 'encouraging';
+
+        if (isStrongAnswer) {
+          goodStreakRef.current += 1;
+          const s = goodStreakRef.current;
+          reactionState = wordCount >= 35 ? 'surprised' : 'happy';
+          if (s === 2 || s === 3 || s === 5 || s === 8) {
+            if (streakTimerRef.current) window.clearTimeout(streakTimerRef.current);
+            setStreakMilestone(s);
+            streakTimerRef.current = window.setTimeout(() => {
+              if (mountedRef.current) setStreakMilestone(null);
+            }, 2400);
+          }
+        } else {
+          goodStreakRef.current = 0;
+          reactionState = 'encouraging';
+        }
+
         if (weakQueue.length === 0 && !skipped && instantEval.category === 'relevant' && !followUpUsedRef.current[turnIndex]) {
           const kw = pickKeywordFollowUp({
             animalId: animal.id,
@@ -901,9 +935,9 @@ export function InterviewLivePage() {
         setIsThinking(false);
         usedVoiceRef.current = false;
 
-        // Speak short transition & next question right away
+        // Play quick anime reaction pose (happy / surprised / encouraging) matched to the spoken transition
         const spokenPrompt = chosenReaction ? `${chosenReaction} ${chosenQuestion}` : chosenQuestion;
-        await speakLine(spokenPrompt, 'speaking');
+        await speakLine(spokenPrompt, reactionState);
         if (mountedRef.current) {
           answerStartedAtRef.current = Date.now();
           scheduleAutoMic();
@@ -995,6 +1029,8 @@ export function InterviewLivePage() {
         <CharacterLoadingOverlay
           animalId={animal.id}
           reducedMotion={reducedMotion || lowPowerAuto}
+          progress={loadProgress}
+          stageLabel={loadStage}
           onRetry={handleRetryLoad}
         />
       )}
@@ -1134,6 +1170,7 @@ export function InterviewLivePage() {
             mouthShape={mouthShape}
             reducedMotion={reducedMotion || lowPowerAuto}
             userAudioLevelRef={media.userAudioLevelRef}
+            celebrateStreak={streakMilestone}
           />
 
           {/* Mirrored Camera Self-View PiP */}

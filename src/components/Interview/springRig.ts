@@ -148,7 +148,13 @@ export function resolveActiveState(flags: {
   requested?: InterviewState;
 }): InterviewState {
   if (flags.isSpeaking) {
-    if (flags.requested === 'greeting' || flags.requested === 'goodbye' || flags.requested === 'happy' || flags.requested === 'encouraging') {
+    if (
+      flags.requested === 'greeting' ||
+      flags.requested === 'goodbye' ||
+      flags.requested === 'happy' ||
+      flags.requested === 'surprised' ||
+      flags.requested === 'encouraging'
+    ) {
       return flags.requested;
     }
     return 'speaking';
@@ -159,6 +165,7 @@ export function resolveActiveState(flags: {
     flags.requested === 'greeting' ||
     flags.requested === 'goodbye' ||
     flags.requested === 'happy' ||
+    flags.requested === 'surprised' ||
     flags.requested === 'encouraging'
   ) {
     return flags.requested;
@@ -388,6 +395,26 @@ export function computeTargetPose(params: {
     p.armRRot = 7;
     p.tailWag = Math.sin(t * 7.5) * 14;
     p.trunkRot = -11 + Math.sin(t * 4.2) * 3;
+  } else if (state === 'surprised') {
+    p.headY += -5.5 + Math.sin(t * 7.2) * 1.4;
+    p.headRot = -2.2;
+    p.bodyLean = -1.6;
+    p.bodyScaleY += 0.024;
+    p.browL = -10.5;
+    p.browR = -10.5;
+    p.browTiltL = -5;
+    p.browTiltR = 5;
+    p.earL = -10;
+    p.earR = 10;
+    p.eyeX = 0;
+    p.eyeY = -1.2;
+    p.happySquint = 0;
+    p.armLRot = -10;
+    p.armRRot = 10;
+    p.armLY = -5;
+    p.armRY = -5;
+    p.tailWag = Math.sin(t * 9.0) * 10;
+    p.trunkRot = -14;
   } else if (state === 'encouraging') {
     p.headY += Math.sin(t * 4.0) * 3.2;
     p.headRot = Math.sin(t * 2.0) * 2.2;

@@ -30,6 +30,7 @@ export interface AnimalInterviewSceneProps {
   compact?: boolean;
   portraitBust?: boolean;
   userAudioLevelRef?: { current: number };
+  celebrateStreak?: number | null;
 }
 
 /**
@@ -54,6 +55,7 @@ export function AnimalInterviewScene({
   compact = false,
   portraitBust = false,
   userAudioLevelRef,
+  celebrateStreak = null,
 }: AnimalInterviewSceneProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const profile = useMemo(() => getAnimalById(animalId), [animalId]);
@@ -499,7 +501,7 @@ export function AnimalInterviewScene({
         {/* 1. Chair & Office Walls */}
         <OfficeBackdropLayer animalId={animalId} uid={uid} />
         {/* 2 & 3. Connected Body, Neck & Head */}
-        <AnimalBodyAndHeadLayer animalId={animalId} uid={uid} refs={charRefs} />
+        <AnimalBodyAndHeadLayer animalId={animalId} uid={uid} refs={charRefs} expression={portraitBust ? 'idle' : state} />
         {/* 4. Desk Surface & Edge */}
         <OfficeDeskLayer animalId={animalId} uid={uid} />
         {/* 5. Connected Arms & Resting Hands in front of Desk Edge */}
@@ -514,7 +516,81 @@ export function AnimalInterviewScene({
           steamRef={steamRef}
           quillRef={quillRef}
         />
+
+        {/* 7. Crisp original anime expression & achievement FX (transform + opacity only, no glow/blur) */}
+        {!portraitBust && !reducedMotion && (
+          <g pointerEvents="none" aria-hidden="true">
+            {(state === 'happy' || Boolean(celebrateStreak)) && (
+              <g>
+                {/* Brief radiating speed lines along outer frame edges */}
+                <g className="anime-line-burst" stroke="#FFF4C8" strokeWidth="3.5" strokeLinecap="round" opacity="0.55">
+                  <line x1="250" y1="120" x2="430" y2="210" />
+                  <line x1="1350" y1="120" x2="1170" y2="210" />
+                  <line x1="190" y1="280" x2="410" y2="310" />
+                  <line x1="1410" y1="280" x2="1190" y2="310" />
+                  <line x1="260" y1="450" x2="450" y2="410" />
+                  <line x1="1340" y1="450" x2="1150" y2="410" />
+                </g>
+                {/* Crisp 4-point sparkles */}
+                <g className="anime-sparkle" fill="#FFE79A">
+                  <path d="M 610 210 L 615 225 L 630 230 L 615 235 L 610 250 L 605 235 L 590 230 L 605 225 Z" />
+                  <path d="M 992 190 L 997 205 L 1012 210 L 997 215 L 992 230 L 987 215 L 972 210 L 987 205 Z" />
+                </g>
+                <g className="anime-sparkle anime-sparkle-delay" fill="#FFFDF0">
+                  <path d="M 556 306 L 560 317 L 571 321 L 560 325 L 556 336 L 552 325 L 541 321 L 552 317 Z" />
+                  <path d="M 1038 292 L 1042 303 L 1053 307 L 1042 311 L 1038 322 L 1034 311 L 1023 307 L 1034 303 Z" />
+                </g>
+              </g>
+            )}
+
+            {state === 'surprised' && (
+              <g className="anime-pop" transform="translate(966 196)">
+                <line x1="0" y1="20" x2="22" y2="-16" stroke="#FFE38A" strokeWidth="6" strokeLinecap="round" />
+                <line x1="28" y1="30" x2="62" y2="6" stroke="#FFE38A" strokeWidth="5.5" strokeLinecap="round" />
+                <line x1="36" y1="54" x2="72" y2="48" stroke="#FFF4C8" strokeWidth="4.5" strokeLinecap="round" />
+                <circle cx="-10" cy="6" r="4.5" fill="#FFE38A" />
+              </g>
+            )}
+
+            {state === 'thinking' && (
+              <g transform="translate(954 198)" fill="#F7ECD6" stroke="#5A3F2B" strokeWidth="2.5">
+                <circle cx="0" cy="46" r="7" className="anime-dot anime-dot-1" />
+                <circle cx="24" cy="24" r="10.5" className="anime-dot anime-dot-2" />
+                <circle cx="54" cy="-2" r="14" className="anime-dot anime-dot-3" />
+              </g>
+            )}
+
+            {state === 'listening' && (
+              <g transform="translate(944 268)" fill="none" stroke="#9FE6C3" strokeWidth="4.5" strokeLinecap="round">
+                <path d="M 8 18 Q 22 42 8 66" className="anime-listen-arc anime-listen-arc-1" />
+                <path d="M 28 6 Q 48 42 28 78" className="anime-listen-arc anime-listen-arc-2" />
+              </g>
+            )}
+
+            {state === 'encouraging' && (
+              <g className="anime-sparkle" fill="#FFD39E">
+                <path d="M 604 268 L 608 278 L 618 282 L 608 286 L 604 296 L 600 286 L 590 282 L 600 278 Z" />
+                <path d="M 996 268 L 1000 278 L 1010 282 L 1000 286 L 996 296 L 992 286 L 982 282 L 992 278 Z" />
+              </g>
+            )}
+          </g>
+        )}
       </svg>
+
+      {!portraitBust && Boolean(celebrateStreak) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-xl bg-[#2B1F14]/95 border border-amber-400/80 text-amber-200 text-xs sm:text-sm font-bold tracking-wide flex items-center gap-1.5 shadow-md ${
+            reducedMotion ? '' : 'streak-banner-in'
+          }`}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="text-amber-300 shrink-0" fill="currentColor">
+            <path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2z" />
+          </svg>
+          <span>{celebrateStreak} great answers in a row</span>
+        </div>
+      )}
     </div>
   );
 }

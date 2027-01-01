@@ -7,6 +7,7 @@ export type InterviewState =
   | 'listening'
   | 'thinking'
   | 'happy'
+  | 'surprised'
   | 'encouraging'
   | 'goodbye';
 
@@ -34,6 +35,7 @@ export const ALL_INTERVIEW_STATES: ReadonlyArray<{
   { id: 'listening', label: 'Listening', description: 'Leans forward, soft nods, jotting notes' },
   { id: 'thinking', label: 'Thinking', description: 'Thoughtful tilt, upward glance, furrowed brow' },
   { id: 'happy', label: 'Happy', description: 'Bright squinted eyes, joyful lift and nod' },
+  { id: 'surprised', label: 'Surprised', description: 'Wide bright eyes, raised brows, perked ears' },
   { id: 'encouraging', label: 'Encouraging', description: 'Warm supportive smile and steady approving nod' },
   { id: 'goodbye', label: 'Goodbye', description: 'Slow parting wave and closing bow' },
 ] as const;
