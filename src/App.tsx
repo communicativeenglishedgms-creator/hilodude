@@ -5,8 +5,7 @@ import { AppShell } from '@/src/components/Layout/AppShell';
 import { HomePage } from '@/src/pages/HomePage';
 import { useKeyboardShortcuts } from '@/src/hooks/useKeyboardShortcuts';
 import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
-import { GameLoadingScreen } from '@/src/components/Common/GameLoadingScreen';
-import { SimpleSpinner } from '@/src/components/Common/SimpleSpinner';
+import { ThinLoadingBar } from '@/src/components/Common/ThinLoadingBar';
 
 // Route-level code splitting so initial home visit stays tiny on slow networks
 const LoginPage = lazy(() => import('@/src/pages/LoginPage').then((m) => ({ default: m.LoginPage })));
@@ -33,7 +32,7 @@ const ShortcutHelpModal = lazy(() =>
 );
 
 function PageLoadingFallback({ label }: { label: string }) {
-  return <SimpleSpinner label={`Opening ${label}`} />;
+  return <ThinLoadingBar label={`Opening ${label}`} />;
 }
 
 export default function App() {
@@ -111,9 +110,9 @@ export default function App() {
 
   let view = null;
   if (!authReady) {
-    view = <SimpleSpinner fullScreen />;
+    view = <ThinLoadingBar label="Loading" />;
   } else if (postLoginTransition && user && route === 'home') {
-    view = <GameLoadingScreen progress={postLoginProgress} />;
+    view = <ThinLoadingBar progress={postLoginProgress} label="Opening home" />;
   } else if (serverSetupIssue) {
     view = (
       <Suspense fallback={<PageLoadingFallback label="setup" />}>

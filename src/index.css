@@ -942,43 +942,19 @@ html, body {
 .cinema-audience-clap { animation: cinemaAudienceClap 0.24s ease-in-out infinite; }
 .cinema-praise-pop { animation: cinemaPraisePop 1.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
-/* Login-to-home image loading screen animations (transform + opacity only) */
-@keyframes loreBgZoom {
-  0% { transform: scale(1); }
-  100% { transform: scale(1.07); }
+/* Single minimal thin loading bar animation (transform only) */
+@keyframes thinBarSlide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
 }
-@keyframes loreRingSpin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+.thin-loading-bar-indeterminate {
+  animation: thinBarSlide 1.3s ease-in-out infinite;
+  will-change: transform;
 }
-@keyframes loreZaraBreathe {
-  0%, 100% { transform: translateY(0px) scaleY(1); }
-  50% { transform: translateY(-4px) scaleY(1.015); }
-}
-@keyframes loreDustDrift {
-  0% { transform: translate3d(0px, 18px, 0); opacity: 0; }
-  20% { opacity: 0.7; }
-  80% { opacity: 0.55; }
-  100% { transform: translate3d(18px, -68px, 0); opacity: 0; }
-}
-@keyframes loreLineFade {
-  0% { opacity: 0; transform: translateY(6px); }
-  14%, 82% { opacity: 1; transform: translateY(0px); }
-  100% { opacity: 0; transform: translateY(-4px); }
-}
-.lore-bg-zoom { animation: loreBgZoom 18s ease-out infinite alternate; }
-.lore-ring-spin { animation: loreRingSpin 20s linear infinite; transform-origin: center; }
-.lore-zara-breathe { animation: loreZaraBreathe 4.2s ease-in-out infinite; transform-origin: center bottom; }
-.lore-dust-speck { animation: loreDustDrift 12s linear infinite; }
-.lore-line-fade { animation: loreLineFade 3.4s ease-in-out both; }
 
 body.tab-hidden .cinema-reel-spin,
 body.tab-hidden .cinema-audience-clap,
-body.tab-hidden .lore-bg-zoom,
-body.tab-hidden .lore-ring-spin,
-body.tab-hidden .lore-zara-breathe,
-body.tab-hidden .lore-dust-speck,
-body.tab-hidden .lore-line-fade {
+body.tab-hidden .thin-loading-bar-indeterminate {
   animation-play-state: paused !important;
 }
 
@@ -992,11 +968,7 @@ body.tab-hidden .lore-line-fade {
   .cinema-audience-stand,
   .cinema-audience-clap,
   .cinema-praise-pop,
-  .lore-bg-zoom,
-  .lore-ring-spin,
-  .lore-zara-breathe,
-  .lore-dust-speck,
-  .lore-line-fade {
+  .thin-loading-bar-indeterminate {
     animation: none !important;
     transition: none !important;
   }

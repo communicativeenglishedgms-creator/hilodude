@@ -89,7 +89,7 @@ export function MangaRecallView({ lessonId, palette, onRecallChanged }: MangaRec
                       </button>
                     ) : (
                       <div className="space-y-3">
-                        <p className="text-base sm:text-lg font-bold" style={{ color: '#256B45' }}>
+                        <p className="text-base sm:text-lg font-bold" style={{ color: '#0F766E' }}>
                           {item.answer}
                         </p>
                         <p className="text-sm sm:text-base" style={{ color: palette.muted }}>
@@ -100,7 +100,7 @@ export function MangaRecallView({ lessonId, palette, onRecallChanged }: MangaRec
                             type="button"
                             onClick={() => handleGrade(item.key, true)}
                             className="min-h-[44px] px-5 py-2 font-bold text-sm inline-flex items-center gap-1.5 cursor-pointer"
-                            style={{ backgroundColor: '#256B45', color: '#FFFFFF' }}
+                            style={{ backgroundColor: '#0F766E', color: '#FFFFFF' }}
                           >
                             <Check className="w-4 h-4" />
                             <span>Remembered it</span>
@@ -153,14 +153,14 @@ export function MangaRecallView({ lessonId, palette, onRecallChanged }: MangaRec
                     </button>
                     {open && (
                       <div className="space-y-2 pt-1">
-                        <p className="text-base font-bold" style={{ color: '#256B45' }}>{item.answer}</p>
+                        <p className="text-base font-bold" style={{ color: '#0F766E' }}>{item.answer}</p>
                         <p className="text-sm" style={{ color: palette.muted }}>{item.explanation}</p>
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
                             onClick={() => handleGrade(item.key, true)}
                             className="min-h-[42px] px-4 py-1.5 font-bold text-sm cursor-pointer"
-                            style={{ backgroundColor: '#256B45', color: '#FFFFFF' }}
+                            style={{ backgroundColor: '#0F766E', color: '#FFFFFF' }}
                           >
                             Got it
                           </button>

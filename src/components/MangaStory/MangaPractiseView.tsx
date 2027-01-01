@@ -145,7 +145,7 @@ export function MangaPractiseView({
             className="min-h-[84px] p-4 flex flex-wrap items-center gap-2.5"
             style={{
               backgroundColor: palette.paper,
-              border: `3px solid ${bubbleStatus === 'right' ? '#256B45' : bubbleStatus === 'retry' ? palette.accent : palette.rule}`,
+              border: `2px solid ${bubbleStatus === 'right' ? '#0F766E' : bubbleStatus === 'retry' ? '#B91C1C' : palette.rule}`,
             }}
             aria-label="Speech bubble word drop zone"
           >
@@ -228,7 +228,7 @@ export function MangaPractiseView({
           </div>
 
           {bubbleStatus === 'right' && (
-            <p className="text-base font-bold flex items-center gap-2" style={{ color: '#256B45' }}>
+            <p className="text-base font-bold flex items-center gap-2" style={{ color: '#0F766E' }}>
               <Check className="w-5 h-5 shrink-0" />
               <span>Spot on — {activeBubble.ruleNote}</span>
             </p>
@@ -262,7 +262,7 @@ export function MangaPractiseView({
                   {drill.sentenceBefore}{' '}
                   <span
                     className="inline-block min-w-[84px] text-center px-2 border-b-[3px]"
-                    style={{ borderColor: chosen === undefined ? palette.muted : isCorrect ? '#256B45' : palette.accent }}
+                    style={{ borderColor: chosen === undefined ? palette.muted : isCorrect ? '#0F766E' : '#B91C1C' }}
                   >
                     {chosen !== undefined ? drill.options[chosen] : '______'}
                   </span>{' '}
@@ -274,9 +274,9 @@ export function MangaPractiseView({
                     const selected = chosen === idx;
                     const showRight = chosen !== undefined && idx === drill.correctIndex;
                     const bg = showRight
-                      ? '#256B45'
+                      ? '#0F766E'
                       : selected && !isCorrect
-                        ? palette.accent
+                        ? '#B91C1C'
                         : palette.panel;
                     const fg = showRight || (selected && !isCorrect) ? '#FFFFFF' : palette.ink;
                     return (
@@ -296,7 +296,7 @@ export function MangaPractiseView({
                 {chosen !== undefined && (
                   <p
                     className="text-sm sm:text-base leading-relaxed"
-                    style={{ color: isCorrect ? '#256B45' : palette.ink }}
+                    style={{ color: isCorrect ? '#0F766E' : palette.ink }}
                   >
                     {isCorrect ? 'Right choice — ' : 'Saved for Recall — '}
                     {drill.explanation}
