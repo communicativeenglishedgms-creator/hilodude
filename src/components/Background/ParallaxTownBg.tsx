@@ -1,16 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { useAppStore } from '@/src/store/useAppStore';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 
 /**
  * Three flat solid-colour parallax layers reacting to scroll via requestAnimationFrame.
  * Layer 1 (slowest): sky & clouds
  * Layer 2 (medium): distant town silhouette
  * Layer 3 (fastest): nearer trees & poles
- * Completely still under reducedMotion or Lite Mode.
+ * Automatically stays still under reducedMotion or low-power devices.
  */
 export function ParallaxTownBg() {
   const reducedMotion = useAppStore((s) => s.reducedMotion);
-  const liteMode = useAppStore((s) => s.liteMode);
+  const still = reducedMotion || isLowEndDevice();
   const worldMode = useAppStore((s) => s.worldMode);
 
   const layerSkyRef = useRef<HTMLDivElement | null>(null);
@@ -18,7 +19,7 @@ export function ParallaxTownBg() {
   const layerNearRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (reducedMotion || liteMode) {
+    if (still) {
       if (layerSkyRef.current) layerSkyRef.current.style.transform = 'none';
       if (layerTownRef.current) layerTownRef.current.style.transform = 'none';
       if (layerNearRef.current) layerNearRef.current.style.transform = 'none';
@@ -50,7 +51,7 @@ export function ParallaxTownBg() {
       window.removeEventListener('scroll', onScroll);
       if (raf) window.cancelAnimationFrame(raf);
     };
-  }, [reducedMotion, liteMode]);
+  }, [still]);
 
   const colors = {
     talk: { sky: '#EBE4D5', cloud: '#FBF7EF', town: '#DDD4C3', near: '#C9C0AD' },

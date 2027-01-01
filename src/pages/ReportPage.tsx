@@ -10,7 +10,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import { Bar, BarChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { useAppStore } from '@/src/store/useAppStore';
+import { useAppStore, SELECTED_ANIMAL_KEY } from '@/src/store/useAppStore';
+import { ANIMAL_CAST, getAnimalById } from '@/src/constants/animalCast';
 import { DataService } from '@/src/services/DataService';
 import { PdfService } from '@/src/services/PdfService';
 import { SpeechService } from '@/src/services/SpeechService';
@@ -97,17 +98,32 @@ export function ReportPage() {
     )
   ).slice(0, 6);
 
+  function resolvePreferredAnimal() {
+    try {
+      const saved = localStorage.getItem(SELECTED_ANIMAL_KEY) || localStorage.getItem('hilodude_fav_animal_v1');
+      if (saved && ANIMAL_CAST.some((a) => a.id === saved)) {
+        return getAnimalById(saved);
+      }
+    } catch {
+      // ignore
+    }
+    const subj = String(report?.subject || '').toLowerCase();
+    const bySubject = ANIMAL_CAST.find((a) => subj.includes(a.name.toLowerCase()));
+    return bySubject || ANIMAL_CAST[0];
+  }
+
   function handlePractiseWeakQuestions() {
     if (weakQuestionList.length === 0) {
       setRoute('interview');
       return;
     }
+    const chosen = resolvePreferredAnimal();
     setActiveSetup({
       topicType: 'english',
       subject: 'Weak Questions',
       topicId: 'everyday',
-      judgeId: 'professor_owl',
-      animalId: 'hoot',
+      judgeId: chosen.judgeId as import('@/src/types').JudgeId,
+      animalId: chosen.id,
       difficulty: 'normal',
       questionLimit: 6,
       weakQuestions: weakQuestionList,
@@ -134,11 +150,13 @@ export function ReportPage() {
   }
 
   function hearCorrection(text: string) {
+    const chosen = resolvePreferredAnimal();
     SpeechService.stopSpeaking();
     SpeechService.speak(text, {
-      voiceProfileId: 'professor_owl',
-      lang: 'en-GB',
-      rate: 0.94,
+      voiceProfileId: chosen.judgeId,
+      lang: chosen.browserLang,
+      rate: chosen.browserRate,
+      pitch: chosen.browserPitch,
     });
   }
 

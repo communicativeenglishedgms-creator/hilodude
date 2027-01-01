@@ -316,14 +316,6 @@
     will-change: transform;
   }
 
-  /* Pause animations when user activates Lite mode or tab is hidden */
-  .lite-mode *,
-  .lite-mode *::before,
-  .lite-mode *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 
   /* Quiet drifting letters */
   @keyframes nbLetterDrift {
@@ -605,19 +597,38 @@ html, body {
   transform: translateY(-2px);
 }
 
-.lite-mode .sb-warm-light,
-.lite-mode .sb-beam,
-.lite-mode .sb-act-page,
-.lite-mode .sb-act-leaf,
-.lite-mode .sb-act-slide,
-.lite-mode .sb-act-slide-r,
-.lite-mode .sb-act-nod,
-.lite-mode .sb-act-rise,
-.lite-mode .sb-act-talk,
-.lite-mode .sb-room-card {
-  transition: none !important;
-  transform: none !important;
+/* Character loading animation: wave warmly, then sit down with 3 sound bars */
+@keyframes charLoadWave {
+  0%, 100% { transform: rotate(0deg); }
+  14% { transform: rotate(-18deg); }
+  28% { transform: rotate(10deg); }
+  42% { transform: rotate(-16deg); }
+  56% { transform: rotate(6deg); }
+  72%, 100% { transform: rotate(0deg); }
 }
+@keyframes charLoadSit {
+  0%, 48% { transform: translateY(-8px); }
+  76%, 100% { transform: translateY(2px); }
+}
+@keyframes charLoadBar {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.65; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+.char-load-wave {
+  animation: charLoadWave 2.1s ease-in-out infinite;
+}
+.char-load-sit {
+  animation: charLoadSit 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.char-load-bar {
+  height: 24px;
+  transform-origin: bottom center;
+  animation: charLoadBar 0.9s ease-in-out infinite;
+}
+.char-load-bar-1 { animation-delay: 0s; }
+.char-load-bar-2 { animation-delay: 0.18s; }
+.char-load-bar-3 { animation-delay: 0.36s; }
+
 @media (prefers-reduced-motion: reduce) {
   .sb-warm-light,
   .sb-beam,
@@ -628,8 +639,12 @@ html, body {
   .sb-act-nod,
   .sb-act-rise,
   .sb-act-talk,
-  .sb-room-card {
+  .sb-room-card,
+  .char-load-wave,
+  .char-load-sit,
+  .char-load-bar {
     transition: none !important;
+    animation: none !important;
     transform: none !important;
   }
 }

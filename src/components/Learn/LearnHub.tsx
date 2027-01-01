@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useAppStore } from '@/src/store/useAppStore';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 
 const LivingEnglishStudio = lazy(() => import('@/src/components/LivingEnglish/LivingEnglishStudio'));
 const LessonLibrary = lazy(() =>
@@ -57,7 +58,7 @@ function readInitialTab(): LearnTabId {
 export function LearnHub() {
   const [tab, setTab] = useState<LearnTabId>(readInitialTab);
   const reducedMotion = useAppStore((s) => s.reducedMotion);
-  const liteMode = useAppStore((s) => s.liteMode);
+  const still = reducedMotion || isLowEndDevice();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -91,7 +92,7 @@ export function LearnHub() {
               {active && (
                 <motion.span
                   layoutId="learn-active-tab-bg"
-                  transition={reducedMotion || liteMode ? { duration: 0 } : { duration: 0.2 }}
+                  transition={still ? { duration: 0 } : { duration: 0.2 }}
                   className="absolute inset-0 rounded-[4px] bg-[var(--nb-paper-card)]"
                   aria-hidden="true"
                 />

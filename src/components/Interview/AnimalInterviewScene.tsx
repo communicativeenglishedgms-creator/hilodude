@@ -59,7 +59,7 @@ export function AnimalInterviewScene({
   const profile = useMemo(() => getAnimalById(animalId), [animalId]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [viewBox, setViewBox] = useState<string>(() =>
-    portraitBust ? '570 155 460 320' : compact ? '490 140 620 420' : '0 0 1600 900'
+    portraitBust ? '496 106 608 588' : compact ? '460 112 680 560' : '0 0 1600 900'
   );
 
   // Mutable animation props stored in refs so ONE RAF loop stays alive cleanly
@@ -105,11 +105,11 @@ export function AnimalInterviewScene({
   // Responsive viewBox matching container aspect ratio
   useEffect(() => {
     if (portraitBust) {
-      setViewBox('570 155 460 320');
+      setViewBox('496 106 608 588');
       return;
     }
     if (compact) {
-      setViewBox('490 140 620 420');
+      setViewBox('460 112 680 560');
       return;
     }
     const el = containerRef.current;
@@ -493,7 +493,7 @@ export function AnimalInterviewScene({
     >
       <svg
         viewBox={viewBox}
-        preserveAspectRatio="xMidYMid slice"
+        preserveAspectRatio={portraitBust ? 'xMidYMid meet' : 'xMidYMid slice'}
         className="w-full h-full block"
       >
         {/* 1. Chair & Office Walls */}

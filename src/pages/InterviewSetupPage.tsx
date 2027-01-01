@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Briefcase,
+  Check,
   ChevronDown,
   ChevronUp,
   GraduationCap,
@@ -27,7 +28,7 @@ import {
 import { KokoroTtsService } from '@/src/services/KokoroTtsService';
 import { SpeechService } from '@/src/services/SpeechService';
 import { AnimalInterviewScene } from '@/src/components/Interview/AnimalInterviewScene';
-import { useAppStore } from '@/src/store/useAppStore';
+import { useAppStore, SELECTED_ANIMAL_KEY } from '@/src/store/useAppStore';
 import { REAL_LIFE_SCENARIOS, type ScenarioDef } from '@/src/constants/scenarios';
 import { loadScenarioProgress, RealLifeTalkHub } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
 import { ScenarioPreview } from '@/src/components/RealLifeTalk/ScenarioPreview';
@@ -36,6 +37,24 @@ import { REAL_LIFE_SCENARIO_HANDOFF_KEY } from '@/src/components/Town/TownDioram
 import type { ConversationMode } from '@/src/services/RealLifeConversationEngine';
 
 const FAV_ANIMAL_KEY = 'hilodude_fav_animal_v1';
+
+function readSelectedAnimal(): AnimalId | null {
+  try {
+    const raw = localStorage.getItem(SELECTED_ANIMAL_KEY);
+    if (!raw) return null;
+    return ANIMAL_CAST.some((a) => a.id === raw) ? (raw as AnimalId) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSelectedAnimal(id: AnimalId) {
+  try {
+    localStorage.setItem(SELECTED_ANIMAL_KEY, id);
+  } catch {
+    // ignore
+  }
+}
 
 function readFavAnimal(): AnimalId | null {
   try {
@@ -90,7 +109,9 @@ export function InterviewSetupPage() {
 
   const [step, setStep] = useState<1 | 2>(1);
   const [favAnimalId, setFavAnimalId] = useState<AnimalId | null>(() => readFavAnimal());
-  const [selectedAnimalId, setSelectedAnimalId] = useState<AnimalId>(() => readFavAnimal() || 'hoot');
+  const [selectedAnimalId, setSelectedAnimalId] = useState<AnimalId>(
+    () => readSelectedAnimal() || readFavAnimal() || 'hoot'
+  );
   const [topicId, setTopicId] = useState<string>('hr');
   const [showMoreTopics, setShowMoreTopics] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -130,6 +151,11 @@ export function InterviewSetupPage() {
 
   const selectedAnimal = getAnimalById(selectedAnimalId);
   const extraTopics = INTERVIEW_TOPICS.filter((t) => EXTRA_TOPIC_IDS.includes(t.id as (typeof EXTRA_TOPIC_IDS)[number]));
+
+  function chooseAnimal(id: AnimalId) {
+    setSelectedAnimalId(id);
+    saveSelectedAnimal(id);
+  }
 
   function toggleFavourite(id: AnimalId, e: React.MouseEvent) {
     e.stopPropagation();
@@ -179,12 +205,23 @@ export function InterviewSetupPage() {
 
   function handleContinueLast() {
     if (!resumableInterview) return;
+    KokoroTtsService.stop();
+    SpeechService.stopSpeaking();
     KokoroTtsService.unlockAudio();
-    const resumeAnimal = getAnimalById(resumableInterview.judgeId || selectedAnimal.id);
+    const savedKey = String(resumableInterview.judgeId || '');
+    const matchedKnown = savedKey
+      ? ANIMAL_CAST.find((a) => a.id === savedKey || a.judgeId === savedKey)
+      : null;
+    const resumeAnimal = matchedKnown || getAnimalById(selectedAnimalId);
+    saveSelectedAnimal(resumeAnimal.id);
+    setSelectedAnimalId(resumeAnimal.id);
+    const matchedTopic = INTERVIEW_TOPICS.find(
+      (t) => t.label.toLowerCase() === String(resumableInterview.subject || '').toLowerCase()
+    );
     setActiveSetup({
       topicType: resumableInterview.topicType || 'english',
-      subject: resumableInterview.subject || 'Daily Talk',
-      topicId,
+      subject: resumableInterview.subject || matchedTopic?.label || 'HR Round',
+      topicId: matchedTopic?.id || topicId,
       judgeId: resumeAnimal.judgeId as JudgeId,
       animalId: resumeAnimal.id,
       difficulty,
@@ -201,13 +238,15 @@ export function InterviewSetupPage() {
     KokoroTtsService.stop();
     SpeechService.stopSpeaking();
     KokoroTtsService.unlockAudio();
+    const chosen = getAnimalById(selectedAnimalId);
+    saveSelectedAnimal(chosen.id);
     const topicObj = INTERVIEW_TOPICS.find((t) => t.id === topicId) || INTERVIEW_TOPICS[0];
     setActiveSetup({
       topicType: 'english',
       subject: topicObj.label,
       topicId: topicObj.id,
-      judgeId: selectedAnimal.judgeId as JudgeId,
-      animalId: selectedAnimal.id,
+      judgeId: chosen.judgeId as JudgeId,
+      animalId: chosen.id,
       difficulty,
       questionLimit: questionCount,
       cameraEnabled: false,
@@ -289,66 +328,103 @@ export function InterviewSetupPage() {
           )}
         </div>
 
-        {/* 2 per row on phones, 4 per row on tablet & laptop — face + name only */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5">
+        {/* Balanced 5-card layout: 5 across on desktop, 3+2 centered on tablet, 2+2+1 centered on phones — Leo is never orphaned */}
+        <div className="flex flex-wrap justify-center gap-3 sm:gap-4">
           {orderedCast.map((animal) => {
             const isFav = favAnimalId === animal.id;
+            const isSelected = selectedAnimalId === animal.id;
             const isPlaying = playingSampleId === animal.id;
             return (
               <div
                 key={animal.id}
                 role="button"
                 tabIndex={0}
-                aria-label={`Choose ${animal.name}`}
-                onClick={() => {
-                  setSelectedAnimalId(animal.id);
+                aria-pressed={isSelected}
+                aria-label={`Choose ${animal.name}, ${animal.role}`}
+                onClick={() => chooseAnimal(animal.id)}
+                onDoubleClick={() => {
+                  chooseAnimal(animal.id);
                   setStep(2);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    setSelectedAnimalId(animal.id);
-                    setStep(2);
+                    chooseAnimal(animal.id);
                   }
                 }}
-                className="group relative rounded-3xl overflow-hidden border-2 border-slate-200 dark:border-slate-800 hover:border-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 bg-white dark:bg-slate-900 shadow-sm cursor-pointer transition-colors"
+                className={`group relative w-[calc(50%-0.375rem)] sm:w-[calc(33.333%-0.7rem)] lg:w-[calc(20%-0.8rem)] max-w-[236px] min-w-[136px] rounded-2xl overflow-hidden border-2 bg-white dark:bg-slate-900 shadow-sm cursor-pointer transition-all flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
+                  isSelected
+                    ? 'border-amber-600 ring-2 ring-amber-500/40 bg-amber-50/70 dark:bg-amber-950/30 shadow-md'
+                    : 'border-slate-200 dark:border-slate-800 hover:border-amber-500/80'
+                }`}
               >
-                <div className="w-full aspect-square overflow-hidden bg-[#231812]">
+                <div className="w-full aspect-square overflow-hidden bg-[#231812] p-1">
                   <AnimalInterviewScene animalId={animal.id} portraitBust />
                 </div>
 
-                {/* Small favourite star */}
+                {/* Favourite star */}
                 <button
                   type="button"
                   onClick={(e) => toggleFavourite(animal.id, e)}
                   aria-label={isFav ? `Remove ${animal.name} from favourites` : `Save ${animal.name} as favourite`}
-                  className="absolute top-2 left-2 min-w-[40px] min-h-[40px] rounded-full bg-stone-950/65 hover:bg-stone-950/85 text-white flex items-center justify-center cursor-pointer"
+                  aria-pressed={isFav}
+                  className="absolute top-2 left-2 min-w-[38px] min-h-[38px] rounded-full bg-stone-950/70 hover:bg-stone-950/90 text-white flex items-center justify-center cursor-pointer"
                 >
                   <Star className={`w-4 h-4 ${isFav ? 'fill-amber-400 text-amber-400' : 'text-stone-200'}`} />
                 </button>
 
-                {/* Small voice sample speaker button */}
+                {/* Voice preview speaker button */}
                 <button
                   type="button"
                   onClick={(e) => playSample(animal.id, e)}
-                  aria-label={isPlaying ? `Stop ${animal.name} sample` : `Hear ${animal.name}`}
-                  className={`absolute top-2 right-2 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center cursor-pointer ${
+                  aria-label={isPlaying ? `Stop ${animal.name} voice preview` : `Hear ${animal.name} voice preview`}
+                  aria-pressed={isPlaying}
+                  className={`absolute top-2 right-2 min-w-[38px] min-h-[38px] rounded-full flex items-center justify-center cursor-pointer ${
                     isPlaying
                       ? 'bg-amber-600 text-white'
-                      : 'bg-stone-950/65 hover:bg-stone-950/85 text-white'
+                      : 'bg-stone-950/70 hover:bg-stone-950/90 text-white'
                   }`}
                 >
                   {isPlaying ? <Square className="w-3.5 h-3.5 fill-current" /> : <Volume2 className="w-4 h-4" />}
                 </button>
 
-                <div className="py-3.5 px-3 text-center">
-                  <p className="font-display font-bold text-lg sm:text-xl text-slate-900 dark:text-white">
-                    {animal.name}
-                  </p>
+                <div className="py-3 px-2.5 text-center flex-1 flex flex-col justify-between gap-1">
+                  <div>
+                    <p className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white leading-tight flex items-center justify-center gap-1.5">
+                      <span>{animal.name}</span>
+                      {isSelected && (
+                        <span
+                          aria-hidden="true"
+                          className="w-4 h-4 rounded-full bg-amber-600 text-white inline-flex items-center justify-center shrink-0"
+                        >
+                          <Check className="w-3 h-3" />
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs font-semibold text-amber-800 dark:text-amber-400 leading-snug mt-0.5">
+                      {animal.role}
+                    </p>
+                  </div>
                 </div>
               </div>
             );
           })}
+        </div>
+
+        {/* Clear Continue button bound to exact selected character */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              KokoroTtsService.stop();
+              SpeechService.stopSpeaking();
+              setStep(2);
+            }}
+            className="w-full sm:w-auto min-w-[260px] min-h-[54px] px-7 rounded-2xl bg-amber-800 hover:bg-amber-900 text-amber-50 font-display font-bold text-lg inline-flex items-center justify-center gap-2.5 shadow-md cursor-pointer"
+          >
+            <span>Continue with {selectedAnimal.name}</span>
+            <ArrowRight className="w-5 h-5" />
+          </button>
         </div>
       </div>
     );

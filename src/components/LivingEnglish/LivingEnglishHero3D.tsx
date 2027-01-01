@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { HeroSculptureSvg } from './HeroSculptureSvg';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 
 function supportsWebGL(): boolean {
   try {
@@ -80,18 +81,16 @@ function createLabelTexture(
  */
 export default function LivingEnglishHero3D({
   reducedMotion,
-  liteMode = false,
   darkMode = false,
 }: {
   reducedMotion: boolean;
-  liteMode?: boolean;
   darkMode?: boolean;
 }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (reducedMotion || liteMode || !supportsWebGL()) {
+    if (reducedMotion || isLowEndDevice() || !supportsWebGL()) {
       setFailed(true);
       return;
     }
@@ -347,9 +346,9 @@ export default function LivingEnglishHero3D({
         container.removeChild(renderer.domElement);
       }
     };
-  }, [reducedMotion, liteMode, darkMode]);
+  }, [reducedMotion, darkMode]);
 
-  if (failed || liteMode || reducedMotion) {
+  if (failed || reducedMotion) {
     return <HeroSculptureSvg />;
   }
 

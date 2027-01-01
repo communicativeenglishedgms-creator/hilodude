@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { ScenarioId } from '@/src/constants/scenarios';
 import { useAppStore } from '@/src/store/useAppStore';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 import { TOWN_STOPS, TownDioramaStaticSvg, type WorldMode } from './TownDioramaStaticSvg';
 
 const TownDiorama3D = lazy(() => import('./TownDiorama3D'));
@@ -27,11 +28,11 @@ function canUseWebGL(): boolean {
 }
 
 export function TownDioramaHero({ onOpenScenario }: TownDioramaHeroProps) {
-  const { worldMode, setWorldMode, liteMode, reducedMotion } = useAppStore();
+  const { worldMode, setWorldMode, reducedMotion } = useAppStore();
   const [mount3D, setMount3D] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
 
-  const allow3D = !liteMode && !reducedMotion && !webglFailed;
+  const allow3D = !isLowEndDevice() && !reducedMotion && !webglFailed;
 
   useEffect(() => {
     if (!allow3D || !canUseWebGL()) {

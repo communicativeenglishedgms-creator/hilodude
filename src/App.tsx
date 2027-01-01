@@ -49,7 +49,6 @@ export default function App() {
     route,
     role,
     user,
-    liteMode,
     toasts,
     xpToast,
     dismissToast,
@@ -60,8 +59,8 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('lite-mode', liteMode);
-  }, [liteMode]);
+    document.documentElement.classList.remove('lite-mode');
+  }, []);
 
   useKeyboardShortcuts([
     { key: '?', handler: () => setShortcutsOpen((prev) => !prev) },

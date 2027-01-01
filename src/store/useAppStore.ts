@@ -27,7 +27,7 @@ import {
 } from '@/src/services/DataService';
 import { BADGES } from '@/src/constants/badges';
 import { uid } from '@/src/utils/helpers';
-import { shouldAutoEnableLiteMode } from '@/src/utils/deviceCapabilities';
+import { ANIMAL_CAST } from '@/src/constants/animalCast';
 
 export interface ToastMessage {
   id: string;
@@ -47,6 +47,46 @@ export interface XpToastInfo {
 }
 
 const RECENT_QUIZ_IDS_KEY = 'hilodude_recent_quiz_ids';
+const ACTIVE_SETUP_KEY = 'hilodude_active_setup_v1';
+const OLD_LITE_KEY = 'hilodude_lite_mode_v1';
+export const SELECTED_ANIMAL_KEY = 'hilodude_selected_animal_v1';
+
+// Ensure users who had an older Lite Mode flag see the normal site
+try {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(OLD_LITE_KEY);
+  }
+} catch {
+  // ignore
+}
+
+function readActiveSetup(): InterviewSetupConfig | null {
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_SETUP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as InterviewSetupConfig;
+    if (!parsed || typeof parsed !== 'object') return null;
+    // Validate animalId / judgeId if present
+    if (parsed.animalId && !ANIMAL_CAST.some((a) => a.id === parsed.animalId)) {
+      delete parsed.animalId;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveActiveSetup(setup: InterviewSetupConfig | null): void {
+  try {
+    if (setup) {
+      sessionStorage.setItem(ACTIVE_SETUP_KEY, JSON.stringify(setup));
+    } else {
+      sessionStorage.removeItem(ACTIVE_SETUP_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function readRecentQuizIds(): string[][] {
   try {
@@ -106,7 +146,6 @@ interface AppState {
 
   theme: 'light' | 'dark';
   worldMode: 'talk' | 'interview' | 'vocab' | 'tamil';
-  liteMode: boolean;
   reducedMotion: boolean;
   inScenario: boolean;
   scenePlayerOpen: boolean;
@@ -133,8 +172,6 @@ interface AppState {
   setTheme: (theme: 'light' | 'dark') => void;
   toggleTheme: () => void;
   setWorldMode: (mode: 'talk' | 'interview' | 'vocab' | 'tamil') => void;
-  setLiteMode: (v: boolean) => void;
-  toggleLiteMode: () => void;
   setReducedMotion: (v: boolean) => void;
   setInScenario: (v: boolean) => void;
   setScenePlayerOpen: (v: boolean) => void;
@@ -217,17 +254,6 @@ function readWorldMode(): 'talk' | 'interview' | 'vocab' | 'tamil' {
   return 'talk';
 }
 
-function readLiteMode(): boolean {
-  try {
-    const saved = localStorage.getItem('hilodude_lite_mode_v1');
-    if (saved === 'true') return true;
-    if (saved === 'false') return false;
-  } catch {
-    // ignore
-  }
-  return shouldAutoEnableLiteMode();
-}
-
 export const useAppStore = create<AppState>((set, get) => ({
   authReady: false,
   loading: false,
@@ -252,14 +278,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   medals: [],
   recentQuizIdHistory: readRecentQuizIds(),
 
-  activeSetup: null,
+  activeSetup: readActiveSetup(),
   activeReport: null,
   activeQuiz: null,
   grammarFixTopic: null,
 
   theme: readTheme(),
   worldMode: readWorldMode(),
-  liteMode: readLiteMode(),
   reducedMotion: false,
   inScenario: false,
   scenePlayerOpen: false,
@@ -539,25 +564,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ worldMode });
   },
 
-  setLiteMode: (liteMode) => {
-    try {
-      localStorage.setItem('hilodude_lite_mode_v1', String(liteMode));
-    } catch {
-      // ignore
-    }
-    set({ liteMode });
-  },
-
-  toggleLiteMode: () => {
-    const next = !get().liteMode;
-    try {
-      localStorage.setItem('hilodude_lite_mode_v1', String(next));
-    } catch {
-      // ignore
-    }
-    set({ liteMode: next });
-  },
-
   setReducedMotion: (v) => set({ reducedMotion: v }),
   setInScenario: (v) => set({ inScenario: v }),
   setScenePlayerOpen: (v) => set({ scenePlayerOpen: v }),
@@ -610,7 +616,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setUser: (user) => set({ user }),
-  setActiveSetup: (activeSetup) => set({ activeSetup }),
+  setActiveSetup: (activeSetup) => {
+    saveActiveSetup(activeSetup);
+    set({ activeSetup });
+  },
   setActiveReport: (activeReport) => set({ activeReport }),
   setActiveQuiz: (activeQuiz) => set({ activeQuiz }),
   setGrammarFixTopic: (grammarFixTopic) => set({ grammarFixTopic }),
@@ -686,7 +695,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       levelUpInfo: null,
       xpToast: null,
       activeReport: null,
-      activeSetup: null,
+      activeSetup: (() => {
+        saveActiveSetup(null);
+        return null;
+      })(),
       activeQuiz: null,
       route: 'login',
     });

@@ -443,15 +443,15 @@ export function computeResponsiveViewBox(
   mode: 'full' | 'closeup' | 'portrait_bust' = 'full'
 ): string {
   if (mode === 'portrait_bust') {
-    return '570 155 460 320';
+    return '496 106 608 588';
   }
   if (width <= 0 || height <= 0) return '0 0 1600 900';
   const aspect = width / height;
 
   if (mode === 'closeup' || aspect < 0.85) {
-    // Close framing on head, shoulders, and clasped hands on the desk edge (x: 520..1080, y: 150..740)
-    const minW = 680;
-    const minH = 610;
+    // Frame head, ears, mane, shoulders, and hands on the desk edge without cropping
+    const minW = 720;
+    const minH = 660;
     let vbW = minW;
     let vbH = vbW / aspect;
     if (vbH < minH) {
@@ -461,7 +461,7 @@ export function computeResponsiveViewBox(
     vbW = Math.min(1800, vbW);
     vbH = Math.min(980, vbH);
     const vbX = 800 - vbW / 2;
-    const vbY = clamp(165 + (600 - vbH) * 0.25, -140, 175);
+    const vbY = clamp(106 + (620 - vbH) * 0.25, -140, 112);
     return `${vbX.toFixed(1)} ${vbY.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}`;
   }
 

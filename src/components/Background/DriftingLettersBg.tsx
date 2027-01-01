@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useAppStore } from '@/src/store/useAppStore';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 
 const GLYPHS: Array<{ ch: string; x: number; y: number; size: string; rot: number; dx: number; dy: number; dur: number; tamil?: boolean }> = [
   { ch: 'அ', x: 5, y: 12, size: '4.5rem', rot: -10, dx: 14, dy: -16, dur: 26, tamil: true },
@@ -17,15 +18,15 @@ const GLYPHS: Array<{ ch: string; x: number; y: number; size: string; rot: numbe
 /**
  * Quiet background of slow drifting English & Tamil paper letters.
  * Reacts subtly to pointer movement without lowering text contrast.
- * Disabled in Lite Mode / reduced motion / hidden tab.
+ * Disabled automatically on low-power devices / reduced motion / hidden tab.
  */
 export function DriftingLettersBg() {
   const reducedMotion = useAppStore((s) => s.reducedMotion);
-  const liteMode = useAppStore((s) => s.liteMode);
+  const lowPower = isLowEndDevice();
   const layerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (reducedMotion || liteMode) return;
+    if (reducedMotion || lowPower) return;
     const node = layerRef.current;
     if (!node) return;
 
@@ -57,9 +58,9 @@ export function DriftingLettersBg() {
       window.removeEventListener('pointermove', onMove);
       if (raf) window.cancelAnimationFrame(raf);
     };
-  }, [reducedMotion, liteMode]);
+  }, [reducedMotion, lowPower]);
 
-  if (liteMode) {
+  if (lowPower) {
     return null;
   }
 

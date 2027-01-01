@@ -14,14 +14,13 @@ export function LivingEnglishHero({
   onStart: () => void;
 }) {
   const reducedMotion = useAppStore((s) => s.reducedMotion);
-  const liteMode = useAppStore((s) => s.liteMode);
   const theme = useAppStore((s) => s.theme);
   const [show3D, setShow3D] = useState(false);
   const [offer3D, setOffer3D] = useState(false);
 
   useEffect(() => {
-    setOffer3D(canOffer3D(liteMode, reducedMotion));
-  }, [liteMode, reducedMotion]);
+    setOffer3D(canOffer3D(reducedMotion));
+  }, [reducedMotion]);
 
   return (
     <section
@@ -64,7 +63,6 @@ export function LivingEnglishHero({
           <Suspense fallback={<HeroSculptureSvg />}>
             <LivingEnglishHero3D
               reducedMotion={reducedMotion}
-              liteMode={liteMode}
               darkMode={theme === 'dark'}
             />
           </Suspense>

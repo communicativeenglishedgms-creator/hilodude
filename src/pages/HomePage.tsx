@@ -102,7 +102,6 @@ export function HomePage() {
   const {
     user,
     theme,
-    liteMode,
     reducedMotion,
     reports,
     grammarProgress,
@@ -120,8 +119,8 @@ export function HomePage() {
   const [show3D, setShow3D] = useState(false);
   const [offer3D, setOffer3D] = useState(false);
   useEffect(() => {
-    setOffer3D(canOffer3D(liteMode, reducedMotion));
-  }, [liteMode, reducedMotion]);
+    setOffer3D(canOffer3D(reducedMotion));
+  }, [reducedMotion]);
 
   // Real saved progress summary (no invented scores or mock counts)
   const topicsPractised = useMemo(
@@ -288,11 +287,11 @@ export function HomePage() {
         setRoute('progress');
       } else if (room === 'word') {
         document.getElementById('home-word-of-the-day')?.scrollIntoView({
-          behavior: reducedMotion || liteMode ? 'auto' : 'smooth',
+          behavior: reducedMotion ? 'auto' : 'smooth',
         });
       }
     },
-    [liteMode, openInterview, reducedMotion, setInterviewStartPhase, setRoute, setWorldMode],
+    [openInterview, reducedMotion, setInterviewStartPhase, setRoute, setWorldMode],
   );
 
   const directoryItems: Array<{
@@ -360,7 +359,7 @@ export function HomePage() {
     },
     {
       title: 'Profile & Offline Packs',
-      description: 'Level preference, Lite mode, theme switch, and downloadable offline packs.',
+      description: 'Level preference, theme switch, and downloadable offline packs.',
       actionLabel: 'Open settings',
       Icon: Settings,
       onOpen: () => setRoute('profile'),

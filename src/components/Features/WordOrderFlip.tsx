@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Check, RotateCcw, Volume2 } from 'lucide-react';
 import { SpeechService } from '@/src/services/SpeechService';
 import { useAppStore } from '@/src/store/useAppStore';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 import { WORD_ORDER_ITEMS, type FlipDifficulty } from './wordOrderFlipData';
 
 const DONE_KEY = 'hilodude_word_order_done_v1';
@@ -30,7 +31,7 @@ function saveDoneIds(ids: Set<string>) {
 
 export function WordOrderFlip() {
   const reducedMotion = useAppStore((s) => s.reducedMotion);
-  const liteMode = useAppStore((s) => s.liteMode);
+  const still = reducedMotion || isLowEndDevice();
   const [level, setLevel] = useState<FlipDifficulty>(1);
   const [index, setIndex] = useState(0);
   const [doneIds, setDoneIds] = useState<Set<string>>(loadDoneIds);
@@ -167,7 +168,7 @@ export function WordOrderFlip() {
               return (
                 <motion.div
                   key={word}
-                  layout={!reducedMotion && !liteMode}
+                  layout={!still}
                   transition={{ duration: 0.2 }}
                   draggable
                   onDragStart={() => setDragIdx(idx)}

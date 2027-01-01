@@ -123,7 +123,7 @@ export function AdminTestingLab() {
                 : 'bg-white dark:bg-slate-900 border-purple-400 text-purple-900 dark:text-purple-200'
             }`}
           >
-            <Zap className="w-3.5 h-3.5" /> {lowPerf ? 'Lite Mode ON' : 'Lite Mode OFF'}
+            <Zap className="w-3.5 h-3.5" /> {lowPerf ? 'Low Effects ON' : 'Low Effects OFF'}
           </button>
           <select
             value={mode}

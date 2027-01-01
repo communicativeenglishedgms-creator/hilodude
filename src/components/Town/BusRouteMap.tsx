@@ -10,6 +10,7 @@ import {
   type ScenarioProgressEntry,
 } from '@/src/constants/scenarios';
 import { useAppStore } from '@/src/store/useAppStore';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 import { BusLineIcon, TicketLineIcon } from '@/src/components/Icons/NotebookIcons';
 
 const TOWN_NAMES: Record<1 | 2 | 3 | 4 | 5, string> = {
@@ -41,8 +42,7 @@ export function BusRouteMap({
 }: BusRouteMapProps) {
   const ordered = useMemo(() => getOrderedScenarios(), []);
   const reducedMotion = useAppStore((s) => s.reducedMotion);
-  const liteMode = useAppStore((s) => s.liteMode);
-  const still = reducedMotion || liteMode;
+  const still = reducedMotion || isLowEndDevice();
 
   const routeRef = useRef<HTMLDivElement | null>(null);
   const busRef = useRef<HTMLDivElement | null>(null);

@@ -33,14 +33,14 @@ export function isLowEndDevice(): boolean {
   return isSlowNetwork();
 }
 
-export function shouldAutoEnableLiteMode(): boolean {
+export function shouldReduceEffects(): boolean {
   if (typeof window === 'undefined') return false;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
   return isLowEndDevice();
 }
 
-export function canOffer3D(liteMode: boolean, reducedMotion: boolean): boolean {
-  if (typeof window === 'undefined' || liteMode || reducedMotion) return false;
+export function canOffer3D(reducedMotion: boolean): boolean {
+  if (typeof window === 'undefined' || reducedMotion) return false;
   if (isLowEndDevice() || isSlowNetwork()) return false;
   try {
     const c = document.createElement('canvas');

@@ -28,7 +28,7 @@ export interface StudyBuildingMapProps {
  * - Desktop / tablet (>= 768px): full architectural cutaway with roof, walls, floors, doors,
  *   central staircase, trees, sky, realistic adult figures, and hover/focus micro-actions.
  * - Phones (< 768px): stacked large accessible room cards with dedicated SVG vignettes.
- * - Animations use strictly transform & opacity, paused in Lite mode & prefers-reduced-motion.
+ * - Animations use strictly transform & opacity, paused under prefers-reduced-motion.
  */
 export function StudyBuildingMap({
   completedLessons = 0,

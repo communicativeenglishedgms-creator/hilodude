@@ -64,8 +64,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     setRoute,
     user,
     worldMode,
-    liteMode,
-    toggleLiteMode,
     setInterviewStartPhase,
     celebrateBadge,
     dismissBadge,
@@ -175,18 +173,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-2 shrink-0">
               {/* Desktop controls */}
               <div className="hidden lg:flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={toggleLiteMode}
-                  aria-pressed={liteMode}
-                  title="Lite Mode keeps all pages still and 2D"
-                  className={`inline-flex items-center justify-center px-3.5 min-h-[48px] text-xs font-bold nb-btn whitespace-nowrap ${
-                    liteMode ? 'nb-btn-turmeric' : 'btn-secondary'
-                  }`}
-                >
-                  {liteMode ? 'Lite on' : 'Lite'}
-                </button>
-
                 <DayNightToggle />
 
                 <button
@@ -335,18 +321,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
 
             <div className="pt-4 mt-4 border-t border-[var(--hd-rule)] space-y-2.5">
-              <button
-                type="button"
-                onClick={toggleLiteMode}
-                aria-pressed={liteMode}
-                className={`w-full min-h-[48px] px-4 nb-btn text-sm font-bold inline-flex items-center justify-between ${
-                  liteMode ? 'nb-btn-turmeric' : 'btn-secondary'
-                }`}
-              >
-                <span>Lite mode (still 2D view)</span>
-                <span>{liteMode ? 'On' : 'Off'}</span>
-              </button>
-
               <button
                 type="button"
                 onClick={() => navigateTo('interview', 'reallife')}

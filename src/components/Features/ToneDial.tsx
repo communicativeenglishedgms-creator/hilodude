@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { ArrowLeft, ArrowRight, Volume2 } from 'lucide-react';
 import { SpeechService } from '@/src/services/SpeechService';
 import { useAppStore } from '@/src/store/useAppStore';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 import { TONE_DIAL_ITEMS, type ToneStep } from './toneDialData';
 
 const ToneHead3D = lazy(() =>
@@ -54,9 +55,8 @@ function ListenerFaceSvg({ tone }: { tone: ToneStep }) {
 export function ToneDial() {
   const [idx, setIdx] = useState(0);
   const [tone, setTone] = useState<ToneStep>('polite');
-  const liteMode = useAppStore((s) => s.liteMode);
   const reducedMotion = useAppStore((s) => s.reducedMotion);
-  const use3D = !liteMode && !reducedMotion;
+  const use3D = !isLowEndDevice() && !reducedMotion;
 
   const item = TONE_DIAL_ITEMS[idx];
   const stepMeta = STEPS.find((s) => s.id === tone) || STEPS[1];

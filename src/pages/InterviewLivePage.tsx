@@ -3,22 +3,24 @@ import {
   ArrowLeft,
   Camera,
   CameraOff,
-  FastForward,
+  Check,
   HelpCircle,
   Keyboard,
   Lightbulb,
   Mic,
-  MicOff,
+  Moon,
   RotateCcw,
   Send,
   SkipForward,
   Square,
+  Sun,
   Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import type { InterviewTurnRecord, Report, TurnEval } from '@/src/types';
 import {
+  ANIMAL_CAST,
   DIFFICULTY_OPTIONS,
   findTopicById,
   getAnimalById,
@@ -29,8 +31,8 @@ import {
   type MouthBeakShape,
 } from '@/src/constants/animalCast';
 import { pickKeywordFollowUp } from '@/src/constants/keywordFollowUps';
-import { CalmInterviewRoom } from '@/src/components/Interview/CalmInterviewRoom';
-import { OfficeDoorTransition } from '@/src/components/Interview/OfficeDoorTransition';
+import { AnimalInterviewScene } from '@/src/components/Interview/AnimalInterviewScene';
+import { CharacterLoadingOverlay } from '@/src/components/Interview/CharacterLoadingOverlay';
 import { resolveActiveState } from '@/src/components/Interview/springRig';
 import { useUserMediaRig } from '@/src/components/Interview/useUserMediaRig';
 import { KokoroTtsService } from '@/src/services/KokoroTtsService';
@@ -38,9 +40,10 @@ import { isSpeechRecognitionSupported, SpeechService } from '@/src/services/Spee
 import { AIService } from '@/src/services/AIService';
 import { DataService } from '@/src/services/DataService';
 import { buildInstantReport, mergeFinalAI } from '@/src/services/ScoringService';
-import { useAppStore } from '@/src/store/useAppStore';
+import { SELECTED_ANIMAL_KEY, useAppStore } from '@/src/store/useAppStore';
 import { calcWpm, detectFillers, formatDuration, uid } from '@/src/utils/helpers';
 import { classifyInterviewAnswer } from '@/src/utils/answerRelevance';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 import {
   enqueueEvalSave,
   enqueueInterviewUpdate,
@@ -86,6 +89,8 @@ export function InterviewLivePage() {
     activeSetup,
     resumableInterview,
     reducedMotion,
+    theme,
+    toggleTheme,
     addReport,
     applyXpResult,
     setRoute,
@@ -94,11 +99,26 @@ export function InterviewLivePage() {
 
   const layoutMode = useViewportLayoutMode();
   const isSideSplit = layoutMode === 'phone-landscape' || layoutMode === 'tablet-landscape';
+  const lowPowerAuto = useMemo(() => isLowEndDevice(), []);
 
-  const animal = useMemo(
-    () => getAnimalById(activeSetup?.animalId || activeSetup?.judgeId || resumableInterview?.judgeId),
-    [activeSetup?.animalId, activeSetup?.judgeId, resumableInterview?.judgeId]
-  );
+  const animal = useMemo(() => {
+    const preferred =
+      activeSetup?.animalId ||
+      activeSetup?.judgeId ||
+      resumableInterview?.judgeId ||
+      (() => {
+        try {
+          return localStorage.getItem(SELECTED_ANIMAL_KEY);
+        } catch {
+          return null;
+        }
+      })();
+    const known = preferred
+      ? ANIMAL_CAST.find((a) => a.id === preferred || a.judgeId === preferred)
+      : null;
+    return known || getAnimalById(preferred);
+  }, [activeSetup?.animalId, activeSetup?.judgeId, resumableInterview?.judgeId]);
+
   const topic = useMemo(() => findTopicById(activeSetup?.topicId), [activeSetup?.topicId]);
   const difficulty: InterviewDifficulty = activeSetup?.difficulty || 'normal';
   const diffCfg = useMemo(
@@ -111,7 +131,8 @@ export function InterviewLivePage() {
   const initialCamOn = activeSetup?.cameraEnabled !== false && !activeSetup?.typedMode;
   const media = useUserMediaRig({ initialCameraEnabled: initialCamOn });
 
-  const [doorOpen, setDoorOpen] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [requestedState, setRequestedState] = useState<InterviewState>('idle');
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
@@ -119,11 +140,12 @@ export function InterviewLivePage() {
   const [mouthShape, setMouthShape] = useState<MouthBeakShape>('closed');
   const [voiceSource, setVoiceSource] = useState<VoiceSource>('kokoro');
   const [muted, setMuted] = useState(false);
-  const [caption, setCaption] = useState(() => `Entering ${animal.name}'s room…`);
+  const [caption, setCaption] = useState(() => `Starting with ${animal.name}…`);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [thinkLeftSec, setThinkLeftSec] = useState(diffCfg.thinkSeconds);
   const [showHint, setShowHint] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [fadeOut, setFadeOut] = useState(false);
 
   // Conversation state
@@ -246,14 +268,14 @@ export function InterviewLivePage() {
 
   // Thinking timer counts down gently while waiting for learner's answer
   useEffect(() => {
-    if (!doorOpen || isSpeaking || isThinking || isFinishing || !currentQuestion) return;
+    if (!sessionReady || isSpeaking || isThinking || isFinishing || !currentQuestion) return;
     const id = window.setInterval(() => {
       if (!document.hidden) {
         setThinkLeftSec((s) => (s > 0 ? s - 1 : 0));
       }
     }, 1000);
     return () => window.clearInterval(id);
-  }, [currentQuestion, doorOpen, isFinishing, isSpeaking, isThinking]);
+  }, [currentQuestion, sessionReady, isFinishing, isSpeaking, isThinking]);
 
   // Subscribe to live 6-shape audio-driven mouth output from Kokoro's AnalyserNode
   useEffect(() => {
@@ -506,7 +528,7 @@ export function InterviewLivePage() {
 
   // Silent post-Start mic availability check (opens Type box only if mic fails)
   useEffect(() => {
-    if (!doorOpen || !allowMic) return;
+    if (!sessionReady || !allowMic) return;
     if (!isSpeechRecognitionSupported()) {
       micDeniedRef.current = true;
       setMicHelpMsg('Voice typing is unavailable in this browser. You can type your answers.');
@@ -525,7 +547,7 @@ export function InterviewLivePage() {
         })
         .catch(() => {});
     }
-  }, [allowMic, doorOpen]);
+  }, [allowMic, sessionReady]);
 
   const finishInterview = useCallback(
     async (finalTurns: InterviewTurnRecord[]) => {
@@ -628,9 +650,9 @@ export function InterviewLivePage() {
     ]
   );
 
-  // Start greeting + first question once office door finishes opening
+  // Start session immediately with zero artificial delay — show loading overlay only while creating/resuming
   useEffect(() => {
-    if (!doorOpen || !user || !activeSetup || startedRef.current) return;
+    if (!user || !activeSetup || startedRef.current) return;
     startedRef.current = true;
 
     void (async () => {
@@ -641,21 +663,26 @@ export function InterviewLivePage() {
           setAskedCount(activeSetup.resumeInterview.turns.length);
           summaryRef.current = activeSetup.resumeInterview.summary || '';
         } else {
-          const created = await DataService.createInterview({
-            topicType: activeSetup.topicType || 'english',
-            subject: weakQueue.length > 0 ? 'Weak Questions' : topic.label,
-            judgeId: animal.judgeId,
-            questionLimit,
-          });
+          // Create interview record quickly; fall back immediately if network stalls > 6s so user is never blocked
+          const created = await Promise.race([
+            DataService.createInterview({
+              topicType: activeSetup.topicType || 'english',
+              subject: weakQueue.length > 0 ? 'Weak Questions' : topic.label,
+              judgeId: animal.judgeId,
+              questionLimit,
+            }),
+            new Promise<{ id: string }>((resolve) =>
+              window.setTimeout(() => resolve({ id: uid('iv') }), 6000)
+            ),
+          ]);
           interviewIdRef.current = created.id;
         }
       } catch {
         interviewIdRef.current = uid('iv');
       }
 
-      const greeting = pickCastLine(animal.greetings, Date.now());
-      await speakLine(greeting, 'greeting');
       if (!mountedRef.current) return;
+      setSessionReady(true);
 
       const firstIdx = turnsRef.current.length;
       const firstQ =
@@ -668,18 +695,38 @@ export function InterviewLivePage() {
       setShowHint(false);
       setThinkLeftSec(diffCfg.thinkSeconds);
       usedVoiceRef.current = false;
+
+      const greeting = pickCastLine(animal.greetings, Date.now());
+      await speakLine(greeting, 'greeting');
+      if (!mountedRef.current) return;
+
       await speakLine(firstQ, 'speaking');
       if (!mountedRef.current) return;
       answerStartedAtRef.current = Date.now();
       scheduleAutoMic();
     })();
-  }, [activeSetup, animal.greetings, animal.judgeId, diffCfg.thinkSeconds, doorOpen, questionLimit, scheduleAutoMic, speakLine, topic, user, weakQueue]);
+  }, [activeSetup, animal.greetings, animal.judgeId, diffCfg.thinkSeconds, loadAttempt, questionLimit, scheduleAutoMic, speakLine, topic, user, weakQueue]);
 
-  function handleSpeakButton() {
+  function handleRetryLoad() {
+    skipVoice();
+    stopMicImmediately();
+    startedRef.current = false;
+    setSessionReady(false);
+    setLoadAttempt((n) => n + 1);
+  }
+
+  function handleAnswerButton() {
     if (isFinishing) return;
+    // Interrupt interviewer if speaking and immediately listen to the learner
     if (isSpeaking) {
       skipVoice();
-      if (currentQuestionRef.current) scheduleAutoMic();
+      if (!allowMic) {
+        setComposerOpen(true);
+        window.setTimeout(() => textareaRef.current?.focus(), 60);
+        return;
+      }
+      micDeniedRef.current = false;
+      startVoiceCapture(false);
       return;
     }
     if (!allowMic) {
@@ -687,8 +734,13 @@ export function InterviewLivePage() {
       window.setTimeout(() => textareaRef.current?.focus(), 60);
       return;
     }
+    // Done button stops listening and submits immediately if any words were captured
     if (listening) {
+      const captured = `${draftRef.current} ${interimText}`.trim();
       stopMicImmediately();
+      if (captured) {
+        void submitAnswer(false, captured);
+      }
       return;
     }
     micDeniedRef.current = false;
@@ -727,9 +779,11 @@ export function InterviewLivePage() {
     if (mountedRef.current) scheduleAutoMic();
   }
 
-  async function submitAnswer(skipped = false) {
+  async function submitAnswer(skipped = false, overrideText?: string) {
     if (isSpeaking || isFinishing || submittingRef.current || !user) return;
-    const answerText = skipped ? '' : `${draft} ${interimText}`.trim();
+    const answerText = skipped
+      ? ''
+      : (typeof overrideText === 'string' ? overrideText : `${draft} ${interimText}`).trim();
     if (!skipped && !answerText) {
       setComposerOpen(true);
       pushToast('Speak or type an answer, or tap Skip.', 'info');
@@ -914,10 +968,19 @@ export function InterviewLivePage() {
   }
 
   const hintText = TOPIC_HINTS[topic.id] || TOPIC_HINTS.everyday;
+  const singleStatusLine = isSpeaking
+    ? `${animal.name} is speaking`
+    : isThinking
+      ? 'Thinking…'
+      : listening
+        ? 'Listening…'
+        : `Your turn · ${thinkLeftSec}s left`;
+
+  const displayQuestion = currentQuestion || caption;
 
   return (
     <div
-      className={`w-full overflow-hidden overflow-x-clip bg-[#1A130F] text-stone-100 flex flex-col transition-opacity duration-200 ${
+      className={`w-full overflow-hidden overflow-x-clip bg-[#1F1611] text-stone-100 flex flex-col transition-opacity duration-200 ${
         fadeOut ? 'opacity-0' : 'opacity-100'
       }`}
       style={{
@@ -928,44 +991,44 @@ export function InterviewLivePage() {
         paddingRight: 'env(safe-area-inset-right)',
       }}
     >
-      {!doorOpen && (
-        <OfficeDoorTransition
+      {!sessionReady && (
+        <CharacterLoadingOverlay
           animalId={animal.id}
-          reducedMotion={reducedMotion}
-          onDone={() => setDoorOpen(true)}
+          reducedMotion={reducedMotion || lowPowerAuto}
+          onRetry={handleRetryLoad}
         />
       )}
 
-      {/* Slim Unclipped Header */}
-      <header className="w-full px-2 sm:px-4 h-12 border-b border-stone-800/90 flex items-center justify-between gap-2 shrink-0 bg-[#1A130F]/95 z-10 min-w-0">
-        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
+      {/* Slim, fully visible header with Back, Character + Topic, Save status, Theme, Camera, Mute */}
+      <header className="w-full px-2 sm:px-4 h-12 border-b border-stone-800/90 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 bg-[#1A120D] z-20 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={handleExit}
-            aria-label="Back to setup"
-            className="inline-flex items-center gap-1 px-2 min-h-[40px] rounded-lg hover:bg-stone-800 text-xs font-semibold text-stone-300 cursor-pointer shrink-0"
+            aria-label="Back to character setup"
+            className="inline-flex items-center gap-1 px-2 min-h-[40px] rounded-lg hover:bg-stone-800 text-xs font-semibold text-stone-200 cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">Back</span>
           </button>
           <div className="min-w-0 flex-1">
-            <p className="font-display font-bold text-xs sm:text-sm truncate leading-tight">
+            <p className="font-display font-bold text-xs sm:text-sm truncate leading-tight text-amber-50">
               {animal.name} · {weakQueue.length > 0 ? 'Weak Questions' : topic.label}
             </p>
             <p className="text-[10px] sm:text-[11px] text-stone-400 tabular-nums truncate leading-tight">
-              Q {Math.min(askedCount || 1, questionLimit)}/{questionLimit} · {formatDuration(elapsedSec)} · {diffCfg.label}
+              {formatDuration(elapsedSec)} · {diffCfg.label}
               {voiceSource === 'browser' && !muted ? ' · Browser voice' : ''}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {saveStatus !== 'idle' && (
             saveStatus === 'retry' ? (
               <button
                 type="button"
                 onClick={() => void flushInterviewSaveQueue(true)}
-                className="min-h-[36px] px-2.5 rounded-[6px] bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+                className="min-h-[34px] px-2 rounded-[6px] bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
                 title="Tap to retry syncing saved answers"
               >
                 Retry{pendingSaves > 0 ? ` (${pendingSaves})` : ''}
@@ -974,7 +1037,7 @@ export function InterviewLivePage() {
               <span
                 role="status"
                 aria-live="polite"
-                className={`px-2 py-1 rounded-[6px] text-xs font-bold whitespace-nowrap ${
+                className={`px-2 py-1 rounded-[6px] text-[11px] font-bold whitespace-nowrap hidden min-[380px]:inline-block ${
                   saveStatus === 'saving'
                     ? 'bg-stone-800 text-amber-300'
                     : 'bg-emerald-950/80 text-emerald-300'
@@ -987,9 +1050,18 @@ export function InterviewLivePage() {
 
           <button
             type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-lg border border-stone-700 text-stone-200 hover:bg-stone-800 flex items-center justify-center cursor-pointer shrink-0"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
             onClick={media.toggleCamera}
             aria-label={media.cameraEnabled ? 'Turn off camera' : 'Turn on camera'}
-            className={`min-w-[44px] min-h-[44px] rounded-[8px] border flex items-center justify-center cursor-pointer shrink-0 ${
+            className={`min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-lg border flex items-center justify-center cursor-pointer shrink-0 ${
               media.cameraActive
                 ? 'border-emerald-600/80 bg-emerald-950/50 text-emerald-300'
                 : 'border-stone-700 text-stone-300 hover:bg-stone-800'
@@ -1006,48 +1078,67 @@ export function InterviewLivePage() {
               if (next) skipVoice();
             }}
             aria-label={muted ? `Unmute ${animal.name}` : `Mute ${animal.name}`}
-            className="min-w-[44px] min-h-[44px] rounded-[8px] border border-stone-700 text-stone-300 hover:bg-stone-800 flex items-center justify-center cursor-pointer shrink-0"
+            className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-lg border border-stone-700 text-stone-300 hover:bg-stone-800 flex items-center justify-center cursor-pointer shrink-0"
           >
             {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4" />}
           </button>
         </div>
       </header>
 
-      {/* Layout adapts cleanly for ALL 5 modes: phone-portrait, phone-landscape, tablet-portrait, tablet-landscape, laptop */}
+      {/* Fully visible Progress Steps bar */}
+      <div
+        className="w-full px-2 sm:px-4 py-1.5 bg-[#241912] border-b border-stone-800/80 flex items-center justify-center gap-1.5 flex-wrap shrink-0 z-10"
+        aria-label="Interview progress steps"
+      >
+        {Array.from({ length: questionLimit }, (_, i) => {
+          const turn = turns[i];
+          const isCurrent = i === turns.length && !isFinishing;
+          const style = turn
+            ? turn.skipped
+              ? 'bg-amber-900/60 text-amber-200 border-amber-600'
+              : 'bg-emerald-700 text-white border-emerald-500'
+            : isCurrent
+              ? 'bg-amber-500 text-stone-950 border-amber-300 ring-2 ring-amber-400/40'
+              : 'bg-stone-900 text-stone-400 border-stone-700';
+          return (
+            <div key={i} className="flex items-center gap-1.5 shrink-0">
+              <span
+                aria-current={isCurrent ? 'step' : undefined}
+                title={`Question ${i + 1}${turn ? (turn.skipped ? ' (skipped)' : ' (answered)') : isCurrent ? ' (current)' : ''}`}
+                className={`min-w-[26px] h-6 px-1.5 rounded-md border text-[11px] font-bold tabular-nums inline-flex items-center justify-center ${style}`}
+              >
+                {i + 1}
+              </span>
+              {i < questionLimit - 1 && (
+                <span
+                  aria-hidden="true"
+                  className={`hidden sm:block w-3 h-[2px] ${turn ? 'bg-emerald-600' : 'bg-stone-700'}`}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Main layout: tight fit on desktop, tablet, and phones without wasted empty space */}
       <div className={`flex-1 min-h-0 w-full flex overflow-hidden ${isSideSplit ? 'flex-row' : 'flex-col'}`}>
-        {/* Stage */}
+        {/* Large centered animated animal character stage */}
         <main
-          className={`relative overflow-hidden ${
-            layoutMode === 'phone-landscape'
-              ? 'w-[50%] h-full shrink-0'
-              : layoutMode === 'tablet-landscape'
-                ? 'w-[60%] h-full shrink-0'
-                : layoutMode === 'tablet-portrait'
-                  ? 'h-[48dvh] w-full shrink-0'
-                  : 'flex-1 min-h-[180px] w-full'
+          className={`relative overflow-hidden bg-[#231812] ${
+            isSideSplit ? 'w-[54%] h-full shrink-0' : 'flex-1 min-h-[210px] w-full'
           }`}
         >
-          <CalmInterviewRoom
-            listenerName={animal.name}
+          <AnimalInterviewScene
+            animalId={animal.id}
             state={activeAnimState}
-            micLevel={media.micLevel}
-            listening={listening}
-            thinkLeftSec={thinkLeftSec}
-            steps={Array.from({ length: questionLimit }, (_, i) => {
-              const turn = turns[i];
-              if (turn) {
-                return { label: `Q${i + 1}`, status: turn.skipped ? 'skipped' as const : 'done' as const };
-              }
-              if (i === turns.length) {
-                return { label: `Q${i + 1}`, status: 'current' as const };
-              }
-              return { label: `Q${i + 1}`, status: 'upcoming' as const };
-            })}
+            mouthShape={mouthShape}
+            reducedMotion={reducedMotion || lowPowerAuto}
+            userAudioLevelRef={media.userAudioLevelRef}
           />
 
-          {/* Mirrored Camera Self-View PiP — kept compact in top-right so it never covers face or hands */}
+          {/* Mirrored Camera Self-View PiP */}
           {media.cameraActive && (
-            <div className="absolute top-2.5 right-2.5 w-24 h-[72px] sm:w-32 sm:h-24 md:w-36 md:h-[108px] rounded-2xl overflow-hidden border border-stone-500/70 bg-stone-950 shadow-xl pointer-events-none">
+            <div className="absolute top-2.5 right-2.5 w-20 h-[60px] sm:w-28 sm:h-20 rounded-xl overflow-hidden border border-stone-500/70 bg-stone-950 shadow-xl pointer-events-none">
               <video
                 ref={media.bindVideoEl}
                 playsInline
@@ -1058,91 +1149,47 @@ export function InterviewLivePage() {
               />
             </div>
           )}
-
-          {/* Stage fills space cleanly with no floating overlay buttons */}
         </main>
 
-        {/* Simplified Controls Panel: large captions, one Help menu, and 3 main buttons */}
+        {/* Question directly below character + ONE status line + Answer/Done & secondary controls */}
         <footer
-          className={`bg-[#1B1410] border-stone-800 px-3 sm:px-5 py-2.5 sm:py-3.5 flex flex-col justify-between gap-2 overflow-y-auto ${
+          className={`bg-[#1B130E] border-stone-800 px-3 sm:px-5 py-2.5 sm:py-3 flex flex-col justify-between gap-2 overflow-y-auto ${
             isSideSplit
-              ? 'flex-1 h-full border-l min-w-0'
-              : 'w-full shrink-0 border-t max-h-[50dvh]'
+              ? 'flex-1 h-full border-l min-w-0 justify-center'
+              : 'w-full shrink-0 border-t'
           }`}
         >
-          <div className="max-w-4xl w-full mx-auto space-y-2.5">
-            {/* Large readable caption + single compact Help menu button */}
-            <div className="relative rounded-2xl bg-stone-900/95 border border-stone-700/80 px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-1.5">
-              <div className="flex items-start gap-2.5">
-                <p className="flex-1 min-w-0 text-base sm:text-lg md:text-xl font-semibold text-stone-50 leading-snug max-h-[6.5rem] overflow-y-auto">
-                  {caption}
-                </p>
-                <div className="relative shrink-0">
-                  <button
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-expanded={helpOpen}
-                    onClick={() => setHelpOpen((o) => !o)}
-                    className={`min-h-[48px] px-3 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                      helpOpen
-                        ? 'bg-amber-900/70 border-amber-500 text-amber-100'
-                        : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
-                    }`}
-                  >
-                    <HelpCircle className="w-4 h-4 shrink-0" />
-                    <span>Help</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-stone-400">
-                <span>
-                  {isSpeaking
-                    ? `${animal.name} is speaking`
-                    : isThinking
-                      ? 'Thinking…'
-                      : listening
-                        ? 'Listening…'
-                        : 'Your turn'}
-                </span>
-                {!isSpeaking && !isThinking && currentQuestion && (
-                  <span className={`tabular-nums font-semibold ${thinkLeftSec <= 10 ? 'text-amber-400' : 'text-stone-400'}`}>
-                    {thinkLeftSec}s left
-                  </span>
-                )}
-              </div>
+          <div className="max-w-3xl w-full mx-auto space-y-2">
+            {/* Large readable question + single status line */}
+            <div className="rounded-xl bg-[#271C15] border border-amber-900/50 px-3.5 py-2.5 space-y-1 text-center">
+              <p className="text-base sm:text-lg md:text-xl font-display font-bold text-amber-50 leading-snug">
+                {displayQuestion}
+              </p>
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-xs sm:text-sm font-semibold text-amber-300/90 tabular-nums"
+              >
+                {singleStatusLine}
+              </p>
 
               {showHint && (
-                <p className="text-xs sm:text-sm text-amber-200 bg-amber-950/70 border border-amber-800/70 rounded-[6px] px-3 py-2 text-left">
-                  <strong>Outline hint:</strong> {hintText}
+                <p className="text-xs sm:text-sm text-amber-100 bg-amber-950/80 border border-amber-700/70 rounded-lg px-3 py-1.5 text-left mt-1">
+                  <strong>Hint:</strong> {hintText}
                 </p>
               )}
-              {turns.length > 0 && !turns[turns.length - 1].skipped && (
-                <div className="rounded-[6px] bg-stone-950/80 border border-stone-700/80 px-3 py-2 text-xs text-stone-300 flex flex-wrap items-center justify-between gap-2">
-                  <span className="truncate flex-1 min-w-0">
-                    <strong className="text-stone-100">Last answer:</strong> “{turns[turns.length - 1].studentAnswer}”
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleRetryAnswer}
-                    className="min-h-[32px] px-2.5 rounded-[6px] border border-stone-600 text-stone-100 hover:bg-stone-800 font-bold whitespace-nowrap cursor-pointer"
-                  >
-                    Retry current
-                  </button>
-                </div>
-              )}
               {micHelpMsg && (
-                <p className="text-xs text-amber-300 text-left">{micHelpMsg}</p>
+                <p className="text-xs text-amber-300 mt-1">{micHelpMsg}</p>
               )}
               {media.cameraError && (
-                <p className="text-xs text-stone-400 text-left">{media.cameraError}</p>
+                <p className="text-xs text-stone-400 mt-1">{media.cameraError}</p>
               )}
             </div>
 
-            {/* Zero-delay Live Voice Transcript + Web Audio Mic Level Meter (voice-first mode) */}
+            {/* Live voice transcript bar while listening */}
             {!composerOpen && (listening || draft || interimText) && (
-              <div className="flex items-center gap-2.5 rounded-xl bg-stone-950/90 border border-stone-700/80 px-3 py-2">
-                <div className="flex items-end gap-[3px] h-5 shrink-0" aria-hidden="true">
+              <div className="flex items-center gap-2 rounded-xl bg-stone-950/90 border border-stone-700/80 px-3 py-1.5">
+                <div className="flex items-end gap-[3px] h-4 shrink-0" aria-hidden="true">
                   {[0.55, 0.9, 1.0, 0.7].map((mult, idx) => {
                     const scale = listening
                       ? Math.max(0.2, Math.min(1, media.micLevel * mult * 1.4 + 0.16))
@@ -1158,28 +1205,17 @@ export function InterviewLivePage() {
                     );
                   })}
                 </div>
-                <p className="flex-1 min-w-0 text-sm sm:text-base leading-snug max-h-[4.5rem] overflow-y-auto break-words">
+                <p className="flex-1 min-w-0 text-sm leading-snug max-h-[3.2rem] overflow-y-auto break-words">
                   {draft && <span className="text-stone-100">{draft} </span>}
                   {interimText && <span className="text-amber-300">{interimText}</span>}
                   {!draft && !interimText && (
-                    <span className="text-stone-400">Listening — speak clearly…</span>
+                    <span className="text-stone-400">Speak your answer…</span>
                   )}
                 </p>
-                {(draft.trim() || interimText.trim()) && (
-                  <button
-                    type="button"
-                    disabled={isSpeaking || isThinking || isFinishing}
-                    onClick={() => void submitAnswer(false)}
-                    className="min-h-[48px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span>Send</span>
-                  </button>
-                )}
               </div>
             )}
 
-            {/* Type Box Fallback — stays hidden in voice-first mode until user taps Type or mic fails */}
+            {/* Type fallback box */}
             {composerOpen && (
               <div className="flex items-end gap-2">
                 <textarea
@@ -1194,7 +1230,7 @@ export function InterviewLivePage() {
                     }
                   }}
                   placeholder={interimText || 'Type your answer…'}
-                  className="flex-1 min-w-0 resize-none rounded-[8px] bg-stone-950 border border-stone-700 px-3.5 py-2.5 text-base text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
+                  className="flex-1 min-w-0 resize-none rounded-lg bg-stone-950 border border-stone-700 px-3 py-2 text-base text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                 />
                 <button
                   type="button"
@@ -1208,61 +1244,134 @@ export function InterviewLivePage() {
               </div>
             )}
 
-            {/* Primary Control Row: ONLY THREE main buttons — Speak (huge, becomes Skip while talking), Type, End */}
-            <div className="flex items-stretch gap-2.5">
+            {/* Main button: Answer (mic) -> Done. Secondary: Skip, Type, Help, End */}
+            <div className="flex flex-col sm:flex-row items-stretch gap-2">
               <button
                 type="button"
                 disabled={isFinishing}
-                onClick={handleSpeakButton}
-                className={`flex-[2] min-h-[56px] px-4 rounded-2xl border-2 text-base sm:text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 min-w-0 transition-colors ${
+                onClick={handleAnswerButton}
+                className={`sm:flex-[2] min-h-[50px] px-5 rounded-xl border-2 text-base font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 transition-colors ${
                   listening
-                    ? 'bg-rose-600 border-rose-400 text-white'
-                    : isSpeaking
-                      ? 'bg-amber-600 hover:bg-amber-500 border-amber-400 text-white'
-                      : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white'
+                    ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-300 text-white'
+                    : 'bg-amber-600 hover:bg-amber-500 border-amber-400 text-white'
                 }`}
               >
                 {listening ? (
-                  <MicOff className="w-5 h-5 shrink-0" />
-                ) : isSpeaking ? (
-                  <FastForward className="w-5 h-5 shrink-0" />
+                  <>
+                    <Check className="w-5 h-5 shrink-0" />
+                    <span>Done</span>
+                  </>
                 ) : (
-                  <Mic className="w-5 h-5 shrink-0" />
+                  <>
+                    <Mic className="w-5 h-5 shrink-0" />
+                    <span>Answer</span>
+                  </>
                 )}
-                <span className="truncate">{listening ? 'Stop' : isSpeaking ? 'Skip' : 'Speak'}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleTypeButton}
-                className={`flex-1 min-h-[56px] px-3 rounded-2xl border text-sm sm:text-base font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 transition-colors ${
-                  composerOpen
-                    ? 'bg-amber-900/60 border-amber-500 text-amber-100'
-                    : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
-                }`}
-              >
-                <Keyboard className="w-5 h-5 shrink-0" />
-                <span className="truncate">Type</span>
-              </button>
+              <div className="grid grid-cols-4 gap-1.5 sm:flex-[3]">
+                <button
+                  type="button"
+                  disabled={isSpeaking || isFinishing}
+                  onClick={() => void submitAnswer(true)}
+                  className="min-h-[46px] px-1.5 sm:px-3 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-40 border border-stone-600 text-xs sm:text-sm font-bold text-stone-100 inline-flex items-center justify-center gap-1 cursor-pointer min-w-0"
+                >
+                  <SkipForward className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Skip</span>
+                </button>
 
-              <button
-                type="button"
-                disabled={isFinishing}
-                onClick={() => void finishInterview(turnsRef.current)}
-                className="flex-1 min-h-[56px] px-3 rounded-2xl bg-stone-700 hover:bg-rose-700 border border-stone-500 hover:border-rose-500 disabled:opacity-50 text-sm sm:text-base font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0 transition-colors"
-              >
-                <Square className="w-4 h-4 fill-current shrink-0" />
-                <span className="truncate">{isFinishing ? 'Saving…' : 'End'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleTypeButton}
+                  className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1 cursor-pointer min-w-0 transition-colors ${
+                    composerOpen
+                      ? 'bg-amber-900/70 border-amber-500 text-amber-100'
+                      : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
+                  }`}
+                >
+                  <Keyboard className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Type</span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={helpOpen}
+                  onClick={() => setHelpOpen((o) => !o)}
+                  className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1 cursor-pointer min-w-0 transition-colors ${
+                    helpOpen
+                      ? 'bg-amber-900/70 border-amber-500 text-amber-100'
+                      : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
+                  }`}
+                >
+                  <HelpCircle className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Help</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isFinishing}
+                  onClick={() => {
+                    stopMicImmediately();
+                    setConfirmEndOpen(true);
+                  }}
+                  className="min-h-[46px] px-1.5 sm:px-3 rounded-xl bg-stone-800 hover:bg-rose-800 border border-stone-600 hover:border-rose-500 disabled:opacity-50 text-xs sm:text-sm font-bold text-stone-100 inline-flex items-center justify-center gap-1 cursor-pointer min-w-0 transition-colors"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                  <span className="truncate">{isFinishing ? 'Saving…' : 'End'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </footer>
       </div>
 
-      {/* Unclipped Help Menu (Hint, Repeat, Retry, Skip Q) — never clipped by footer scrolling */}
+      {/* Confirmation dialog before ending interview */}
+      {confirmEndOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-end-title"
+          onClick={() => setConfirmEndOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#271C15] border border-amber-800/70 shadow-2xl p-5 space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="confirm-end-title" className="font-display font-bold text-xl text-amber-50">
+              End this interview?
+            </h2>
+            <p className="text-sm text-stone-300">
+              Your {turns.length === 1 ? '1 answered turn is' : `${turns.length} turns are`} saved. You can open your report right now or keep practising with {animal.name}.
+            </p>
+            <div className="flex items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmEndOpen(false)}
+                className="flex-1 min-h-[48px] px-4 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-sm font-bold text-stone-100 cursor-pointer"
+              >
+                Keep going
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmEndOpen(false);
+                  void finishInterview(turnsRef.current);
+                }}
+                className="flex-1 min-h-[48px] px-4 rounded-xl bg-rose-700 hover:bg-rose-600 text-sm font-bold text-white cursor-pointer"
+              >
+                End & see report
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unclipped Help Menu (Hint, Repeat, Retry) */}
       {helpOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#16243E]/70 flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Interview help options"
@@ -1270,7 +1379,7 @@ export function InterviewLivePage() {
         >
           <div
             role="menu"
-            className="w-full max-w-xs rounded-3xl bg-stone-900 border border-stone-600 shadow-2xl p-3 space-y-1.5"
+            className="w-full max-w-xs rounded-2xl bg-[#271C15] border border-stone-600 shadow-2xl p-3 space-y-1.5"
             onClick={(e) => e.stopPropagation()}
           >
             <p className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-stone-400">
@@ -1283,7 +1392,7 @@ export function InterviewLivePage() {
                 setShowHint((h) => !h);
                 setHelpOpen(false);
               }}
-              className="w-full min-h-[48px] px-4 rounded-2xl hover:bg-stone-800 text-base font-bold text-amber-200 flex items-center gap-3 cursor-pointer"
+              className="w-full min-h-[48px] px-4 rounded-xl hover:bg-stone-800 text-base font-bold text-amber-200 flex items-center gap-3 cursor-pointer"
             >
               <Lightbulb className="w-5 h-5 shrink-0" />
               <span>{showHint ? 'Hide Hint' : 'Hint'}</span>
@@ -1296,10 +1405,10 @@ export function InterviewLivePage() {
                 setHelpOpen(false);
                 void handleRepeatButton();
               }}
-              className="w-full min-h-[48px] px-4 rounded-2xl hover:bg-stone-800 disabled:opacity-40 text-base font-bold text-stone-100 flex items-center gap-3 cursor-pointer"
+              className="w-full min-h-[48px] px-4 rounded-xl hover:bg-stone-800 disabled:opacity-40 text-base font-bold text-stone-100 flex items-center gap-3 cursor-pointer"
             >
               <RotateCcw className="w-5 h-5 shrink-0" />
-              <span>Repeat</span>
+              <span>Repeat question</span>
             </button>
             <button
               type="button"
@@ -1309,28 +1418,15 @@ export function InterviewLivePage() {
                 setHelpOpen(false);
                 handleRetryAnswer();
               }}
-              className="w-full min-h-[48px] px-4 rounded-2xl hover:bg-stone-800 disabled:opacity-40 text-base font-bold text-stone-100 flex items-center gap-3 cursor-pointer"
+              className="w-full min-h-[48px] px-4 rounded-xl hover:bg-stone-800 disabled:opacity-40 text-base font-bold text-stone-100 flex items-center gap-3 cursor-pointer"
             >
               <Undo2 className="w-5 h-5 shrink-0" />
-              <span>Retry</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              disabled={isSpeaking || isFinishing}
-              onClick={() => {
-                setHelpOpen(false);
-                void submitAnswer(true);
-              }}
-              className="w-full min-h-[48px] px-4 rounded-2xl hover:bg-stone-800 disabled:opacity-40 text-base font-bold text-stone-300 flex items-center gap-3 cursor-pointer"
-            >
-              <SkipForward className="w-5 h-5 shrink-0" />
-              <span>Skip Q</span>
+              <span>Clear & retry</span>
             </button>
             <button
               type="button"
               onClick={() => setHelpOpen(false)}
-              className="w-full min-h-[48px] px-4 mt-1 rounded-2xl bg-stone-800 hover:bg-stone-700 text-sm font-bold text-stone-200 cursor-pointer"
+              className="w-full min-h-[48px] px-4 mt-1 rounded-xl bg-stone-800 hover:bg-stone-700 text-sm font-bold text-stone-200 cursor-pointer"
             >
               Close
             </button>

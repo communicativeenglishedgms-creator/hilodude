@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
+import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 import { loadScenarioProgress } from '@/src/components/RealLifeTalk/RealLifeTalkHub';
 import {
   BadgeLineIcon,
@@ -30,11 +31,11 @@ interface DeskItem {
 }
 
 export function PracticeDesk({ onOpen }: PracticeDeskProps) {
-  const { reports, learnedWords, grammarProgress, attempts, reducedMotion, liteMode } =
+  const { reports, learnedWords, grammarProgress, attempts, reducedMotion } =
     useAppStore();
   const [mobileView, setMobileView] = useState<'pile' | 'list'>('pile');
   const sectionRef = useRef<HTMLElement | null>(null);
-  const still = reducedMotion || liteMode;
+  const still = reducedMotion || isLowEndDevice();
   const [entered, setEntered] = useState<boolean>(still);
 
   useEffect(() => {
