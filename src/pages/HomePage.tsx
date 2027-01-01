@@ -128,7 +128,42 @@ export function HomePage() {
     () => grammarProgress.filter((g) => g.attemptCount > 0 || g.fixedCount > 0).length,
     [grammarProgress],
   );
+  const reportScores = useMemo(
+    () =>
+      reports
+        .slice()
+        .reverse()
+        .map((r) => r.overallScore)
+        .filter((s): s is number => typeof s === 'number' && Number.isFinite(s) && s > 0),
+    [reports],
+  );
   const currentStreak = Math.max(user?.streak || 0, wordStreak || 0);
+
+  // Lazy-load today's real Word of the Day for the rooftop calendar (keeps entry JS tiny)
+  const [todayWord, setTodayWord] = useState<string | null>(null);
+  const todayDateLabel = useMemo(() => {
+    const parsed = new Date(`${today}T00:00:00`);
+    return Number.isNaN(parsed.getTime())
+      ? today
+      : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }, [today]);
+
+  useEffect(() => {
+    let active = true;
+    import('@/src/constants/illustratedWordBank')
+      .then((mod) => {
+        if (!active) return;
+        const hidden = useAppStore.getState().settings?.hiddenWordIds || [];
+        const entry = mod.getIllustratedWordForDate(today, hidden);
+        setTodayWord(entry.word);
+      })
+      .catch(() => {
+        // leave calendar label neutral when offline/unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [today]);
 
   // Sample interview warm-up (voice requested ONLY when user clicks)
   const [sampleIdx, setSampleIdx] = useState(0);
@@ -398,15 +433,17 @@ export function HomePage() {
           </dl>
         </div>
 
-        {/* Illustrated study building map + matching labelled controls */}
-        <div className="lg:col-span-7 space-y-2.5">
+        {/* Illustrated study building map (cutaway on tablet/desktop, stacked room cards on phones) */}
+        <div className="lg:col-span-7 space-y-3">
           {show3D && offer3D ? (
             <div className="relative w-full h-[260px] sm:h-[340px] lg:h-[380px] rounded-[6px] overflow-hidden border border-[var(--hd-rule)] bg-[var(--nb-paper-muted)]">
               <Suspense
                 fallback={
                   <StudyBuildingMap
                     completedLessons={topicsPractised}
-                    reportsCount={reports.length}
+                    reportScores={reportScores}
+                    todayWord={todayWord}
+                    todayDateLabel={todayDateLabel}
                     onSelectRoom={handleRoomSelect}
                   />
                 }
@@ -414,7 +451,7 @@ export function HomePage() {
                 <LazyStudyRoomCanvas
                   darkMode={isDark}
                   reducedMotion={reducedMotion}
-                  wordText="Speak"
+                  wordText={todayWord || 'Speak'}
                   wordMeaning="Clear everyday English"
                   onSelectTarget={handleRoomSelect}
                   onFallbackToStill={() => setShow3D(false)}
@@ -424,39 +461,30 @@ export function HomePage() {
           ) : (
             <StudyBuildingMap
               completedLessons={topicsPractised}
-              reportsCount={reports.length}
+              reportScores={reportScores}
+              todayWord={todayWord}
+              todayDateLabel={todayDateLabel}
               onSelectRoom={handleRoomSelect}
             />
           )}
 
-          <div className="flex flex-wrap gap-2" aria-label="Study building room controls">
-            {(
-              [
-                ['interview', 'Interview'],
-                ['learn', 'Learning'],
-                ['talk', 'Real-Life Talk'],
-                ['cinema', 'Cinema'],
-                ['tamil', 'Tamil Room'],
-                ['progress', 'Progress'],
-                ['word', 'Word of the Day'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => handleRoomSelect(id)}
-                className="min-h-[44px] px-3.5 btn-secondary text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
-              >
-                <span>{label}</span>
-                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={openInterview}
+              aria-busy={openingInterview}
+              disabled={openingInterview}
+              className="min-h-[48px] px-5 btn-primary text-sm sm:text-base font-bold inline-flex items-center gap-2"
+            >
+              <Mic className="w-4 h-4 shrink-0" />
+              <span>{openingInterview ? 'Opening interview…' : 'Start mock interview'}</span>
+            </button>
 
             {offer3D && (
               <button
                 type="button"
                 onClick={() => setShow3D((v) => !v)}
-                className="min-h-[44px] px-3.5 rounded-[8px] border border-[var(--hd-rule)] bg-[var(--nb-paper-card)] text-xs sm:text-sm font-bold text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)] cursor-pointer"
+                className="min-h-[48px] px-3.5 rounded-[8px] border border-[var(--hd-rule)] bg-[var(--nb-paper-card)] text-xs sm:text-sm font-bold text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)] cursor-pointer"
               >
                 {show3D ? 'Show building map' : 'Open 3D view'}
               </button>
