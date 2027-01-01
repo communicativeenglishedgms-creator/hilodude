@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
-import { HeroSculptureFallback } from './LivingEnglishHero3D';
+import { HeroSculptureSvg } from './HeroSculptureSvg';
 import { useAppStore } from '@/src/store/useAppStore';
+import { canOffer3D } from '@/src/utils/deviceCapabilities';
 
 const LivingEnglishHero3D = lazy(() => import('./LivingEnglishHero3D'));
 
@@ -15,6 +16,12 @@ export function LivingEnglishHero({
   const reducedMotion = useAppStore((s) => s.reducedMotion);
   const liteMode = useAppStore((s) => s.liteMode);
   const theme = useAppStore((s) => s.theme);
+  const [show3D, setShow3D] = useState(false);
+  const [offer3D, setOffer3D] = useState(false);
+
+  useEffect(() => {
+    setOffer3D(canOffer3D(liteMode, reducedMotion));
+  }, [liteMode, reducedMotion]);
 
   return (
     <section
@@ -30,26 +37,40 @@ export function LivingEnglishHero({
           Move through five interactive experiments and discover how English changes with time, place, people, and meaning.
         </p>
 
-        <div className="flex flex-wrap items-center gap-4 pt-1">
+        <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
             type="button"
             onClick={onStart}
-            className="min-h-[48px] px-6 nb-btn nb-btn-sky font-bold text-sm sm:text-base inline-flex items-center gap-2 whitespace-nowrap"
+            className="min-h-[48px] px-6 btn-primary font-bold text-sm sm:text-base inline-flex items-center gap-2 whitespace-nowrap"
           >
             <span>Start exploring</span>
             <ArrowDown className="w-4 h-4 shrink-0" />
           </button>
+
+          {offer3D && (
+            <button
+              type="button"
+              onClick={() => setShow3D((v) => !v)}
+              className="min-h-[48px] px-4 btn-secondary font-bold text-sm whitespace-nowrap"
+            >
+              {show3D ? 'Show flat diagram' : 'Load 3D view'}
+            </button>
+          )}
         </div>
       </div>
 
       <div className="lg:col-span-6">
-        <Suspense fallback={<HeroSculptureFallback />}>
-          <LivingEnglishHero3D
-            reducedMotion={reducedMotion}
-            liteMode={liteMode}
-            darkMode={theme === 'dark'}
-          />
-        </Suspense>
+        {show3D && offer3D ? (
+          <Suspense fallback={<HeroSculptureSvg />}>
+            <LivingEnglishHero3D
+              reducedMotion={reducedMotion}
+              liteMode={liteMode}
+              darkMode={theme === 'dark'}
+            />
+          </Suspense>
+        ) : (
+          <HeroSculptureSvg />
+        )}
       </div>
     </section>
   );

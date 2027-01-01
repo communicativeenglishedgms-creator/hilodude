@@ -1,5 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { motion } from 'framer-motion';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -14,11 +13,17 @@ import {
 } from 'lucide-react';
 import type { AppRoute } from '@/src/types';
 import { useAppStore } from '@/src/store/useAppStore';
-import { GuidedTour } from '@/src/components/Tour/GuidedTour';
-import { BadgeArtwork } from '@/src/components/Badges/BadgeArtwork';
 import { HilodudeLogo } from '@/src/components/Brand/HilodudeLogo';
+
+const GuidedTour = lazy(() =>
+  import('@/src/components/Tour/GuidedTour').then((m) => ({ default: m.GuidedTour })),
+);
+const BadgeArtwork = lazy(() =>
+  import('@/src/components/Badges/BadgeArtwork').then((m) => ({ default: m.BadgeArtwork })),
+);
 import { BreakReminder } from '@/src/components/Common/BreakReminder';
 import { DayNightToggle } from '@/src/components/Common/DayNightToggle';
+import { OfflineBar } from '@/src/components/Common/OfflineBar';
 import {
   HandUnderline,
   HomeLineIcon,
@@ -61,7 +66,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     worldMode,
     liteMode,
     toggleLiteMode,
-    reducedMotion,
     setInterviewStartPhase,
     celebrateBadge,
     dismissBadge,
@@ -155,13 +159,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   >
                     {item.label}
                     {isActive && (
-                      <motion.span
-                        layoutId="primary-nav-underline"
-                        transition={reducedMotion || liteMode ? { duration: 0 } : { duration: 0.2, ease: [0.2, 0.85, 0.3, 1] }}
-                        className="absolute inset-x-[-2px] -bottom-0.5 h-2.5 text-[#D9432F] dark:text-[#EC6956] pointer-events-none"
+                      <span
+                        className="absolute inset-x-[-2px] -bottom-0.5 h-2.5 text-[#C83A28] dark:text-[#EC6956] pointer-events-none transition-opacity duration-150"
                       >
                         <HandUnderline className="w-full h-full" />
-                      </motion.span>
+                      </span>
                     )}
                   </button>
                 );
@@ -242,6 +244,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
+
+      {user && !hideChrome && <OfflineBar />}
 
       {/* Slide-over menu drawer for phone & tablet holding all secondary links & settings */}
       {user && menuOpen && !hideChrome && (
@@ -405,7 +409,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="fixed inset-0 z-[65] bg-[#1C1B19]/75 flex items-center justify-center p-4">
           <div className="nb-surface max-w-sm w-full p-8 text-center level-up-pop space-y-3 border border-[var(--hd-rule)]">
             <div className="flex justify-center">
-              <BadgeArtwork badge={celebrateBadge} earned size={96} />
+              <Suspense fallback={null}>
+                <BadgeArtwork badge={celebrateBadge} earned size={96} />
+              </Suspense>
             </div>
             <p className="text-sm font-bold text-[#D9432F]">
               {celebrateBadge.tier} badge earned
@@ -425,7 +431,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      {user && !hideChrome && <GuidedTour />}
+      {user && !hideChrome && (
+        <Suspense fallback={null}>
+          <GuidedTour />
+        </Suspense>
+      )}
       {user && !hideChrome && <BreakReminder />}
     </div>
   );

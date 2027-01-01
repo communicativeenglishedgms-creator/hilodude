@@ -118,6 +118,7 @@ export default function ScenarioSession({
   const [interimHint, setInterimHint] = useState('');
   const [npcSpeaking, setNpcSpeaking] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceMode>(() => SpeechService.getVoiceMode());
+  const [roleSwapped, setRoleSwapped] = useState(false);
   const [muted, setMuted] = useState(() => AmbienceService.isMuted());
   const [finished, setFinished] = useState(false);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
@@ -836,9 +837,30 @@ export default function ScenarioSession({
                 type="button"
                 onClick={() => speakNpc(lastNpcText, true)}
                 aria-label="Play last reply slowly"
-                className="inline-flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded-xl bg-white dark:bg-slate-900 border-2 border-slate-800 dark:border-slate-700 text-xs font-bold"
+                className="inline-flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded-[6px] bg-[var(--nb-paper-card)] border border-[var(--hd-rule)] text-xs font-bold cursor-pointer"
               >
                 <Gauge className="w-3.5 h-3.5" /> Slow
+              </button>
+              <button
+                type="button"
+                aria-pressed={roleSwapped}
+                onClick={() => {
+                  const next = !roleSwapped;
+                  setRoleSwapped(next);
+                  pushToast(
+                    next
+                      ? `Swapped roles: practise speaking as ${scene.npcName}.`
+                      : 'Swapped back: speaking as yourself.',
+                    'info',
+                  );
+                }}
+                className={`inline-flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded-[6px] border text-xs font-bold cursor-pointer ${
+                  roleSwapped
+                    ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                    : 'bg-[var(--nb-paper-card)] border-[var(--hd-rule)] text-[var(--nb-ink)]'
+                }`}
+              >
+                {roleSwapped ? `Role: ${scene.npcName}` : 'Swap role'}
               </button>
             </>
           )}

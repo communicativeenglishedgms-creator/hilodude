@@ -40,6 +40,11 @@ import {
   saveCinemaWord,
   type CinemaMode,
 } from './CinemaTicketPoster';
+import {
+  readVideoQuality,
+  saveVideoQuality,
+  type VideoQualityPref,
+} from '@/src/utils/deviceCapabilities';
 
 interface SceneTypingStageProps {
   level: SceneLevel;
@@ -199,6 +204,7 @@ export function SceneTypingStage({
   const [waitingAtEnd, setWaitingAtEnd] = useState(false);
   const [manualPaused, setManualPaused] = useState(false);
   const [slowMode, setSlowMode] = useState(false);
+  const [videoQuality, setVideoQuality] = useState<VideoQualityPref>(() => readVideoQuality());
   const [playerError, setPlayerError] = useState('');
   const [playerReady, setPlayerReady] = useState(level.provider === 'html5');
   const [ytRetryCount, setYtRetryCount] = useState(0);
@@ -1410,7 +1416,7 @@ export function SceneTypingStage({
           style={{ maxHeight: isCompactMobile ? 'min(36vh, 190px)' : 'min(48dvh, 420px)' }}
         >
           <div
-            className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-[0_18px_50px_rgba(0,0,0,0.75)] ring-2 ring-amber-500/45 mx-auto"
+            className="relative w-full aspect-video rounded-[6px] overflow-hidden bg-black border-2 border-[#D9931E] mx-auto"
             style={{
               maxWidth: isCompactMobile
                 ? 'min(100%, calc(min(36vh, 190px) * 16 / 9))'
@@ -1585,8 +1591,65 @@ export function SceneTypingStage({
           </div>
         </div>
 
-        {/* 2. Outside-the-video status strip + Progress Dots per line */}
-        <div className="w-full max-w-3xl shrink-0 space-y-1">
+        {/* 2. Phrase strip + video quality switch right under the screening frame */}
+        <div className="w-full max-w-3xl shrink-0 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] bg-[#16243E] border border-[#32466B] px-3 py-2 text-xs text-[#F6F0E4]">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto">
+              {[lineIndex - 1, lineIndex, lineIndex + 1]
+                .filter((idx) => idx >= 0 && idx < activeLines.length)
+                .map((idx) => {
+                  const ln = activeLines[idx];
+                  const isCurr = idx === lineIndex;
+                  const labelText =
+                    cinemaMode === 'listen_type' && !completedLinesSet.includes(idx)
+                      ? `Line ${idx + 1}`
+                      : String(ln.text || '').slice(0, 32) + (String(ln.text || '').length > 32 ? '…' : '');
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setLineIndex(idx);
+                        if (level.provider === 'youtube' && ytPlayerRef.current?.seekTo) {
+                          ytPlayerRef.current.seekTo(Math.max(0, ln.startSec || 0), true);
+                        } else if (htmlVideoRef.current) {
+                          htmlVideoRef.current.currentTime = Math.max(0, ln.startSec || 0);
+                        }
+                      }}
+                      className={`px-2.5 py-1.5 rounded-[4px] border text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                        isCurr
+                          ? 'bg-[#D9931E] border-[#D9931E] text-[#16243E]'
+                          : 'bg-[#223354] border-[#3E5680] text-[#E6DEC8] hover:border-[#F2DFB6]'
+                      }`}
+                    >
+                      {isCurr ? `Now: ${labelText}` : labelText}
+                    </button>
+                  );
+                })}
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0" aria-label="Video quality">
+              {(['low', 'auto', 'standard'] as const).map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  aria-pressed={videoQuality === q}
+                  onClick={() => {
+                    setVideoQuality(q);
+                    saveVideoQuality(q);
+                  }}
+                  className={`px-2 py-1 rounded-[4px] text-[10px] font-bold font-mono-num cursor-pointer ${
+                    videoQuality === q
+                      ? 'bg-[#1D4ED8] text-white'
+                      : 'bg-[#223354] text-[#D8D1C0] hover:text-white'
+                  }`}
+                >
+                  {q === 'low' ? 'Low data' : q === 'auto' ? 'Auto' : 'Std'}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num text-slate-400 px-0.5 min-h-[18px]">
             <span>
               Line {lineIndex + 1} / {activeLines.length}

@@ -1,15 +1,14 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Languages,
   Mic,
   MicOff,
   RotateCcw,
-  Sparkles,
   Volume2,
   X,
-  Trophy,
 } from 'lucide-react';
 import {
   buildTamilQuiz,
@@ -21,7 +20,6 @@ import {
 } from '@/src/constants/tamilEnglishBank';
 import { SpeechService } from '@/src/services/SpeechService';
 import { UiSoundService } from '@/src/services/UiSoundService';
-import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
 import { useAppStore } from '@/src/store/useAppStore';
 
 interface TamilEnglishZoneProps {
@@ -29,14 +27,71 @@ interface TamilEnglishZoneProps {
   embedded?: boolean;
 }
 
+interface OrderExample {
+  id: string;
+  tamilSentence: string;
+  englishSentence: string;
+  pieces: Array<{
+    key: string;
+    role: 'Subject' | 'Object' | 'Verb' | 'Time';
+    tamil: string;
+    english: string;
+    taSlot: number;
+    enSlot: number;
+    color: string;
+  }>;
+  note: string;
+}
+
+const WORD_ORDER_EXAMPLES: OrderExample[] = [
+  {
+    id: 'water',
+    tamilSentence: 'நான் தண்ணீர் குடிக்கிறேன்.',
+    englishSentence: 'I drink water.',
+    pieces: [
+      { key: 's', role: 'Subject', tamil: 'நான்', english: 'I', taSlot: 0, enSlot: 0, color: '#1D4ED8' },
+      { key: 'o', role: 'Object', tamil: 'தண்ணீர்', english: 'water', taSlot: 1, enSlot: 2, color: '#B87A19' },
+      { key: 'v', role: 'Verb', tamil: 'குடிக்கிறேன்', english: 'drink', taSlot: 2, enSlot: 1, color: '#C83A28' },
+    ],
+    note: 'Tamil ends with the verb (S-O-V). English moves the verb right after the subject (S-V-O).',
+  },
+  {
+    id: 'office',
+    tamilSentence: 'அவள் அலுவலகம் போகிறாள்.',
+    englishSentence: 'She goes to the office.',
+    pieces: [
+      { key: 's', role: 'Subject', tamil: 'அவள்', english: 'She', taSlot: 0, enSlot: 0, color: '#1D4ED8' },
+      { key: 'o', role: 'Object', tamil: 'அலுவலகம்', english: 'to the office', taSlot: 1, enSlot: 2, color: '#B87A19' },
+      { key: 'v', role: 'Verb', tamil: 'போகிறாள்', english: 'goes', taSlot: 2, enSlot: 1, color: '#C83A28' },
+    ],
+    note: 'Keep "She" first, pull the action "goes" into slot 2, and finish with the place.',
+  },
+  {
+    id: 'tomorrow',
+    tamilSentence: 'நாம் நாளை சந்திப்போம்.',
+    englishSentence: 'We will meet tomorrow.',
+    pieces: [
+      { key: 's', role: 'Subject', tamil: 'நாம்', english: 'We', taSlot: 0, enSlot: 0, color: '#1D4ED8' },
+      { key: 't', role: 'Time', tamil: 'நாளை', english: 'tomorrow', taSlot: 1, enSlot: 2, color: '#2F6B4F' },
+      { key: 'v', role: 'Verb', tamil: 'சந்திப்போம்', english: 'will meet', taSlot: 2, enSlot: 1, color: '#C83A28' },
+    ],
+    note: 'Time words often sit before the verb in Tamil, while English normally places them at the end.',
+  },
+];
+
 export default function TamilEnglishZone({ onClose, embedded = false }: TamilEnglishZoneProps) {
-  const { user, settings, prefs, pushToast } = useAppStore();
+  const { pushToast } = useAppStore();
   const [category, setCategory] = useState<TamilCategoryId | 'all'>('all');
   const [mode, setMode] = useState<'learn' | 'quiz'>('learn');
   const [search, setSearch] = useState('');
   const [practicedIds, setPracticedIds] = useState<Record<string, number>>({});
   const [activeMicId, setActiveMicId] = useState<string | null>(null);
   const [spokenPreview, setSpokenPreview] = useState<Record<string, string>>({});
+
+  // Interactive SOV -> SVO sentence piece rearranger
+  const [orderIdx, setOrderIdx] = useState(0);
+  const [englishOrder, setEnglishOrder] = useState(false);
+  const activeOrder = WORD_ORDER_EXAMPLES[orderIdx];
 
   // Quiz state
   const [quiz, setQuiz] = useState<TamilQuizQuestion[]>(() => buildTamilQuiz('all', 5));
@@ -83,9 +138,9 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
           setPracticedIds((prev) => ({ ...prev, [entryId]: Math.max(prev[entryId] || 0, pct) }));
           if (pct >= 75) {
             UiSoundService.play('chime');
-            pushToast(`Super! ${pct}% match — your English sounds awesome!`, 'success');
+            pushToast(`${pct}% match — clear pronunciation.`, 'success');
           } else {
-            pushToast(`Good try (${pct}%)! Tap Listen and try once more!`, 'info');
+            pushToast(`${pct}% match. Listen again and repeat once more.`, 'info');
           }
         }
       },
@@ -94,7 +149,7 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
     });
     if (!ok) {
       setActiveMicId(null);
-      pushToast('Mic is unavailable in this browser — tap Listen to hear and repeat aloud!', 'info');
+      pushToast('Mic is unavailable in this browser. Tap Listen to hear and repeat aloud.', 'info');
     }
   }
 
@@ -132,53 +187,41 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
   const masteredCount = Object.values(practicedIds).filter((v) => v >= 70).length;
 
   const content = (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {embedded && onClose && (
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl border-2 border-slate-900 dark:border-slate-300 bg-white dark:bg-slate-900 font-bold text-sm hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors shadow-[2px_2px_0_#0f172a]"
+          className="inline-flex items-center gap-2 min-h-[44px] px-4 btn-secondary text-sm font-bold"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to Home
         </button>
       )}
-      {/* Header Banner */}
-      <div className="rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-amber-300 via-pink-200 to-sky-200 dark:from-indigo-950 dark:via-purple-950 dark:to-teal-950 border-2 border-slate-900 shadow-[4px_4px_0_#0f172a] flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-4 text-center sm:text-left">
-          <div className="w-16 h-16 rounded-full overflow-hidden border-[3px] border-slate-900 shadow-[3px_3px_0_#0f172a] bg-amber-100 dark:bg-indigo-900 flex items-center justify-center shrink-0 buddy-float">
-            <BuddyAvatar
-              buddyId={user?.buddyId || 'balu'}
-              emotion="happy"
-              size="sm"
-              interactive={false}
-              accessory={String(prefs?.buddyAccessory || 'none')}
-              customBuddies={settings.customBuddies}
-              className="!w-14 !h-14"
-            />
-          </div>
-          <div>
-            <p className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-indigo-900 dark:text-amber-300">
-              <Languages className="w-4 h-4" /> Separate Learning Space
-            </p>
-            <h2 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 dark:text-white leading-tight">
-              Learn English through Tamil
-            </h2>
-            <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200">
-              {TAMIL_ENGLISH_ENTRIES.length} everyday phrases with Tanglish, memory tips, audio &amp; mic check.
-            </p>
-          </div>
+
+      {/* Calm Golden-Hour Editorial Header (mascot-free) */}
+      <div className="rounded-[6px] p-5 sm:p-6 bg-[#16243E] text-[#F6F0E4] border border-[var(--hd-rule)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold font-mono-num text-[#F2DFB6]">
+            <Languages className="w-4 h-4" /> TAMIL STUDY ROOM
+          </p>
+          <h2 className="font-display font-bold text-2xl sm:text-3xl leading-tight">
+            Learn English through Tamil
+          </h2>
+          <p className="text-sm text-[#E5DEC9]">
+            {TAMIL_ENGLISH_ENTRIES.length} everyday phrases with Tanglish, word order comparisons, audio, and microphone checks.
+          </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="px-3 py-1.5 rounded-2xl bg-white/90 dark:bg-slate-900/90 border-2 border-slate-900 text-xs font-black text-emerald-700 dark:text-emerald-300">
-            {masteredCount} Practiced
+          <span className="px-3 py-1.5 rounded-[4px] bg-[#24375A] border border-[#3E5885] text-xs font-bold font-mono-num text-[#F2DFB6]">
+            {masteredCount} practised
           </span>
           {onClose && !embedded && (
             <button
               type="button"
               onClick={onClose}
               aria-label="Close Tamil to English zone"
-              className="p-2 rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-900 hover:bg-rose-50 dark:hover:bg-slate-800"
+              className="min-w-[44px] min-h-[44px] rounded-[6px] bg-[#24375A] hover:bg-[#314A75] text-[#F6F0E4] flex items-center justify-center cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -186,14 +229,108 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
         </div>
       </div>
 
+      {/* Bespoke Interactive SOV -> SVO Sentence Piece Rearranger */}
+      <section
+        aria-labelledby="word-order-title"
+        className="nb-surface border border-[var(--hd-rule)] p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold font-mono-num text-[#C83A28] dark:text-[#EC6956]">
+              WORD ORDER BUILDER · {englishOrder ? 'ENGLISH (S - V - O)' : 'TAMIL (S - O - V)'}
+            </p>
+            <h3 id="word-order-title" className="font-display font-bold text-xl text-[var(--nb-ink)]">
+              Watch how Tamil pieces rearrange into English
+            </h3>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {WORD_ORDER_EXAMPLES.map((ex, i) => (
+              <button
+                key={ex.id}
+                type="button"
+                onClick={() => {
+                  setOrderIdx(i);
+                  setEnglishOrder(false);
+                }}
+                className={`min-h-[40px] px-3 rounded-[6px] text-xs font-bold border cursor-pointer ${
+                  orderIdx === i
+                    ? 'bg-[#16243E] text-[#F6F0E4] border-[#16243E]'
+                    : 'bg-[var(--nb-paper)] text-[var(--nb-ink)] border-[var(--hd-rule)]'
+                }`}
+              >
+                Example {i + 1}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Moving sentence piece track (pure CSS transform transition) */}
+        <div className="rounded-[6px] border border-[var(--hd-rule)] bg-[#F2DFB6]/50 dark:bg-[#221F1A] p-4 space-y-3 overflow-x-auto">
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-3 min-w-[280px] relative">
+            {activeOrder.pieces.map((piece) => {
+              const slot = englishOrder ? piece.enSlot : piece.taSlot;
+              const diff = slot - piece.taSlot;
+              return (
+                <div
+                  key={piece.key}
+                  style={{
+                    transform: `translateX(${diff * 100}%)`,
+                    transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    borderColor: piece.color,
+                  }}
+                  className="rounded-[6px] bg-[var(--nb-paper-card)] border-2 p-3 text-center space-y-1"
+                >
+                  <p
+                    className="text-[11px] font-bold font-mono-num"
+                    style={{ color: piece.color }}
+                  >
+                    {piece.role}
+                  </p>
+                  <p className="font-display font-bold text-base sm:text-lg text-[var(--nb-ink)] font-tamil">
+                    {englishOrder ? piece.english : piece.tamil}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--hd-rule)] text-xs sm:text-sm">
+            <span className="font-bold text-[var(--nb-ink)]">
+              {englishOrder ? activeOrder.englishSentence : activeOrder.tamilSentence}
+            </span>
+            <span className="text-[var(--nb-ink-soft)]">{activeOrder.note}</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setEnglishOrder((v) => !v)}
+            className="min-h-[48px] px-5 btn-primary text-sm font-bold inline-flex items-center gap-2"
+          >
+            <span>{englishOrder ? 'Show Tamil order (S-O-V)' : 'Rearrange to English (S-V-O)'}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSpeakSample(activeOrder.englishSentence)}
+            className="min-h-[48px] px-4 btn-secondary text-sm font-bold inline-flex items-center gap-1.5"
+          >
+            <Volume2 className="w-4 h-4" />
+            <span>Hear English sentence</span>
+          </button>
+        </div>
+      </section>
+
       {/* Mode Switch + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex rounded-2xl border-2 border-slate-900 bg-white dark:bg-slate-900 p-1 self-start">
+        <div className="inline-flex rounded-[6px] border border-[var(--hd-rule)] bg-[var(--nb-paper-card)] p-1 self-start">
           <button
             type="button"
             onClick={() => setMode('learn')}
-            className={`px-4 py-2 rounded-xl text-sm font-extrabold transition-colors ${
-              mode === 'learn' ? 'bg-indigo-600 text-white' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            className={`min-h-[44px] px-4 rounded-[4px] text-sm font-bold transition-colors cursor-pointer ${
+              mode === 'learn' ? 'bg-[#1D4ED8] text-white' : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
             }`}
           >
             Learn Phrases
@@ -201,11 +338,11 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
           <button
             type="button"
             onClick={() => startQuiz(category)}
-            className={`px-4 py-2 rounded-xl text-sm font-extrabold transition-colors inline-flex items-center gap-1.5 ${
-              mode === 'quiz' ? 'bg-amber-400 text-slate-950' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            className={`min-h-[44px] px-4 rounded-[4px] text-sm font-bold transition-colors cursor-pointer ${
+              mode === 'quiz' ? 'bg-[#16243E] text-[#F6F0E4]' : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
             }`}
           >
-            <Trophy className="w-4 h-4" /> Quick Quiz
+            Quick Check
           </button>
         </div>
 
@@ -215,12 +352,12 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search Tamil, Tanglish, or English..."
-            className="w-full sm:w-72 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-900 dark:border-slate-600 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full sm:w-72 min-h-[44px] px-4 py-2 rounded-[6px] bg-[var(--nb-paper-card)] border border-[var(--hd-rule)] text-base text-[var(--nb-ink)] focus:outline-none focus:border-[#1D4ED8]"
           />
         )}
       </div>
 
-      {/* Category Chips */}
+      {/* Category Filter Row */}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -228,10 +365,10 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
             setCategory('all');
             if (mode === 'quiz') startQuiz('all');
           }}
-          className={`px-3.5 py-1.5 rounded-2xl text-xs font-extrabold border-2 transition-all ${
+          className={`min-h-[40px] px-3.5 rounded-[6px] text-xs font-bold border transition-colors cursor-pointer ${
             category === 'all'
-              ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900'
-              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-800/30 dark:border-slate-700'
+              ? 'bg-[#16243E] text-[#F6F0E4] border-[#16243E]'
+              : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink)] border-[var(--hd-rule)]'
           }`}
         >
           All ({TAMIL_ENGLISH_ENTRIES.length})
@@ -244,10 +381,10 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
               setCategory(cat.id);
               if (mode === 'quiz') startQuiz(cat.id);
             }}
-            className={`px-3.5 py-1.5 rounded-2xl text-xs font-extrabold border-2 transition-all ${
+            className={`min-h-[40px] px-3.5 rounded-[6px] text-xs font-bold border transition-colors cursor-pointer ${
               category === cat.id
-                ? `bg-gradient-to-r ${cat.color} text-white border-slate-900 shadow-[2px_2px_0_#0f172a]`
-                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-800/30 dark:border-slate-700 hover:border-slate-900'
+                ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink)] border-[var(--hd-rule)] hover:border-[#1D4ED8]'
             }`}
           >
             {cat.labelTa} · {cat.labelEn}
@@ -265,44 +402,43 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
             return (
               <article
                 key={item.id}
-                className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-900 dark:border-slate-700 shadow-[4px_4px_0_#1e293b] p-5 flex flex-col gap-3"
+                className="nb-surface border border-[var(--hd-rule)] p-5 flex flex-col gap-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-1">
-                    <p className="text-lg font-bold text-indigo-900 dark:text-indigo-200 leading-snug">
+                    <p className="text-lg font-bold text-[var(--nb-ink)] leading-snug font-tamil">
                       {item.tamil}
                     </p>
-                    <p className="text-xs font-semibold italic text-slate-500 dark:text-slate-400">
+                    <p className="text-xs font-semibold font-mono-num text-[var(--nb-ink-soft)]">
                       {item.tanglish}
                     </p>
                   </div>
                   {best !== undefined && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-black shrink-0">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#79C7A1] text-xs font-bold font-mono-num shrink-0">
                       <CheckCircle2 className="w-3.5 h-3.5" /> {best}%
                     </span>
                   )}
                 </div>
 
-                <div className="rounded-2xl bg-gradient-to-r from-sky-50 to-amber-50 dark:from-slate-800 dark:to-indigo-950/50 border border-slate-200 dark:border-slate-700 px-3.5 py-2.5">
-                  <p className="text-[11px] font-black uppercase tracking-wider text-teal-700 dark:text-teal-300">
-                    Natural English
+                <div className="rounded-[6px] bg-[var(--nb-paper)] border border-[var(--hd-rule)] px-3.5 py-2.5">
+                  <p className="text-[11px] font-bold font-mono-num text-[#1D4ED8] dark:text-[#7FB6D9]">
+                    NATURAL ENGLISH
                   </p>
-                  <p className="font-display font-bold text-xl text-slate-900 dark:text-white leading-snug">
+                  <p className="font-display font-bold text-xl text-[var(--nb-ink)] leading-snug">
                     “{item.english}”
                   </p>
                 </div>
 
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p className="text-xs sm:text-sm text-[var(--nb-ink-soft)] leading-relaxed">
                   <strong>Why:</strong> {item.literalNote}
                 </p>
-                <p className="text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 rounded-xl px-3 py-1.5 border border-amber-200 dark:border-amber-800/60 flex items-start gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
-                  <span>{item.tip}</span>
+                <p className="text-xs font-semibold text-[var(--nb-ink)] bg-[var(--nb-paper-muted)] rounded-[4px] px-3 py-2 border border-[var(--hd-rule)]">
+                  {item.tip}
                 </p>
 
                 {heard && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    You said: <span className="font-semibold text-slate-800 dark:text-slate-200">“{heard}”</span>
+                  <p className="text-xs text-[var(--nb-ink-soft)]">
+                    You said: <span className="font-semibold text-[var(--nb-ink)]">“{heard}”</span>
                   </p>
                 )}
 
@@ -310,70 +446,60 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
                   <button
                     type="button"
                     onClick={() => handleSpeakSample(item.english)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-950 border-2 border-slate-900 font-extrabold text-xs shadow-[2px_2px_0_#0f172a]"
+                    className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 btn-secondary text-xs font-bold"
                   >
                     <Volume2 className="w-4 h-4" /> Hear English
                   </button>
                   <button
                     type="button"
                     onClick={() => handlePracticeMic(item.id, item.english)}
-                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-2xl border-2 font-extrabold text-xs shadow-[2px_2px_0_#0f172a] ${
+                    className={`flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-[6px] text-xs font-bold cursor-pointer ${
                       isMic
-                        ? 'bg-rose-500 text-white border-rose-700 animate-pulse'
-                        : 'bg-indigo-600 hover:bg-indigo-700 text-white border-slate-900'
+                        ? 'bg-[#C83A28] text-white'
+                        : 'btn-primary'
                     }`}
                   >
                     {isMic ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                    {isMic ? 'Stop Mic' : 'Try with Mic'}
+                    {isMic ? 'Stop Mic' : 'Check with Mic'}
                   </button>
                 </div>
               </article>
             );
           })}
           {visibleEntries.length === 0 && (
-            <div className="md:col-span-2 text-center py-10 text-slate-500 font-semibold">
-              No matching phrases found — try clearing your search!
+            <div className="md:col-span-2 text-center py-10 text-[var(--nb-ink-soft)] font-semibold">
+              No matching phrases found. Try clearing your search.
             </div>
           )}
         </div>
       ) : (
         /* QUIZ MODE */
-        <div className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-900 dark:border-slate-700 shadow-[5px_5px_0_#0f172a] p-6 sm:p-8 max-w-2xl mx-auto space-y-5">
+        <div className="nb-surface border border-[var(--hd-rule)] p-6 sm:p-8 max-w-2xl mx-auto space-y-5">
           {quizDone ? (
             <div className="text-center space-y-4">
-              <div className="w-20 h-20 rounded-full overflow-hidden border-[3px] border-slate-900 shadow-[3px_3px_0_#0f172a] mx-auto buddy-bounce bg-amber-100 dark:bg-indigo-900 flex items-center justify-center">
-                <BuddyAvatar
-                  buddyId={user?.buddyId || 'balu'}
-                  emotion="happy"
-                  size="sm"
-                  interactive={false}
-                  accessory={String(prefs?.buddyAccessory || 'none')}
-                  customBuddies={settings.customBuddies}
-                  className="!w-16 !h-16"
-                />
-              </div>
-              <h3 className="font-display font-bold text-3xl">
-                {quizScore >= 4
-                  ? 'Semma Mass! Superstar! 🎉'
-                  : quizScore >= 2
-                  ? 'Super Try, Nanba! 😄'
-                  : 'Warm-Up Round Complete! 💪'}
+              <p className="text-xs font-bold font-mono-num text-[#1D4ED8] dark:text-[#7FB6D9]">
+                CHECK COMPLETE
+              </p>
+              <h3 className="font-display font-bold text-3xl text-[var(--nb-ink)]">
+                Score: {quizScore} / {quiz.length}
               </h3>
-              <p className="text-slate-600 dark:text-slate-300 font-semibold">
-                You scored <span className="text-indigo-600 dark:text-indigo-400 font-black">{quizScore} / {quiz.length}</span> on Tamil → English!
+              <p className="text-[var(--nb-ink-soft)] font-semibold">
+                {quizScore >= 4
+                  ? 'Strong match across natural English expressions.'
+                  : 'Listen to the phrases you missed and try another round.'}
               </p>
               <div className="flex flex-wrap justify-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => startQuiz(category)}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold border-2 border-slate-900 shadow-[3px_3px_0_#0f172a]"
+                  className="min-h-[48px] px-5 btn-primary text-sm font-bold inline-flex items-center gap-2"
                 >
-                  <RotateCcw className="w-4 h-4" /> Play Again
+                  <RotateCcw className="w-4 h-4" /> Try Again
                 </button>
                 <button
                   type="button"
                   onClick={() => setMode('learn')}
-                  className="px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold border-2 border-slate-900 shadow-[3px_3px_0_#0f172a]"
+                  className="min-h-[48px] px-5 btn-secondary text-sm font-bold"
                 >
                   Back to Phrases
                 </button>
@@ -384,32 +510,32 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
               const q = quiz[quizIdx];
               return (
                 <div className="space-y-5">
-                  <div className="flex items-center justify-between text-xs font-black uppercase tracking-wider text-slate-500">
+                  <div className="flex items-center justify-between text-xs font-bold font-mono-num text-[var(--nb-ink-soft)]">
                     <span>Question {quizIdx + 1} / {quiz.length}</span>
                     <span>Score: {quizScore}</span>
                   </div>
-                  <div className="rounded-2xl bg-gradient-to-r from-amber-100 to-sky-100 dark:from-indigo-950 dark:to-purple-950 border-2 border-slate-900 p-5 text-center space-y-1">
-                    <p className="text-xs font-black uppercase tracking-wider text-indigo-800 dark:text-amber-300">
-                      How do you say this in natural English?
+                  <div className="rounded-[6px] bg-[var(--nb-paper-muted)] border border-[var(--hd-rule)] p-5 text-center space-y-1">
+                    <p className="text-xs font-bold font-mono-num text-[#1D4ED8] dark:text-[#7FB6D9]">
+                      CHOOSE THE NATURAL ENGLISH PHRASE
                     </p>
-                    <p className="text-2xl font-bold text-slate-900 dark:text-white">{q.entry.tamil}</p>
-                    <p className="text-sm italic text-slate-600 dark:text-slate-300">{q.entry.tanglish}</p>
+                    <p className="text-2xl font-bold text-[var(--nb-ink)] font-tamil">{q.entry.tamil}</p>
+                    <p className="text-sm text-[var(--nb-ink-soft)]">{q.entry.tanglish}</p>
                   </div>
                   <div className="grid grid-cols-1 gap-2.5">
                     {q.options.map((opt) => {
                       const isCorrect = opt === q.entry.english;
                       const isPicked = quizPicked === opt;
-                      let cls = 'bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 hover:border-slate-900';
+                      let cls = 'bg-[var(--nb-paper)] border-[var(--hd-rule)] text-[var(--nb-ink)] hover:border-[#1D4ED8]';
                       if (quizPicked) {
-                        if (isCorrect) cls = 'bg-emerald-100 dark:bg-emerald-950/60 border-emerald-600 text-emerald-900 dark:text-emerald-200';
-                        else if (isPicked) cls = 'bg-rose-100 dark:bg-rose-950/60 border-rose-500 text-rose-900 dark:text-rose-200';
+                        if (isCorrect) cls = 'bg-[#2F6B4F] border-[#2F6B4F] text-[#F6F0E4]';
+                        else if (isPicked) cls = 'bg-[#C83A28] border-[#C83A28] text-[#F6F0E4]';
                       }
                       return (
                         <button
                           key={opt}
                           type="button"
                           onClick={() => handlePickAnswer(opt)}
-                          className={`text-left px-4 py-3 rounded-2xl border-2 font-bold text-sm transition-all ${cls}`}
+                          className={`min-h-[48px] text-left px-4 py-3 rounded-[6px] border font-bold text-sm transition-colors cursor-pointer ${cls}`}
                         >
                           {opt}
                         </button>
@@ -418,16 +544,16 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
                   </div>
                   {quizPicked && (
                     <div className="space-y-3">
-                      <p className="text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 rounded-xl p-3 border border-amber-200 dark:border-amber-800">
-                        {quizPicked === q.entry.english ? 'BOOM! Nailed it! 🎉 ' : 'Almost there! '}
+                      <p className="text-sm text-[var(--nb-ink)] bg-[var(--nb-paper-muted)] rounded-[6px] p-3 border border-[var(--hd-rule)]">
+                        {quizPicked === q.entry.english ? 'Correct. ' : 'Not quite. '}
                         {q.entry.tip}
                       </p>
                       <button
                         type="button"
                         onClick={nextQuestion}
-                        className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold border-2 border-slate-900 shadow-[3px_3px_0_#0f172a]"
+                        className="w-full min-h-[48px] btn-primary text-sm font-bold"
                       >
-                        {quizIdx + 1 >= quiz.length ? 'See My Result!' : 'Next Question →'}
+                        {quizIdx + 1 >= quiz.length ? 'See Result' : 'Next Question'}
                       </button>
                     </div>
                   )}
@@ -444,12 +570,12 @@ export default function TamilEnglishZone({ onClose, embedded = false }: TamilEng
 
   return (
     <div
-      className="fixed inset-0 z-[70] bg-slate-950/65 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-[70] bg-[#16243E]/75 flex items-start sm:items-center justify-center p-3 sm:p-5 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="Learn English from Tamil Zone"
     >
-      <div className="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-[28px] bg-[#FFF8F0] dark:bg-slate-950 border-[3px] border-slate-900 shadow-[6px_6px_0_#0f172a] p-4 sm:p-6">
+      <div className="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-[6px] bg-[#F6F0E4] dark:bg-[#181B22] border border-[var(--hd-rule)] p-4 sm:p-6">
         {content}
       </div>
     </div>

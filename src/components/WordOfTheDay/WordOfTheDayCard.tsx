@@ -57,7 +57,17 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
   const [busySave, setBusySave] = useState(false);
   const [listening, setListening] = useState(false);
   const [sayFeedback, setSayFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [revealed, setRevealed] = useState(true);
+  const [turning, setTurning] = useState(false);
   const mountedRef = useRef(true);
+
+  function handleTurnPage() {
+    setTurning(true);
+    window.setTimeout(() => {
+      setRevealed((r) => !r);
+      setTurning(false);
+    }, 170);
+  }
 
   const quizOptions = useMemo(() => {
     const distractors = ILLUSTRATED_WORDS.filter((w) => w.id !== entry.id)
@@ -309,36 +319,59 @@ export function WordOfTheDayCard({ compact = false }: WordOfTheDayCardProps) {
             </div>
 
             <div className="md:col-span-7 space-y-3.5 text-left">
-              <div className="flex flex-wrap items-center gap-3">
-                <h3 className="font-display font-bold text-3xl sm:text-4xl text-[var(--nb-ink)] leading-none capitalize">
-                  {entry.word}
-                </h3>
-                <span className="text-sm font-mono-num text-[var(--nb-ink-soft)]">
-                  /{entry.pronunciation}/ · {entry.partOfSpeech}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => speakWord(entry.word)}
-                  aria-label={`Listen to ${entry.word}`}
-                  className="min-h-[42px] px-3.5 nb-btn nb-btn-sky inline-flex items-center justify-center gap-1.5 font-bold text-sm shrink-0"
-                >
-                  <Volume2 className="w-4 h-4" />
-                  <span>Hear</span>
-                </button>
-              </div>
+              <div className={`calendar-leaf ${turning ? 'calendar-leaf-turning' : ''} rounded-[6px] border border-[var(--hd-rule)] bg-[var(--nb-paper)] p-4 space-y-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--hd-rule)]">
+                  <span className="text-xs font-bold font-mono-num text-[#C83A28] dark:text-[#EC6956]">
+                    CALENDAR LEAF · {revealed ? 'MEANING SIDE' : 'WORD SIDE'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleTurnPage}
+                    className="min-h-[38px] px-3 rounded-[6px] border border-[var(--hd-rule)] bg-[var(--nb-paper-card)] text-xs font-bold text-[var(--nb-ink)] hover:border-[#1D4ED8] cursor-pointer"
+                  >
+                    {revealed ? 'Show word only' : 'Turn page'}
+                  </button>
+                </div>
 
-              <div className="space-y-1">
-                <p className="text-base sm:text-lg font-bold text-[var(--nb-ink)] leading-snug">
-                  {entry.meaning}
-                </p>
-                <p className="text-base font-semibold text-[#2F6485] dark:text-[#7FB6D9] font-tamil">
-                  {entry.tamil}
-                </p>
-              </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <h3 className="font-display font-bold text-3xl sm:text-4xl text-[var(--nb-ink)] leading-none capitalize">
+                    {entry.word}
+                  </h3>
+                  <span className="text-sm font-mono-num text-[var(--nb-ink-soft)]">
+                    /{entry.pronunciation}/ · {entry.partOfSpeech}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => speakWord(entry.word)}
+                    aria-label={`Listen to ${entry.word}`}
+                    className="min-h-[42px] px-3.5 nb-btn nb-btn-sky inline-flex items-center justify-center gap-1.5 font-bold text-sm shrink-0"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                    <span>Hear</span>
+                  </button>
+                </div>
 
-              <p className="rounded-[4px] bg-[var(--nb-paper)] border border-[var(--hd-rule)] px-4 py-2.5 text-sm sm:text-base text-[var(--nb-ink)]">
-                “{entry.example}”
-              </p>
+                {revealed ? (
+                  <>
+                    <div className="space-y-1">
+                      <p className="text-base sm:text-lg font-bold text-[var(--nb-ink)] leading-snug">
+                        {entry.meaning}
+                      </p>
+                      <p className="text-base font-semibold text-[#1D4ED8] dark:text-[#7FB6D9] font-tamil">
+                        {entry.tamil}
+                      </p>
+                    </div>
+
+                    <p className="rounded-[4px] bg-[var(--nb-paper-card)] border border-[var(--hd-rule)] px-4 py-2.5 text-sm sm:text-base text-[var(--nb-ink)]">
+                      “{entry.example}”
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-[var(--nb-ink-soft)] py-2">
+                    Say this word aloud and guess its meaning, then select “Turn page” to reveal the English and Tamil explanation.
+                  </p>
+                )}
+              </div>
 
               <div className="pt-1 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
                 <button

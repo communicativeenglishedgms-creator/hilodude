@@ -27,6 +27,7 @@ import {
 } from '@/src/services/DataService';
 import { BADGES } from '@/src/constants/badges';
 import { uid } from '@/src/utils/helpers';
+import { shouldAutoEnableLiteMode } from '@/src/utils/deviceCapabilities';
 
 export interface ToastMessage {
   id: string;
@@ -224,7 +225,7 @@ function readLiteMode(): boolean {
   } catch {
     // ignore
   }
-  return false;
+  return shouldAutoEnableLiteMode();
 }
 
 export const useAppStore = create<AppState>((set, get) => ({

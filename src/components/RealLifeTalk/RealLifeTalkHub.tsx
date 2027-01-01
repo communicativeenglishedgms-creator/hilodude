@@ -12,6 +12,7 @@ import { SideCharacterAvatar } from '@/src/components/Avatar/SideCharacters';
 import { useAppStore } from '@/src/store/useAppStore';
 import { getWinStreak } from '@/src/services/HatTrickService';
 import { BusRouteMap } from '@/src/components/Town/BusRouteMap';
+import { BranchingRouteIllustration } from '@/src/components/RealLifeTalk/BranchingRouteIllustration';
 
 export const SCENARIO_PROGRESS_KEY = 'hilodude_scenario_progress_v3';
 
@@ -328,6 +329,13 @@ export function RealLifeTalkHub({ onBack, onSelectScenario }: RealLifeTalkHubPro
           <ArrowRight className="w-4 h-4" />
         </div>
       </button>
+
+      {/* Branching conversation route overview */}
+      <BranchingRouteIllustration
+        completedCount={completedCount}
+        totalCount={REAL_LIFE_SCENARIOS.length}
+        recommendedTitle={recommended.title}
+      />
 
       {/* Winding Bus-Route Journey Map across 5 towns & 20 stops */}
       <BusRouteMap

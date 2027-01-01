@@ -29,7 +29,7 @@ import {
   type MouthBeakShape,
 } from '@/src/constants/animalCast';
 import { pickKeywordFollowUp } from '@/src/constants/keywordFollowUps';
-import { AnimalInterviewScene } from '@/src/components/Interview/AnimalInterviewScene';
+import { CalmInterviewRoom } from '@/src/components/Interview/CalmInterviewRoom';
 import { OfficeDoorTransition } from '@/src/components/Interview/OfficeDoorTransition';
 import { resolveActiveState } from '@/src/components/Interview/springRig';
 import { useUserMediaRig } from '@/src/components/Interview/useUserMediaRig';
@@ -1027,12 +1027,22 @@ export function InterviewLivePage() {
                   : 'flex-1 min-h-[180px] w-full'
           }`}
         >
-          <AnimalInterviewScene
-            animalId={animal.id}
+          <CalmInterviewRoom
+            listenerName={animal.name}
             state={activeAnimState}
-            mouthShape={mouthShape}
-            reducedMotion={reducedMotion}
-            userAudioLevelRef={media.userAudioLevelRef}
+            micLevel={media.micLevel}
+            listening={listening}
+            thinkLeftSec={thinkLeftSec}
+            steps={Array.from({ length: questionLimit }, (_, i) => {
+              const turn = turns[i];
+              if (turn) {
+                return { label: `Q${i + 1}`, status: turn.skipped ? 'skipped' as const : 'done' as const };
+              }
+              if (i === turns.length) {
+                return { label: `Q${i + 1}`, status: 'current' as const };
+              }
+              return { label: `Q${i + 1}`, status: 'upcoming' as const };
+            })}
           />
 
           {/* Mirrored Camera Self-View PiP — kept compact in top-right so it never covers face or hands */}
@@ -1103,9 +1113,23 @@ export function InterviewLivePage() {
               </div>
 
               {showHint && (
-                <p className="text-xs sm:text-sm text-amber-200 bg-amber-950/60 border border-amber-800/70 rounded-xl px-3 py-2 text-left">
-                  <strong>Hint:</strong> {hintText}
+                <p className="text-xs sm:text-sm text-amber-200 bg-amber-950/70 border border-amber-800/70 rounded-[6px] px-3 py-2 text-left">
+                  <strong>Outline hint:</strong> {hintText}
                 </p>
+              )}
+              {turns.length > 0 && !turns[turns.length - 1].skipped && (
+                <div className="rounded-[6px] bg-stone-950/80 border border-stone-700/80 px-3 py-2 text-xs text-stone-300 flex flex-wrap items-center justify-between gap-2">
+                  <span className="truncate flex-1 min-w-0">
+                    <strong className="text-stone-100">Last answer:</strong> “{turns[turns.length - 1].studentAnswer}”
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRetryAnswer}
+                    className="min-h-[32px] px-2.5 rounded-[6px] border border-stone-600 text-stone-100 hover:bg-stone-800 font-bold whitespace-nowrap cursor-pointer"
+                  >
+                    Retry current
+                  </button>
+                </div>
               )}
               {micHelpMsg && (
                 <p className="text-xs text-amber-300 text-left">{micHelpMsg}</p>
@@ -1120,23 +1144,23 @@ export function InterviewLivePage() {
               <div className="flex items-center gap-2.5 rounded-xl bg-stone-950/90 border border-stone-700/80 px-3 py-2">
                 <div className="flex items-end gap-[3px] h-5 shrink-0" aria-hidden="true">
                   {[0.55, 0.9, 1.0, 0.7].map((mult, idx) => {
-                    const barPct = listening
-                      ? Math.max(18, Math.min(100, Math.round(media.micLevel * 100 * mult + 16)))
-                      : 18;
+                    const scale = listening
+                      ? Math.max(0.2, Math.min(1, media.micLevel * mult * 1.4 + 0.16))
+                      : 0.2;
                     return (
                       <span
                         key={idx}
-                        className={`w-[3px] rounded-full transition-[height] duration-75 ${
+                        className={`w-[3px] h-full rounded-[1px] mic-meter-bar ${
                           listening ? 'bg-emerald-400' : 'bg-stone-600'
                         }`}
-                        style={{ height: `${barPct}%` }}
+                        style={{ transform: `scaleY(${scale.toFixed(2)})` }}
                       />
                     );
                   })}
                 </div>
                 <p className="flex-1 min-w-0 text-sm sm:text-base leading-snug max-h-[4.5rem] overflow-y-auto break-words">
                   {draft && <span className="text-stone-100">{draft} </span>}
-                  {interimText && <span className="text-amber-300 italic">{interimText}</span>}
+                  {interimText && <span className="text-amber-300">{interimText}</span>}
                   {!draft && !interimText && (
                     <span className="text-stone-400">Listening — speak clearly…</span>
                   )}
@@ -1238,7 +1262,7 @@ export function InterviewLivePage() {
       {/* Unclipped Help Menu (Hint, Repeat, Retry, Skip Q) — never clipped by footer scrolling */}
       {helpOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#16243E]/70 flex items-end sm:items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Interview help options"

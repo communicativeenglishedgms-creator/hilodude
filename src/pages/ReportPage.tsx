@@ -165,7 +165,7 @@ export function ReportPage() {
           )}
           <button
             type="button"
-            onClick={() => PdfService.exportReport(report)}
+            onClick={() => void PdfService.exportReport(report)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" /> PDF
@@ -427,7 +427,7 @@ export function ReportPage() {
                   Q{idx + 1}. {af.question}
                 </p>
                 {af.quote && (
-                  <p className="text-xs text-slate-500 italic">“{af.quote}”</p>
+                  <p className="text-xs text-slate-500">“{af.quote}”</p>
                 )}
                 <p className="text-xs text-emerald-700 dark:text-emerald-400">{af.whatWorked}</p>
                 <p className="text-xs text-amber-800 dark:text-amber-400">{af.whatToFix}</p>

@@ -51,8 +51,10 @@ import {
 import { DataService } from '@/src/services/DataService';
 import type { QuizQuestion, StudentLevel } from '@/src/types';
 import { LessonStage } from '@/src/components/Learn/LessonStage';
+import { LearnBookshelf } from '@/src/components/Learn/LearnBookshelf';
 import { Buddy3DGuide, type BuddyExpression } from '@/src/components/Avatar/Buddy3DGuide';
 import { TamilHelpButton } from '@/src/components/TamilHelp/TamilHelpButton';
+import { downloadOfflinePack } from '@/src/utils/offlinePackManager';
 import { SpeechService } from '@/src/services/SpeechService';
 import {
   loadLearningStats,
@@ -1087,53 +1089,47 @@ export function LearnHub() {
   /* ==================== MAIN LEARN HUB ==================== */
   return (
     <div className="space-y-6">
-      {/* Hero Banner */}
-      <section className="rounded-[28px] bg-gradient-to-br from-[#0a1633] via-[#102554] to-[#1e3a8a] text-white p-6 sm:p-8 shadow-xl overflow-hidden relative">
-        <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-6 items-center">
-          <div className="space-y-3">
-            <p className="text-[11px] font-black uppercase tracking-widest text-sky-300 inline-flex items-center gap-1.5">
-              <BookOpen className="w-3.5 h-3.5" /> Interactive Learn Hub · 24 Animated Lessons
-            </p>
-            <h1 className="font-display font-bold text-3xl sm:text-4xl leading-tight">
-              Learn English Step by Step with Buddy
-            </h1>
-            <p className="text-sm sm:text-base text-blue-100 max-w-xl">
-              Watch animated word tiles, tense timelines, and mistake fixes. Tap the Tamil help button inside any lesson whenever you want a quick explanation.
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => openLesson(nextIncompleteLesson)}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm shadow-lg"
-              >
-                Continue: {nextIncompleteLesson.title} <ArrowRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => openLesson(lessonOfTheDay)}
-                className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm"
-              >
-                <BookOpen className="w-4 h-4 text-sky-300" /> Lesson of the Day
-              </button>
-            </div>
-            <div className="pt-2 max-w-sm space-y-1">
-              <div className="flex justify-between text-xs font-bold text-blue-200">
-                <span>Course Progress</span>
-                <span className="font-mono-num">
-                  {completedCount}/{totalLessons} lessons ({overallPct}%)
-                </span>
-              </div>
-              <div className="h-2.5 rounded-full bg-white/15 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-sky-400 to-amber-300 rounded-full transition-all duration-700"
-                  style={{ width: `${overallPct}%` }}
-                />
-              </div>
-            </div>
-          </div>
+      {/* Bespoke Study Bookshelf Hero */}
+      <section className="space-y-4">
+        <LearnBookshelf
+          lessons={GRAMMAR_LESSONS.map((lesson, idx) => ({
+            id: lesson.id,
+            title: lesson.title,
+            completed: stats.completedLessons.includes(lesson.id),
+            courseIndex: idx % 6,
+          }))}
+          nextTitle={nextIncompleteLesson.title}
+          onContinueNext={() => openLesson(nextIncompleteLesson)}
+          onOpenLesson={(id) => {
+            const match = GRAMMAR_LESSONS.find((l) => l.id === id);
+            if (match) openLesson(match);
+          }}
+        />
 
-          <div className="hidden md:flex flex-col items-center justify-center">
-            <Buddy3DGuide expression="waving" size="xl" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-[var(--nb-ink-soft)] max-w-xl">
+            Every spine fills as you finish a lesson. Open any lesson below, review missed items first, or use Tamil help inside any step.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => openLesson(lessonOfTheDay)}
+              className="min-h-[48px] px-4 btn-secondary text-sm font-bold inline-flex items-center gap-1.5"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>Lesson of the Day</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void downloadOfflinePack('core-lessons').then(() => {
+                  pushToast('Core lessons saved for offline reading.', 'success');
+                });
+              }}
+              className="min-h-[48px] px-4 btn-secondary text-sm font-bold inline-flex items-center gap-1.5"
+            >
+              <span>Save lessons offline</span>
+            </button>
           </div>
         </div>
       </section>

@@ -1,16 +1,25 @@
 {
-  "name": "HILODUDE",
-  "short_name": "HILODUDE",
-  "description": "Say hi to your next interview.",
+  "id": "/",
+  "name": "HILO DUDE",
+  "short_name": "HILO DUDE",
+  "description": "A day of speaking: practical English learning, mock interviews, real-life conversations, and Tamil support.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#F6F8FC",
-  "theme_color": "#4F46E5",
+  "background_color": "#F6F0E4",
+  "theme_color": "#16243E",
   "icons": [
     {
-      "src": "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%234F46E5%22/><text x=%2250%25%22 y=%2268%25%22 font-size=%2260%22 text-anchor=%22middle%22>👋</text></svg>",
+      "src": "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 192 192%22><rect width=%22192%22 height=%22192%22 rx=%2228%22 fill=%22%2316243E%22/><rect x=%2224%22 y=%2224%22 width=%22144%22 height=%22144%22 rx=%2214%22 fill=%22%23F6F0E4%22/><path d=%22M58 56v80M134 56v80M58 96h76%22 stroke=%22%2316243E%22 stroke-width=%2218%22 stroke-linecap=%22square%22/><rect x=%2258%22 y=%22138%22 width=%2276%22 height=%2210%22 fill=%22%23C83A28%22/></svg>",
       "sizes": "192x192",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22><rect width=%22512%22 height=%22512%22 fill=%22%2316243E%22/><rect x=%2276%22 y=%2276%22 width=%22360%22 height=%22360%22 rx=%2228%22 fill=%22%23F6F0E4%22/><path d=%22M162 154v204M350 154v204M162 256h188%22 stroke=%22%2316243E%22 stroke-width=%2246%22 stroke-linecap=%22square%22/><rect x=%22162%22 y=%22362%22 width=%22188%22 height=%2224%22 fill=%22%23C83A28%22/></svg>",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Line,
   LineChart,
@@ -20,6 +21,7 @@ import { formatInterviewLabel, formatShortDate, todayISO, xpIntoLevel } from '@/
 import { GRAMMAR_LESSONS } from '@/src/constants/grammarLessons';
 import { PLATFORM_BADGES, getTopWeakTopics, loadLearningStats } from '@/src/utils/learningStats';
 import { SkillGarden } from '@/src/components/Progress/SkillGarden';
+import { SkillMapSvg, type SkillNode } from '@/src/components/Progress/SkillMapSvg';
 import { LearningHubExtras } from '@/src/components/Progress/LearningHubExtras';
 
 export function ProgressPage() {
@@ -38,9 +40,18 @@ export function ProgressPage() {
   const learnPct = Math.round((completedLessons / Math.max(1, totalLessons)) * 100);
   const totalMins = Math.max(0, learnStats.totalMinutes);
 
+  const [goalOverride, setGoalOverride] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('hilodude_weekly_goal_v1'));
+      if (Number.isFinite(saved) && saved >= 1 && saved <= 21) return Math.round(saved);
+    } catch {
+      // ignore storage errors
+    }
+    return user.weeklyGoal || 3;
+  });
   const weekStart = todayISO(-6);
   const weekSessions = reports.filter((r) => r.createdAt.slice(0, 10) >= weekStart).length;
-  const weekPct = Math.min(100, Math.round((weekSessions / Math.max(1, user.weeklyGoal)) * 100));
+  const weekPct = Math.min(100, Math.round((weekSessions / Math.max(1, goalOverride)) * 100));
 
   const trendData = [...reports]
     .reverse()
@@ -128,12 +139,38 @@ export function ProgressPage() {
         </div>
 
         <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 flex items-center justify-between gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <p className="text-sm font-bold text-slate-500">Weekly Goal</p>
             <p className="font-display font-bold text-3xl font-mono-num">
-              {weekSessions} / {user.weeklyGoal}
+              {weekSessions} / {goalOverride}
             </p>
-            <p className="text-xs text-slate-500">Interviews this week</p>
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <span>Target per week:</span>
+              <button
+                type="button"
+                aria-label="Decrease weekly goal"
+                onClick={() => {
+                  const next = Math.max(1, goalOverride - 1);
+                  setGoalOverride(next);
+                  try { window.localStorage.setItem('hilodude_weekly_goal_v1', String(next)); } catch {}
+                }}
+                className="w-7 h-7 rounded-[4px] border border-[var(--hd-rule)] font-bold text-[var(--nb-ink)] cursor-pointer"
+              >
+                -
+              </button>
+              <button
+                type="button"
+                aria-label="Increase weekly goal"
+                onClick={() => {
+                  const next = Math.min(21, goalOverride + 1);
+                  setGoalOverride(next);
+                  try { window.localStorage.setItem('hilodude_weekly_goal_v1', String(next)); } catch {}
+                }}
+                className="w-7 h-7 rounded-[4px] border border-[var(--hd-rule)] font-bold text-[var(--nb-ink)] cursor-pointer"
+              >
+                +
+              </button>
+            </div>
           </div>
           <svg viewBox="0 0 88 88" className="w-20 h-20 shrink-0 -rotate-90">
             <circle cx="44" cy="44" r="36" fill="none" stroke="currentColor" strokeWidth="9" className="text-slate-100 dark:text-slate-800" />
@@ -142,7 +179,7 @@ export function ProgressPage() {
               cy="44"
               r="36"
               fill="none"
-              stroke="#F59E0B"
+              stroke="#D9931E"
               strokeWidth="9"
               strokeLinecap="round"
               strokeDasharray={ringCirc}
@@ -163,6 +200,57 @@ export function ProgressPage() {
           <p className="text-xs text-slate-500">Quiz average: <strong className="font-mono-num">{quizAvg}%</strong> ({attempts.length} quizzes)</p>
         </div>
       </div>
+
+      {/* Bespoke Skill Map using strictly real saved data */}
+      <SkillMapSvg
+        nodes={([
+          {
+            id: 'grammar',
+            label: 'Grammar',
+            value: latest && hasScoredValue(latest.scores.grammar) ? Number(latest.scores.grammar) * 10 : null,
+            detail: latest ? 'From latest interview' : 'No interview yet',
+          },
+          {
+            id: 'vocabulary',
+            label: 'Vocabulary',
+            value: latest && hasScoredValue(latest.scores.vocabulary) ? Number(latest.scores.vocabulary) * 10 : null,
+            detail: latest ? 'From latest interview' : 'No interview yet',
+          },
+          {
+            id: 'fluency',
+            label: 'Fluency',
+            value: latest && hasScoredValue(latest.scores.fluency) ? Number(latest.scores.fluency) * 10 : null,
+            detail: latest ? 'From latest interview' : 'No interview yet',
+          },
+          {
+            id: 'clarity',
+            label: 'Clarity',
+            value: latest && hasScoredValue(latest.scores.clarity) ? Number(latest.scores.clarity) * 10 : null,
+            detail: latest ? 'From latest interview' : 'No interview yet',
+          },
+          {
+            id: 'lessons',
+            label: 'Lessons',
+            value: totalLessons > 0 && completedLessons > 0 ? learnPct : null,
+            detail: `${completedLessons}/${totalLessons} completed`,
+          },
+          {
+            id: 'quizzes',
+            label: 'Daily Quizzes',
+            value: attempts.length > 0 ? quizAvg : null,
+            detail: `${attempts.length} saved quizzes`,
+          },
+        ] as SkillNode[])}
+        nextStep={
+          weakLearnTopics.length > 0
+            ? `Review ${weakLearnTopics[0].topic} in Learning`
+            : reports.length === 0
+              ? 'Complete your first mock interview'
+              : completedLessons < totalLessons
+                ? 'Continue the next lesson on your bookshelf'
+                : 'Retry weak interview questions for clarity'
+        }
+      />
 
       {/* Growing Skill Garden */}
       <SkillGarden reports={reports} />

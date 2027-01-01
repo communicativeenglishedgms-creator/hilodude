@@ -6,7 +6,6 @@ import {
   Clapperboard,
   Languages,
   LineChart,
-  Loader2,
   MessageSquare,
   Mic,
   MicOff,
@@ -16,55 +15,54 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useAppStore } from '@/src/store/useAppStore';
-import { ENGLISH_INTERVIEW_BANKS } from '@/src/constants/englishInterviewBank';
-import { buildDailyQuiz } from '@/src/constants/offlineQuizBank';
-import { REAL_LIFE_SCENARIOS } from '@/src/constants/scenarios';
-import { getIllustratedWordForDate } from '@/src/constants/illustratedWordBank';
-import { REAL_LIFE_SCENARIO_HANDOFF_KEY } from '@/src/components/Town/TownDioramaStaticSvg';
-import { WordOfTheDayCard } from '@/src/components/WordOfTheDay/WordOfTheDayCard';
+import { StudyBuildingMap, type BuildingRoomId } from '@/src/components/Home/StudyBuildingMap';
 import { isSpeechRecognitionSupported, SpeechService } from '@/src/services/SpeechService';
+import { canOffer3D } from '@/src/utils/deviceCapabilities';
 import { todayISO } from '@/src/utils/helpers';
 import type { StudyHotspotId } from '@/src/components/HomeStudyRoom/buildStudyRoom';
-import studyRoomStill from '@/src/assets/images/study_room_still_1798705543766.jpg';
 
+// Heavy interactive sections load lazily so first home visit stays tiny & fast on slow networks.
+const LazyWordOfTheDayCard = lazy(() =>
+  import('@/src/components/WordOfTheDay/WordOfTheDayCard').then((m) => ({
+    default: m.WordOfTheDayCard,
+  })),
+);
 const LazyStudyRoomCanvas = lazy(() =>
   import('@/src/components/HomeStudyRoom/StudyRoomCanvas').then((m) => ({
     default: m.StudyRoomCanvas,
   })),
 );
 
-function shouldStartWithStillImage(liteMode: boolean, reducedMotion: boolean): boolean {
-  if (typeof window === 'undefined') return true;
-  if (liteMode || reducedMotion) return true;
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
-
-  const nav = navigator as Navigator & {
-    connection?: { saveData?: boolean };
-    deviceMemory?: number;
-    hardwareConcurrency?: number;
-  };
-  if (nav.connection?.saveData) return true;
-  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return true;
-  // Serve still image on low-memory or entry-level phones
-  if (
-    window.innerWidth < 600 &&
-    ((typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 3) ||
-      (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4))
-  ) {
-    return true;
-  }
-
-  try {
-    const probe = document.createElement('canvas');
-    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-    if (!gl) return true;
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-  } catch {
-    return true;
-  }
-
-  return false;
+interface QuickSample {
+  question: string;
+  modelOutline: string;
 }
+
+const LIGHT_WARMUP_QUESTIONS: QuickSample[] = [
+  {
+    question: 'Tell me briefly about yourself and what you are working on right now.',
+    modelOutline: 'Start with your current role or course, add one key strength, and finish with your next goal.',
+  },
+  {
+    question: 'Describe a small problem you solved recently and how you approached it.',
+    modelOutline: 'State the problem in one sentence, explain the step you took, and share the result.',
+  },
+  {
+    question: 'Why do you want to improve your spoken English for interviews or daily work?',
+    modelOutline: 'Name one real situation where speaking clearly helps you and give one example.',
+  },
+];
+
+const FEATURED_SCENES: Array<{ id: string; title: string; subtitle: string; level: string }> = [
+  { id: 'tea-shop', title: 'Tea Shop Order', subtitle: 'Ask for tea, confirm quantity, and pay politely.', level: 'Easy' },
+  { id: 'bus-directions', title: 'Bus Directions', subtitle: 'Ask which stop to take and confirm timing.', level: 'Easy' },
+  { id: 'office-intro', title: 'First Day at Work', subtitle: 'Introduce yourself clearly to a new colleague.', level: 'Medium' },
+  { id: 'clinic-visit', title: 'Doctor Visit', subtitle: 'Explain simple symptoms and confirm instructions.', level: 'Medium' },
+  { id: 'bank-help', title: 'Bank Desk Request', subtitle: 'Ask about an account update or card issue.', level: 'Medium' },
+  { id: 'job-call', title: 'Phone Screening Call', subtitle: 'Confirm interview time and ask one clear question.', level: 'Advanced' },
+];
+
+const HANDOFF_KEY = 'hilodude_reallife_scenario_id';
 
 function checkSampleAnswer(question: string, answer: string): { status: string; note: string } {
   const cleaned = answer.trim();
@@ -96,14 +94,13 @@ function checkSampleAnswer(question: string, answer: string): { status: string; 
   }
   return {
     status: 'Clear draft',
-    note: `You used ${words.length} words. Open the full interview studio to practise follow-up questions and structure feedback.`,
+    note: `You used ${words.length} words. Open the full interview studio for follow-up questions and structure feedback.`,
   };
 }
 
 export function HomePage() {
   const {
     user,
-    settings,
     theme,
     liteMode,
     reducedMotion,
@@ -116,55 +113,41 @@ export function HomePage() {
     setWorldMode,
   } = useAppStore();
 
-  const level = user?.level || 'college';
   const today = todayISO();
   const isDark = theme === 'dark';
 
-  // Lazy 3D study room gate (text renders first; Lite mode & weak devices keep still photo)
-  const [mount3d, setMount3d] = useState(false);
-  const [forceStill, setForceStill] = useState(false);
-  const useStill = liteMode || reducedMotion || forceStill || !mount3d;
-
+  // Default to the crisp SVG study building map; 3D loads ONLY on capable devices when user opts in.
+  const [show3D, setShow3D] = useState(false);
+  const [offer3D, setOffer3D] = useState(false);
   useEffect(() => {
-    if (shouldStartWithStillImage(liteMode, reducedMotion)) {
-      setMount3d(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setMount3d(true), 120);
-    return () => window.clearTimeout(timer);
+    setOffer3D(canOffer3D(liteMode, reducedMotion));
   }, [liteMode, reducedMotion]);
 
-  const handleFallbackToStill = useCallback(() => {
-    setForceStill(true);
-    setMount3d(false);
-  }, []);
-
-  // Real today's Word for the 3D desk calendar texture
-  const todayWord = useMemo(
-    () => getIllustratedWordForDate(today, settings.hiddenWordIds || []),
-    [today, settings.hiddenWordIds],
-  );
-
-  // Saved real progress summary
+  // Real saved progress summary (no invented scores or mock counts)
   const topicsPractised = useMemo(
     () => grammarProgress.filter((g) => g.attemptCount > 0 || g.fixedCount > 0).length,
     [grammarProgress],
   );
   const currentStreak = Math.max(user?.streak || 0, wordStreak || 0);
 
-  // Section 2: Sample Interview question (voice requested ONLY when user clicks)
-  const sampleQuestions = useMemo(
-    () => (ENGLISH_INTERVIEW_BANKS[level] || ENGLISH_INTERVIEW_BANKS.college).slice(0, 8),
-    [level],
-  );
+  // Sample interview warm-up (voice requested ONLY when user clicks)
   const [sampleIdx, setSampleIdx] = useState(0);
-  const sampleQ = sampleQuestions[sampleIdx] || sampleQuestions[0];
+  const sampleQ = LIGHT_WARMUP_QUESTIONS[sampleIdx] || LIGHT_WARMUP_QUESTIONS[0];
   const [sampleAnswer, setSampleAnswer] = useState('');
   const [sampleResult, setSampleResult] = useState<{ status: string; note: string } | null>(null);
   const [listening, setListening] = useState(false);
   const [micNote, setMicNote] = useState<string | null>(null);
   const [openingInterview, setOpeningInterview] = useState(false);
   const mountedRef = useRef(true);
+
+  // Optional 3-question check loads offlineQuizBank dynamically ONLY when clicked
+  const [quickQuizItems, setQuickQuizItems] = useState<
+    Array<{ id: string; prompt: string; options: string[]; correctIndex: number; explanation: string }>
+  | null>(null);
+  const [quizLoading, setQuizLoading] = useState(false);
+  const [quizError, setQuizError] = useState<string | null>(null);
+  const [quizSeed, setQuizSeed] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
 
   useEffect(() => {
     mountedRef.current = true;
@@ -173,6 +156,31 @@ export function HomePage() {
       SpeechService.stopListening();
     };
   }, []);
+
+  const loadQuickQuiz = async (nextSeed: number) => {
+    setQuizLoading(true);
+    setQuizError(null);
+    try {
+      const mod = await import('@/src/constants/offlineQuizBank');
+      const level = user?.level || 'college';
+      const built = mod.buildDailyQuiz(level, today, {
+        size: 3,
+        attemptNumber: nextSeed + 1,
+        freshSeed: `home_${level}_${today}_${nextSeed}`,
+      });
+      if (mountedRef.current) {
+        setQuickQuizItems(built.questions);
+        setAnswers({});
+        setQuizSeed(nextSeed);
+      }
+    } catch {
+      if (mountedRef.current) {
+        setQuizError('Could not load the quick check right now. You can open full lessons instead.');
+      }
+    } finally {
+      if (mountedRef.current) setQuizLoading(false);
+    }
+  };
 
   const handleSampleMic = () => {
     if (listening) {
@@ -206,64 +214,50 @@ export function HomePage() {
     else setMicNote('Could not start microphone. Please type your answer below.');
   };
 
-  // Section 3: 3-question Learning challenge from checked local quiz bank
-  const [challengeSeed, setChallengeSeed] = useState(0);
-  const challengeQuiz = useMemo(
-    () =>
-      buildDailyQuiz(level, today, {
-        size: 3,
-        attemptNumber: challengeSeed + 1,
-        freshSeed: `home_${level}_${today}_${challengeSeed}`,
-      }),
-    [level, today, challengeSeed],
-  );
-  const [answers, setAnswers] = useState<Record<string, number>>({});
-  const answeredCount = challengeQuiz.questions.filter((q) => answers[q.id] !== undefined).length;
-  const correctCount = challengeQuiz.questions.filter(
-    (q) => answers[q.id] === q.correctIndex,
-  ).length;
-
-  // Section 4: Real-Life Talk scenario picker
-  const featuredScenarios = useMemo(() => REAL_LIFE_SCENARIOS.slice(0, 6), []);
+  const openInterview = useCallback(() => {
+    if (openingInterview) return;
+    setOpeningInterview(true);
+    setWorldMode('interview');
+    setInterviewStartPhase('setup');
+    setRoute('interview');
+  }, [openingInterview, setInterviewStartPhase, setRoute, setWorldMode]);
 
   const openScenario = (scenarioId: string) => {
     try {
-      window.sessionStorage.setItem(REAL_LIFE_SCENARIO_HANDOFF_KEY, scenarioId);
+      window.sessionStorage.setItem(HANDOFF_KEY, scenarioId);
     } catch {
-      // sessionStorage may be blocked in private iframes
+      // ignore blocked storage
     }
     setWorldMode('talk');
     setInterviewStartPhase('reallife');
     setRoute('interview');
   };
 
-  const openInterview = () => {
-    if (openingInterview) return;
-    setOpeningInterview(true);
-    setWorldMode('interview');
-    setInterviewStartPhase('setup');
-    setRoute('interview');
-  };
-
-  const handle3dTarget = useCallback(
-    (target: StudyHotspotId) => {
-      if (target === 'interview') {
+  const handleRoomSelect = useCallback(
+    (room: BuildingRoomId | StudyHotspotId) => {
+      if (room === 'interview') {
         openInterview();
-      } else if (target === 'learn') {
+      } else if (room === 'learn') {
         setWorldMode('vocab');
         setRoute('learn');
-      } else if (target === 'talk') {
+      } else if (room === 'talk') {
         setWorldMode('talk');
         setInterviewStartPhase('reallife');
         setRoute('interview');
-      } else if (target === 'cinema') {
+      } else if (room === 'cinema') {
         setRoute('scene-typing');
-      } else if (target === 'word') {
-        document.getElementById('home-word-of-the-day')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+      } else if (room === 'tamil') {
+        setWorldMode('tamil');
+        setRoute('tamil-zone');
+      } else if (room === 'progress') {
+        setRoute('progress');
+      } else if (room === 'word') {
+        document.getElementById('home-word-of-the-day')?.scrollIntoView({
+          behavior: reducedMotion || liteMode ? 'auto' : 'smooth',
+        });
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [reducedMotion],
+    [liteMode, openInterview, reducedMotion, setInterviewStartPhase, setRoute, setWorldMode],
   );
 
   const directoryItems: Array<{
@@ -282,45 +276,35 @@ export function HomePage() {
     },
     {
       title: 'Real-Life Talk',
-      description: '20 everyday conversation scenes with difficulty levels and practical tasks.',
+      description: 'Everyday conversation scenes with levels, branching routes, and slow audio.',
       actionLabel: 'Choose a scenario',
       Icon: MessageSquare,
-      onOpen: () => {
-        setWorldMode('talk');
-        setInterviewStartPhase('reallife');
-        setRoute('interview');
-      },
+      onOpen: () => handleRoomSelect('talk'),
     },
     {
-      title: 'Living English & Lessons',
-      description: 'Interactive sentence experiments and 24 structured lessons with unlimited review.',
+      title: 'Learning & Living English',
+      description: 'Visual bookshelf, 24 structured lessons, and interactive sentence builder.',
       actionLabel: 'Open learning',
       Icon: BookOpen,
-      onOpen: () => {
-        setWorldMode('vocab');
-        setRoute('learn');
-      },
+      onOpen: () => handleRoomSelect('learn'),
     },
     {
-      title: 'Learn English Through Tamil',
-      description: 'Clear Tamil explanations, sentence patterns, and everyday pronunciation support.',
+      title: 'Tamil Zone',
+      description: 'Tamil-to-English word order practice, everyday phrases, and Tanglish help.',
       actionLabel: 'Open Tamil zone',
       Icon: Languages,
-      onOpen: () => {
-        setWorldMode('tamil');
-        setRoute('tamil-zone');
-      },
+      onOpen: () => handleRoomSelect('tamil'),
     },
     {
-      title: 'Movie Cinema Practice',
-      description: 'Subtitles, replay, slow playback, shadowing, and saved dialogue phrases.',
+      title: 'Cinema Practice',
+      description: 'Subtitles, phrase strip, slow replay, shadowing, and video quality choice.',
       actionLabel: 'Open cinema',
       Icon: Clapperboard,
-      onOpen: () => setRoute('scene-typing'),
+      onOpen: () => handleRoomSelect('cinema'),
     },
     {
       title: 'Daily Practice & Word Bank',
-      description: 'Full Word of the Day archive, saved vocabulary list, and mixed local drills.',
+      description: 'Full Word of the Day calendar, saved vocabulary, and local review drills.',
       actionLabel: 'Open practice',
       Icon: CalendarDays,
       onOpen: () => setRoute('practice'),
@@ -333,34 +317,41 @@ export function HomePage() {
       onOpen: () => setRoute('grammar-fix'),
     },
     {
-      title: 'Progress & Teacher Report',
-      description: 'Saved streaks, weak areas, recommended next steps, and printable summary.',
+      title: 'Progress & Reports',
+      description: 'Skill map from real saved work, weekly goal, and shareable teacher summary.',
       actionLabel: 'View progress',
       Icon: LineChart,
       onOpen: () => setRoute('progress'),
     },
     {
-      title: 'Profile & Settings',
-      description: 'Level preference, Lite mode, theme switch, and saved account details.',
+      title: 'Profile & Offline Packs',
+      description: 'Level preference, Lite mode, theme switch, and downloadable offline packs.',
       actionLabel: 'Open settings',
       Icon: Settings,
       onOpen: () => setRoute('profile'),
     },
   ];
 
+  const answeredCount = quickQuizItems
+    ? quickQuizItems.filter((q) => answers[q.id] !== undefined).length
+    : 0;
+  const correctCount = quickQuizItems
+    ? quickQuizItems.filter((q) => answers[q.id] === q.correctIndex).length
+    : 0;
+
   return (
-    <div className="space-y-12 sm:space-y-16">
-      {/* 1. OPENING — Heading, one sentence, Start mock interview button, interactive study room, next section peeking into view */}
+    <div className="space-y-10 sm:space-y-14">
+      {/* 1. OPENING — Readable text and main actions first, beside the illustrated study building */}
       <section aria-labelledby="home-opening-title" className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
         <div className="lg:col-span-5 space-y-5">
           <h1
             id="home-opening-title"
-            className="font-display font-bold text-[clamp(1.75rem,4.5vw,3rem)] leading-[1.1] text-[var(--nb-ink)]"
+            className="font-display font-bold text-[clamp(1.75rem,4.2vw,2.9rem)] leading-[1.08] text-[var(--nb-ink)]"
           >
             Practise clear English for interviews and daily life
           </h1>
-          <p className="text-[clamp(1rem,1.4vw,1.125rem)] text-[var(--nb-ink-soft)] leading-relaxed max-w-xl">
-            Build calm, accurate speaking habits through structured interviews, interactive lessons, real-life dialogues, and Tamil explanations.
+          <p className="text-[clamp(1rem,1.35vw,1.1rem)] text-[var(--nb-ink-soft)] leading-relaxed max-w-xl">
+            A day of speaking: step from your study desk into lessons, real-life conversations, cinema phrases, Tamil word order, and mock interviews.
           </p>
 
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
@@ -371,19 +362,12 @@ export function HomePage() {
               disabled={openingInterview}
               className="w-full sm:w-auto min-h-[52px] px-6 btn-primary text-base font-bold inline-flex items-center justify-center gap-2.5"
             >
-              {openingInterview ? (
-                <Loader2 className="w-5 h-5 animate-spin shrink-0" />
-              ) : (
-                <Mic className="w-5 h-5 shrink-0" />
-              )}
+              <Mic className="w-5 h-5 shrink-0" />
               <span>{openingInterview ? 'Opening interview…' : 'Start mock interview'}</span>
             </button>
             <button
               type="button"
-              onClick={() => {
-                setWorldMode('vocab');
-                setRoute('learn');
-              }}
+              onClick={() => handleRoomSelect('learn')}
               className="w-full sm:w-auto min-h-[52px] px-5 btn-secondary text-base font-bold inline-flex items-center justify-center gap-2"
             >
               <span>Start a lesson</span>
@@ -391,8 +375,8 @@ export function HomePage() {
             </button>
           </div>
 
-          {/* Saved real progress & daily streak (from store only) */}
-          <dl className="grid grid-cols-3 gap-2.5 pt-2 max-w-md">
+          {/* Real saved counts only */}
+          <dl className="grid grid-cols-3 gap-2.5 pt-1 max-w-md">
             <div className="nb-surface border border-[var(--hd-rule)] px-3 py-2.5">
               <dt className="text-xs font-semibold text-[var(--nb-ink-soft)]">Streak</dt>
               <dd className="font-display font-bold text-xl font-mono-num text-[var(--nb-ink)]">
@@ -414,62 +398,74 @@ export function HomePage() {
           </dl>
         </div>
 
-        {/* Interactive 3D Study Room + accessible standard navigation buttons */}
+        {/* Illustrated study building map + matching labelled controls */}
         <div className="lg:col-span-7 space-y-2.5">
-          <div className="relative w-full h-[260px] sm:h-[340px] lg:h-[380px] rounded-[4px] overflow-hidden border border-[var(--hd-rule)] bg-[var(--nb-paper-muted)]">
-            {useStill ? (
-              <img
-                src={studyRoomStill}
-                alt="Study desk prepared with notebook, book, and chairs"
-                className="w-full h-full object-cover"
-              />
-            ) : (
+          {show3D && offer3D ? (
+            <div className="relative w-full h-[260px] sm:h-[340px] lg:h-[380px] rounded-[6px] overflow-hidden border border-[var(--hd-rule)] bg-[var(--nb-paper-muted)]">
               <Suspense
                 fallback={
-                  <img
-                    src={studyRoomStill}
-                    alt="Study desk prepared with notebook, book, and chairs"
-                    className="w-full h-full object-cover"
+                  <StudyBuildingMap
+                    completedLessons={topicsPractised}
+                    reportsCount={reports.length}
+                    onSelectRoom={handleRoomSelect}
                   />
                 }
               >
                 <LazyStudyRoomCanvas
                   darkMode={isDark}
                   reducedMotion={reducedMotion}
-                  wordText={todayWord.word}
-                  wordMeaning={todayWord.meaning}
-                  onSelectTarget={handle3dTarget}
-                  onFallbackToStill={handleFallbackToStill}
+                  wordText="Speak"
+                  wordMeaning="Clear everyday English"
+                  onSelectTarget={handleRoomSelect}
+                  onFallbackToStill={() => setShow3D(false)}
                 />
               </Suspense>
-            )}
-          </div>
+            </div>
+          ) : (
+            <StudyBuildingMap
+              completedLessons={topicsPractised}
+              reportsCount={reports.length}
+              onSelectRoom={handleRoomSelect}
+            />
+          )}
 
-          <div className="flex flex-wrap gap-2" aria-label="Study room shortcuts">
+          <div className="flex flex-wrap gap-2" aria-label="Study building room controls">
             {(
               [
-                ['interview', 'Desk: Interview'],
-                ['learn', 'Book: Learning'],
-                ['talk', 'Chairs: Real-Life Talk'],
-                ['cinema', 'Screen: Cinema'],
-                ['word', 'Calendar: Word of the Day'],
+                ['interview', 'Interview'],
+                ['learn', 'Learning'],
+                ['talk', 'Real-Life Talk'],
+                ['cinema', 'Cinema'],
+                ['tamil', 'Tamil Room'],
+                ['progress', 'Progress'],
+                ['word', 'Word of the Day'],
               ] as const
             ).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
-                onClick={() => handle3dTarget(id)}
-                className="min-h-[48px] px-3.5 btn-secondary text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
+                onClick={() => handleRoomSelect(id)}
+                className="min-h-[44px] px-3.5 btn-secondary text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
               >
                 <span>{label}</span>
                 <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </button>
             ))}
+
+            {offer3D && (
+              <button
+                type="button"
+                onClick={() => setShow3D((v) => !v)}
+                className="min-h-[44px] px-3.5 rounded-[8px] border border-[var(--hd-rule)] bg-[var(--nb-paper-card)] text-xs sm:text-sm font-bold text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)] cursor-pointer"
+              >
+                {show3D ? 'Show building map' : 'Open 3D view'}
+              </button>
+            )}
           </div>
         </div>
       </section>
 
-      {/* 2. INTERVIEW PRACTICE — One sample question answered by voice or typing */}
+      {/* 2. INTERVIEW PRACTICE — Lightweight warm-up question */}
       <section aria-labelledby="home-interview-title" className="nb-surface border border-[var(--hd-rule)] p-5 sm:p-7 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
@@ -477,13 +473,13 @@ export function HomePage() {
               Interview practice
             </h2>
             <p className="text-sm sm:text-base text-[var(--nb-ink-soft)]">
-              Try one question here by typing or clicking the microphone when ready
+              Warm up with one question by typing or speaking when ready
             </p>
           </div>
           <button
             type="button"
             onClick={() => {
-              setSampleIdx((i) => (i + 1) % sampleQuestions.length);
+              setSampleIdx((i) => (i + 1) % LIGHT_WARMUP_QUESTIONS.length);
               setSampleAnswer('');
               setSampleResult(null);
             }}
@@ -494,7 +490,7 @@ export function HomePage() {
           </button>
         </div>
 
-        <div className="rounded-[4px] bg-[var(--nb-paper)] border border-[var(--hd-rule)] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-[6px] bg-[var(--nb-paper)] border border-[var(--hd-rule)] p-4 flex flex-wrap items-center justify-between gap-3">
           <p className="font-display font-bold text-lg sm:text-xl text-[var(--nb-ink)]">
             {sampleQ.question}
           </p>
@@ -520,8 +516,8 @@ export function HomePage() {
               setSampleAnswer(e.target.value);
               if (sampleResult) setSampleResult(null);
             }}
-            placeholder="Write a two- or three-sentence answer, or use the microphone button below."
-            className="w-full rounded-[4px] border border-[var(--hd-rule)] bg-[var(--nb-paper)] px-4 py-3 text-base text-[var(--nb-ink)] placeholder:text-[var(--nb-ink-soft)]/70"
+            placeholder="Write two or three clear sentences, or tap Answer by voice."
+            className="w-full rounded-[6px] border border-[var(--hd-rule)] bg-[var(--nb-paper)] px-4 py-3 text-base text-[var(--nb-ink)] placeholder:text-[var(--nb-ink-soft)]/70"
           />
 
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
@@ -560,7 +556,7 @@ export function HomePage() {
           {sampleResult && (
             <div
               role="status"
-              className="rounded-[4px] bg-[var(--nb-paper-muted)] border border-[var(--hd-rule)] px-4 py-3 text-sm space-y-1"
+              className="rounded-[6px] bg-[var(--nb-paper-muted)] border border-[var(--hd-rule)] px-4 py-3 text-sm space-y-1"
             >
               <p className="font-bold text-[var(--nb-ink)]">{sampleResult.status}</p>
               <p className="text-[var(--nb-ink-soft)]">{sampleResult.note}</p>
@@ -572,118 +568,128 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 3. LEARNING — 3-question challenge, lessons, and the Tamil zone */}
-      <section aria-labelledby="home-learning-title" className="space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* 3. LEARNING — On-demand 3-question check so home loads cleanly on slow phones */}
+      <section aria-labelledby="home-learning-title" className="nb-surface border border-[var(--hd-rule)] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <h2 id="home-learning-title" className="font-display font-bold text-2xl sm:text-3xl text-[var(--nb-ink)]">
               Learning
             </h2>
             <p className="text-sm sm:text-base text-[var(--nb-ink-soft)]">
-              Complete a quick three-question check, open full lessons, or study through Tamil
+              Load a quick three-question check, browse the lesson bookshelf, or study through Tamil
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 w-full sm:w-auto">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => {
-                setWorldMode('vocab');
-                setRoute('learn');
-              }}
-              className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
+              onClick={() => handleRoomSelect('learn')}
+              className="min-h-[48px] px-4 btn-secondary text-sm font-bold inline-flex items-center gap-1.5"
             >
-              <span>Start a lesson</span>
-              <ArrowRight className="w-4 h-4 shrink-0" />
+              <span>Open bookshelf</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={() => {
-                setWorldMode('tamil');
-                setRoute('tamil-zone');
-              }}
-              className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
+              onClick={() => handleRoomSelect('tamil')}
+              className="min-h-[48px] px-4 btn-secondary text-sm font-bold inline-flex items-center gap-1.5"
             >
-              <span>Open Tamil zone</span>
-              <ArrowRight className="w-4 h-4 shrink-0" />
+              <span>Tamil zone</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="nb-surface border border-[var(--hd-rule)] p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display font-bold text-lg text-[var(--nb-ink)]">
-              Three-question challenge
-            </h3>
-            <div className="flex items-center gap-3">
-              {answeredCount > 0 && (
-                <span className="text-sm font-mono-num font-bold text-[var(--nb-ink)]">
-                  Score: {correctCount} / {challengeQuiz.questions.length}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setChallengeSeed((s) => s + 1);
-                  setAnswers({});
-                }}
-                className="min-h-[48px] px-4 btn-secondary text-sm font-bold inline-flex items-center gap-1.5"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>New questions</span>
-              </button>
+        {!quickQuizItems ? (
+          <div className="rounded-[6px] bg-[var(--nb-paper)] border border-[var(--hd-rule)] p-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-[var(--nb-ink-soft)]">
+              Quick check loads on demand to save mobile data on slow networks.
+            </p>
+            <button
+              type="button"
+              disabled={quizLoading}
+              onClick={() => void loadQuickQuiz(quizSeed)}
+              className="min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center gap-2"
+            >
+              <span>{quizLoading ? 'Loading questions…' : 'Start 3-question check'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-bold text-[var(--nb-ink)]">
+                Three-question check
+              </span>
+              <div className="flex items-center gap-3">
+                {answeredCount > 0 && (
+                  <span className="text-sm font-mono-num font-bold text-[var(--nb-ink)]">
+                    Score: {correctCount} / {quickQuizItems.length}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={quizLoading}
+                  onClick={() => void loadQuickQuiz(quizSeed + 1)}
+                  className="min-h-[44px] px-3.5 btn-secondary text-sm font-bold inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>New questions</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {quickQuizItems.map((q) => {
+                const picked = answers[q.id];
+                const isDone = picked !== undefined;
+                return (
+                  <div
+                    key={q.id}
+                    className="rounded-[6px] bg-[var(--nb-paper)] border border-[var(--hd-rule)] p-4 flex flex-col gap-3"
+                  >
+                    <p className="font-bold text-sm sm:text-base text-[var(--nb-ink)] leading-snug">
+                      {q.prompt}
+                    </p>
+                    <div className="space-y-2 mt-auto">
+                      {q.options.map((opt, oi) => {
+                        const chosen = picked === oi;
+                        const isRight = oi === q.correctIndex;
+                        return (
+                          <button
+                            key={oi}
+                            type="button"
+                            disabled={isDone}
+                            onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: oi }))}
+                            className={`w-full min-h-[44px] px-3 py-2 text-left text-sm font-semibold rounded-[6px] border transition-colors cursor-pointer ${
+                              isDone
+                                ? isRight
+                                  ? 'bg-[#2F6B4F] text-[#F6F0E4] border-[#2F6B4F]'
+                                  : chosen
+                                    ? 'bg-[#C83A28] text-[#F6F0E4] border-[#C83A28]'
+                                    : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink-soft)] border-[var(--hd-rule)]'
+                                : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink)] border-[var(--hd-rule)] hover:border-[#1D4ED8]'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {isDone && (
+                      <p className="text-xs text-[var(--nb-ink-soft)] leading-relaxed border-t border-[var(--hd-rule)] pt-2">
+                        {q.explanation}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {challengeQuiz.questions.map((q) => {
-              const picked = answers[q.id];
-              const isDone = picked !== undefined;
-              return (
-                <div
-                  key={q.id}
-                  className="rounded-[4px] bg-[var(--nb-paper)] border border-[var(--hd-rule)] p-4 flex flex-col gap-3"
-                >
-                  <p className="font-bold text-sm sm:text-base text-[var(--nb-ink)] leading-snug">
-                    {q.prompt}
-                  </p>
-                  <div className="space-y-2 mt-auto">
-                    {q.options.map((opt, oi) => {
-                      const chosen = picked === oi;
-                      const isRight = oi === q.correctIndex;
-                      return (
-                        <button
-                          key={oi}
-                          type="button"
-                          disabled={isDone}
-                          onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: oi }))}
-                          className={`w-full min-h-[40px] px-3 py-2 text-left text-sm font-semibold rounded-[4px] border transition-colors cursor-pointer ${
-                            isDone
-                              ? isRight
-                                ? 'bg-[#2F6B4F] text-[#F6F0E4] border-[#2F6B4F]'
-                                : chosen
-                                  ? 'bg-[#D9432F] text-[#F6F0E4] border-[#D9432F]'
-                                  : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink-soft)] border-[var(--hd-rule)]'
-                              : 'bg-[var(--nb-paper-card)] text-[var(--nb-ink)] border-[var(--hd-rule)] hover:border-[#3D7EA6]'
-                          }`}
-                        >
-                          {opt}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {isDone && (
-                    <p className="text-xs text-[var(--nb-ink-soft)] leading-relaxed border-t border-[var(--hd-rule)] pt-2">
-                      {q.explanation}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        )}
+        {quizError && <p className="text-sm text-[#C83A28] font-semibold">{quizError}</p>}
       </section>
 
-      {/* 4. REAL-LIFE TALK — Choose a scenario */}
+      {/* 4. REAL-LIFE TALK — Lightweight preview cards */}
       <section aria-labelledby="home-talk-title" className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1">
@@ -691,16 +697,12 @@ export function HomePage() {
               Real-Life Talk
             </h2>
             <p className="text-sm sm:text-base text-[var(--nb-ink-soft)]">
-              Choose an everyday situation to practise natural English with no locked levels
+              Illustrated everyday scenes with branching conversations, role swap, and slow audio
             </p>
           </div>
           <button
             type="button"
-            onClick={() => {
-              setWorldMode('talk');
-              setInterviewStartPhase('reallife');
-              setRoute('interview');
-            }}
+            onClick={() => handleRoomSelect('talk')}
             className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
           >
             <span>Choose a scenario</span>
@@ -709,88 +711,104 @@ export function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {featuredScenarios.map((sc) => (
+          {FEATURED_SCENES.map((sc) => (
             <button
               key={sc.id}
               type="button"
               onClick={() => openScenario(sc.id)}
-              className="nb-surface border border-[var(--hd-rule)] hover:border-[#3D7EA6] p-4 text-left flex flex-col gap-2 cursor-pointer transition-colors"
+              className="nb-surface border border-[var(--hd-rule)] hover:border-[#1D4ED8] p-4 text-left flex flex-col gap-2 cursor-pointer transition-colors"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display font-bold text-lg text-[var(--nb-ink)]">
                   {sc.title}
                 </h3>
-                <span className="text-xs font-bold text-[#2F6485] dark:text-[#7FB6D9]">
-                  {sc.difficulty || 'Easy'}
+                <span className="text-xs font-bold font-mono-num text-[var(--nb-ink-soft)]">
+                  {sc.level}
                 </span>
               </div>
               <p className="text-sm text-[var(--nb-ink-soft)] leading-relaxed flex-1">
                 {sc.subtitle}
               </p>
-              <span className="text-sm font-bold text-[#D9432F] dark:text-[#EC6956] inline-flex items-center gap-1">
-                Start scene <ArrowRight className="w-3.5 h-3.5" />
+              <span className="text-sm font-bold text-[#C83A28] dark:text-[#EC6956] inline-flex items-center gap-1">
+                Open scene <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </button>
           ))}
         </div>
       </section>
 
-      {/* 5. CINEMA — Calm preview of the existing feature */}
+      {/* 5. CINEMA — Screening room frame preview */}
       <section aria-labelledby="home-cinema-title" className="nb-surface border border-[var(--hd-rule)] p-5 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         <div className="lg:col-span-7 space-y-3">
           <h2 id="home-cinema-title" className="font-display font-bold text-2xl sm:text-3xl text-[var(--nb-ink)]">
             Cinema
           </h2>
           <p className="text-base text-[var(--nb-ink-soft)] leading-relaxed">
-            Practise listening and typing real dialogue lines with subtitles, slow 0.75× playback, instant replay, shadowing drills, and saved phrases from your sessions.
+            Follow dialogue with subtitles, a quick phrase strip under the video, line repeat, shadowing, and a Low data quality switch.
           </p>
-          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setRoute('scene-typing')}
-              className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
-            >
-              <span>Open Cinema</span>
-              <ArrowRight className="w-4 h-4 shrink-0" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => handleRoomSelect('cinema')}
+            className="w-full sm:w-auto min-h-[48px] px-5 btn-secondary text-sm font-bold inline-flex items-center justify-center gap-2"
+          >
+            <span>Open Cinema</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
+          </button>
         </div>
-        <div className="lg:col-span-5 rounded-[4px] bg-[#1C1B19] text-[#F6F0E4] p-5 border border-[var(--hd-rule)] space-y-3">
-          <p className="text-xs font-bold text-[#7FB6D9]">Dialogue practice preview</p>
+        <div className="lg:col-span-5 rounded-[6px] bg-[#16243E] text-[#F6F0E4] p-5 border border-[var(--hd-rule)] space-y-3">
+          <p className="text-xs font-bold font-mono-num text-[#F2DFB6]">SCREENING ROOM</p>
           <p className="font-display font-bold text-lg leading-snug">
             “Could you repeat that slowly, please?”
           </p>
-          <div className="flex flex-wrap gap-2 text-xs font-semibold text-[#C9C0AE]">
-            <span className="px-2.5 py-1 rounded-[4px] bg-[#2D2A25]">Subtitles</span>
-            <span className="px-2.5 py-1 rounded-[4px] bg-[#2D2A25]">0.75× slow replay</span>
-            <span className="px-2.5 py-1 rounded-[4px] bg-[#2D2A25]">Saved phrases</span>
+          <div className="flex flex-wrap gap-2 text-xs font-semibold text-[#E8DFCE]">
+            <span className="px-2.5 py-1 rounded-[4px] border border-[#3B527A]">Subtitles</span>
+            <span className="px-2.5 py-1 rounded-[4px] border border-[#3B527A]">Line repeat</span>
+            <span className="px-2.5 py-1 rounded-[4px] border border-[#3B527A]">Low data mode</span>
           </div>
         </div>
       </section>
 
-      {/* 6. WORD OF THE DAY — Meaning, Tamil meaning, example, pronunciation */}
+      {/* 6. WORD OF THE DAY — Lazy-loaded turning calendar page */}
       <div id="home-word-of-the-day">
-        <WordOfTheDayCard compact />
+        <Suspense
+          fallback={
+            <section className="nb-surface border border-[var(--hd-rule)] p-5 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display font-bold text-xl text-[var(--nb-ink)]">Word of the Day</h2>
+                <p className="text-sm text-[var(--nb-ink-soft)]">Loading today’s calendar page…</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRoute('practice')}
+                className="min-h-[48px] px-4 btn-secondary text-sm font-bold"
+              >
+                Open Word Bank
+              </button>
+            </section>
+          }
+        >
+          <LazyWordOfTheDayCard compact />
+        </Suspense>
         <p className="mt-2 text-xs text-[var(--nb-ink-soft)]">
           Learned so far: <span className="font-mono-num font-bold text-[var(--nb-ink)]">{learnedWords.length}</span> words ·{' '}
           <button
             type="button"
             onClick={() => setRoute('practice')}
-            className="font-bold text-[#2F6485] dark:text-[#7FB6D9] underline underline-offset-2 cursor-pointer"
+            className="font-bold text-[#1D4ED8] dark:text-[#7FB6D9] underline underline-offset-2 cursor-pointer"
           >
-            Open saved words and quiz
+            Open saved words and archive
           </button>
         </p>
       </div>
 
-      {/* 7. EVERYTHING IN HILO DUDE — Complete feature directory */}
+      {/* 7. EVERYTHING IN HILO DUDE */}
       <section aria-labelledby="home-directory-title" className="space-y-5">
         <div className="space-y-1">
           <h2 id="home-directory-title" className="font-display font-bold text-2xl sm:text-3xl text-[var(--nb-ink)]">
             Everything in HILO DUDE
           </h2>
           <p className="text-sm sm:text-base text-[var(--nb-ink-soft)]">
-            Direct access to every learning tool in your account
+            Direct access to every room and offline setting
           </p>
         </div>
 
@@ -800,7 +818,7 @@ export function HomePage() {
               key={title}
               type="button"
               onClick={onOpen}
-              className="nb-surface border border-[var(--hd-rule)] hover:border-[#3D7EA6] p-4 text-left flex flex-col gap-2 cursor-pointer transition-colors"
+              className="nb-surface border border-[var(--hd-rule)] hover:border-[#1D4ED8] p-4 text-left flex flex-col gap-2 cursor-pointer transition-colors"
             >
               <div className="flex items-center gap-2.5">
                 <span className="w-8 h-8 rounded-[4px] bg-[var(--nb-paper-muted)] text-[var(--nb-ink)] flex items-center justify-center shrink-0">
@@ -813,7 +831,7 @@ export function HomePage() {
               <p className="text-sm text-[var(--nb-ink-soft)] leading-relaxed flex-1">
                 {description}
               </p>
-              <span className="text-sm font-bold text-[#2F6485] dark:text-[#7FB6D9] inline-flex items-center gap-1">
+              <span className="text-sm font-bold text-[#1D4ED8] dark:text-[#7FB6D9] inline-flex items-center gap-1">
                 {actionLabel} <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </button>

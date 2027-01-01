@@ -25,6 +25,7 @@ import {
 } from '@/src/constants/progression';
 import { INSTITUTE_GOALS, LEVEL_META } from '@/src/constants/config';
 import { BuddyAvatar } from '@/src/components/Avatar/BuddyAvatar';
+import { OfflinePacksPanel } from '@/src/components/Common/OfflinePacksPanel';
 import { BuddyCarousel } from '@/src/components/Avatar/BuddyCarousel';
 import { BadgeArtwork } from '@/src/components/Badges/BadgeArtwork';
 import { RankEmblem } from '@/src/components/Progression/RankEmblem';
@@ -594,6 +595,9 @@ export function ProfilePage() {
           })}
         </div>
       </section>
+
+      {/* Offline packs, video quality & install app */}
+      <OfflinePacksPanel />
 
       {/* Recent Activity Feed */}
       {recentActivity.length > 0 && (
