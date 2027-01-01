@@ -1,0 +1,128 @@
+import { GENRE_PALETTES } from '../mangaStoryMeta';
+import type { MangaLessonData } from '../mangaStoryTypes';
+
+const lesson: MangaLessonData = {
+  id: 'demon-slayer',
+  series: 'Demon Slayer',
+  title: 'Steps Through the Mountain Snow',
+  scene: 'Tanjiro carries Nezuko through snow',
+  skill: 'Past continuous',
+  genre: 'winter-journey',
+  genreLabel: GENRE_PALETTES['winter-journey'].label,
+  palette: GENRE_PALETTES['winter-journey'].palette,
+  panelCount: 4,
+  intro: 'Heavy snow falls across the mountain ridge as a brother refuses to stop walking. Use past continuous ("was/were + -ing") to describe actions in progress in the past.',
+  panels: [
+    {
+      id: 'p1',
+      caption: 'Thick flakes drift between tall pines',
+      imageCue: 'Upload a snowy pine forest path',
+      shape: 'wide',
+      speaker: 'Narrator',
+      bubbleText: 'Cold snow was falling steadily across the narrow trail.',
+    },
+    {
+      id: 'p2',
+      caption: 'Careful footprints climb the steep slope',
+      imageCue: 'Upload footprints leading up a snowy hill',
+      shape: 'slant-right',
+      speaker: 'Tanjiro',
+      bubbleText: 'My legs were shaking, yet I kept breathing calmly.',
+      speedLines: true,
+    },
+    {
+      id: 'p3',
+      caption: 'A sister rests safely on her brother’s back',
+      imageCue: 'Upload a quiet winter village in the distance',
+      shape: 'slant-left',
+      speaker: 'Narrator',
+      bubbleText: 'He was carrying her toward the town while the sun was sinking.',
+    },
+    {
+      id: 'p4',
+      caption: 'Faint smoke rises from the valley chimneys',
+      imageCue: 'Upload soft golden light touching snow peaks',
+      shape: 'tall',
+      speaker: 'Tanjiro',
+      bubbleText: 'We were almost there when the evening bell began to ring.',
+    },
+  ],
+  notice: [
+    {
+      id: 'n1',
+      sentence: 'Cold snow was falling steadily across the narrow trail.',
+      highlight: 'was falling',
+      ruleTitle: 'Setting the scene with was/were + -ing',
+      explanation: 'Use "was" (for I, he, she, it) or "were" (for you, we, they) plus verb-ing to paint an ongoing background action in the past.',
+      example: 'A gentle rain was tapping against the classroom window.',
+    },
+    {
+      id: 'n2',
+      sentence: 'We were almost there when the evening bell began to ring.',
+      highlight: 'began to ring',
+      ruleTitle: 'Pairing ongoing actions with short events',
+      explanation: 'When a short action interrupts a longer one, use past continuous for the longer action and past simple for the sudden event.',
+      example: 'I was reading when the phone rang.',
+    },
+    {
+      id: 'n3',
+      sentence: 'My legs were shaking, yet I kept breathing calmly.',
+      highlight: 'were shaking',
+      ruleTitle: 'Match was or were to plural nouns',
+      explanation: '"Legs" is plural, so we use "were shaking", not "was shaking".',
+      example: 'The trees were bending in the winter breeze.',
+    },
+  ],
+  bubbleDrills: [
+    {
+      id: 'b1',
+      prompt: 'Describe the weather during the walk',
+      correctWords: ['Heavy', 'snow', 'was', 'falling', 'all', 'evening'],
+      distractors: ['were', 'fell'],
+      hint: '"Snow" is uncountable, so pair it with "was".',
+      ruleNote: 'Use was + -ing for singular or uncountable subjects.',
+    },
+    {
+      id: 'b2',
+      prompt: 'Describe the two siblings moving forward',
+      correctWords: ['They', 'were', 'hurrying', 'down', 'the', 'mountain'],
+      distractors: ['was', 'hurried'],
+      hint: '"They" needs "were" before the -ing verb.',
+      ruleNote: 'Plural subjects take were + verb-ing.',
+    },
+  ],
+  choiceDrills: [
+    {
+      id: 'c1',
+      sentenceBefore: 'While he',
+      sentenceAfter: 'down the hill, the wind suddenly calmed.',
+      options: ['was walking', 'were walking', 'walk'],
+      correctIndex: 0,
+      explanation: '"He" is singular, so use "was walking" for the action in progress.',
+    },
+    {
+      id: 'c2',
+      sentenceBefore: 'The lanterns',
+      sentenceAfter: 'along the road when they reached the village.',
+      options: ['was glowing', 'were glowing', 'glows'],
+      correctIndex: 1,
+      explanation: '"Lanterns" is plural, so use "were glowing".',
+    },
+    {
+      id: 'c3',
+      sentenceBefore: 'I was looking for shelter when I',
+      sentenceAfter: 'a small wooden cabin.',
+      options: ['was seeing', 'saw', 'seeing'],
+      correctIndex: 1,
+      explanation: 'A sudden shorter event uses past simple ("saw").',
+    },
+  ],
+  retell: {
+    prompt: 'Retell the mountain snow scene in 2 to 4 sentences using at least two past continuous verbs (was/were + -ing).',
+    targetWords: ['was', 'snow', 'walking'],
+    grammarCheck: 'ing',
+    modelAnswer: 'Snow was falling thickly as Tanjiro walked down the mountain trail. He was carrying his sister carefully through the cold wind. His hands were freezing, yet he did not stop until they saw the village lights.',
+  },
+};
+
+export default lesson;

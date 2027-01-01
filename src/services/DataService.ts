@@ -918,6 +918,21 @@ export const DataService = {
     );
   },
 
+  async saveScenePeakTime(
+    levelId: string,
+    peakTimeSec: number | null
+  ): Promise<{
+    ok: boolean;
+    peakTimeSec: number | null;
+    level: import('@/src/types/sceneTyping').SceneLevel;
+  }> {
+    return apiFetch(
+      `/api/admin/scene-levels/${encodeURIComponent(levelId)}/peak-time`,
+      { method: 'POST', body: JSON.stringify({ peakTimeSec }) },
+      true
+    );
+  },
+
   async publishAdminSceneLevel(
     levelId: string,
     published: boolean

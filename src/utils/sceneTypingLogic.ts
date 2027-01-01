@@ -10,16 +10,17 @@ import type {
 export const UNLOCK_ACCURACY_THRESHOLD = 70;
 
 export const PRAISE_WORDS = [
-  'Sharp ear!',
-  'Spot on!',
-  'Clean catch!',
-  'Smooth typing!',
-  'Right on cue!',
-  'Crisp listening!',
-  'Nailed it!',
-  'Cinema ears!',
-  'Brilliant!',
-  'Zero hesitation!',
+  'Brilliant',
+  'Superb',
+  'Nailed it',
+  'Spot on',
+  'Sharp ear',
+  'Bravo',
+  'Outstanding',
+  'Clean catch',
+  'Right on cue',
+  'Crisp listening',
+  'Smooth typing',
 ] as const;
 
 export function pickPraiseWord(combo: number, seed = 0): string {
@@ -319,13 +320,194 @@ export function sortSceneLevelsChain<T extends Pick<SceneLevel, 'title' | 'order
   });
 }
 
+const PEAK_TIMES_STORAGE_KEY = 'hilodude_cinema_peak_times_v1';
+const UNLOCKED_LEVELS_STORAGE_KEY = 'hilodude_cinema_unlocked_v1';
+
+export function readPeakTimeOverrides(): Record<string, number | null> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(PEAK_TIMES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number | null>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function readPeakTimeOverride(levelId: string): number | null | undefined {
+  const map = readPeakTimeOverrides();
+  return Object.prototype.hasOwnProperty.call(map, levelId) ? map[levelId] : undefined;
+}
+
+export function savePeakTimeOverride(levelId: string, peakTimeSec: number | null): void {
+  if (typeof window === 'undefined' || !levelId) return;
+  try {
+    const next = readPeakTimeOverrides();
+    if (peakTimeSec === null || !Number.isFinite(peakTimeSec) || peakTimeSec < 0) {
+      next[levelId] = null;
+    } else {
+      next[levelId] = Math.round(peakTimeSec * 100) / 100;
+    }
+    window.localStorage.setItem(PEAK_TIMES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getEffectivePeakTime(level: Pick<SceneLevel, 'id' | 'peakTimeSec'>): number | null {
+  const override = readPeakTimeOverride(level.id);
+  if (override !== undefined) {
+    return typeof override === 'number' && Number.isFinite(override) && override >= 0 ? override : null;
+  }
+  const serverVal = level.peakTimeSec;
+  return typeof serverVal === 'number' && Number.isFinite(serverVal) && serverVal >= 0 ? serverVal : null;
+}
+
+export function readUnlockedLevelsSet(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(UNLOCKED_LEVELS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function markLevelUnlockedLocal(levelId: string): void {
+  if (typeof window === 'undefined' || !levelId) return;
+  try {
+    const set = readUnlockedLevelsSet();
+    set.add(levelId);
+    window.localStorage.setItem(UNLOCKED_LEVELS_STORAGE_KEY, JSON.stringify(Array.from(set)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export interface PeakApplauseDecision {
+  trigger: boolean;
+  nextHasTriggered: boolean;
+}
+
+/**
+ * Pure peak-moment applause decision:
+ * - Unset/null peakTime never triggers.
+ * - Fires exactly once when playback crosses or reaches peakTimeSec.
+ * - Resets only when clip restarts/seeks back before peakTimeSec.
+ */
+export function evaluatePeakApplause(params: {
+  currentSec: number;
+  lastSec: number;
+  peakTimeSec: number | null | undefined;
+  hasTriggered: boolean;
+  restartDetected?: boolean;
+}): PeakApplauseDecision {
+  const peak = params.peakTimeSec;
+  if (typeof peak !== 'number' || !Number.isFinite(peak) || peak < 0) {
+    return { trigger: false, nextHasTriggered: false };
+  }
+  let triggered = params.hasTriggered;
+  // Reset if clip restarted or jumped significantly back before the peak
+  if (params.restartDetected || (triggered && params.currentSec < peak - 1.5 && params.lastSec >= peak - 0.5)) {
+    triggered = false;
+  }
+  if (!triggered && params.currentSec >= peak && params.currentSec <= peak + 4) {
+    return { trigger: true, nextHasTriggered: true };
+  }
+  return { trigger: false, nextHasTriggered: triggered };
+}
+
+export interface UnlockEvaluation {
+  unlocked: boolean;
+  remainingTries: number;
+  reason: 'open' | 'already_unlocked' | 'stars_unlocked' | 'attempts_unlocked' | 'need_more_tries' | 'need_star';
+  message: string;
+}
+
+/**
+ * Strict unlocking evaluation from the previous level:
+ * - Already unlocked stays open forever.
+ * - 2 or 3 stars unlocks immediately.
+ * - 1 star unlocks from the 3rd completed attempt onward.
+ * - 0 stars never unlocks.
+ */
+export function evaluateUnlockFromPrevious(params: {
+  prevTitle: string;
+  prevStars: number;
+  prevAttemptsCount: number;
+  alreadyUnlocked?: boolean;
+}): UnlockEvaluation {
+  if (params.alreadyUnlocked) {
+    return { unlocked: true, remainingTries: 0, reason: 'already_unlocked', message: '' };
+  }
+  const stars = Math.max(0, Math.min(3, Math.floor(Number(params.prevStars || 0))));
+  const attempts = Math.max(0, Math.floor(Number(params.prevAttemptsCount || 0)));
+  if (stars >= 2) {
+    return { unlocked: true, remainingTries: 0, reason: 'stars_unlocked', message: '' };
+  }
+  if (stars === 1) {
+    if (attempts >= 3) {
+      return { unlocked: true, remainingTries: 0, reason: 'attempts_unlocked', message: '' };
+    }
+    const remaining = 3 - attempts;
+    const tryWord = remaining === 1 ? 'try' : 'tries';
+    return {
+      unlocked: false,
+      remainingTries: remaining,
+      reason: 'need_more_tries',
+      message: `Complete ${params.prevTitle} with 2+ stars, or finish ${remaining} more ${tryWord} (${attempts}/3 done)`,
+    };
+  }
+  return {
+    unlocked: false,
+    remainingTries: 3,
+    reason: 'need_star',
+    message: `Earn 2+ stars on ${params.prevTitle}, or 1 star across 3 completed tries`,
+  };
+}
+
 export function getLevelLockInfo(
-  _level: SceneLevel,
-  _allLevels: SceneLevel[],
-  _progressByLevel: Record<string, SceneProgressRecord | undefined>
-): { unlocked: boolean; requiredTitle: string; message: string } {
-  // All published Cinema scenes are open for unlimited self-paced practice.
-  return { unlocked: true, requiredTitle: '', message: '' };
+  level: SceneLevel,
+  allLevels: SceneLevel[],
+  progressByLevel: Record<string, SceneProgressRecord | undefined>,
+  persistedUnlockedIds?: Set<string>
+): { unlocked: boolean; requiredTitle: string; message: string; remainingTries: number; reason: UnlockEvaluation['reason'] } {
+  const ordered = sortSceneLevelsChain(allLevels);
+  const idx = ordered.findIndex((l) => l.id === level.id);
+  if (idx <= 0) {
+    return { unlocked: true, requiredTitle: '', message: '', remainingTries: 0, reason: 'open' };
+  }
+  const selfProg = progressByLevel[level.id];
+  const localUnlocked = persistedUnlockedIds ?? readUnlockedLevelsSet();
+  const alreadyUnlocked = Boolean(selfProg?.unlocked) || localUnlocked.has(level.id);
+  if (alreadyUnlocked) {
+    return { unlocked: true, requiredTitle: '', message: '', remainingTries: 0, reason: 'already_unlocked' };
+  }
+
+  const prev = ordered[idx - 1];
+  const prevProg = progressByLevel[prev.id];
+  const prevStars = Math.max(Number(prevProg?.stars || 0), Number(prevProg?.expertStars || 0));
+  const prevAttempts = Number(prevProg?.attemptsCount || 0);
+  const result = evaluateUnlockFromPrevious({
+    prevTitle: prev.title,
+    prevStars,
+    prevAttemptsCount: prevAttempts,
+    alreadyUnlocked: false,
+  });
+
+  if (result.unlocked) {
+    return { unlocked: true, requiredTitle: '', message: '', remainingTries: 0, reason: result.reason };
+  }
+  return {
+    unlocked: false,
+    requiredTitle: prev.title,
+    message: result.message,
+    remainingTries: result.remainingTries,
+    reason: result.reason,
+  };
 }
 
 /** Single-chain unlocking across all published scenes (skips drafts). */

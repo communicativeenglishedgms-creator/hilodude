@@ -1,0 +1,128 @@
+import { GENRE_PALETTES } from '../mangaStoryMeta';
+import type { MangaLessonData } from '../mangaStoryTypes';
+
+const lesson: MangaLessonData = {
+  id: 'naruto',
+  series: 'Naruto',
+  title: 'Earned After Years of Waiting',
+  scene: 'Iruka gives Naruto a headband',
+  skill: 'Used to and now',
+  genre: 'coming-of-age',
+  genreLabel: GENRE_PALETTES['coming-of-age'].label,
+  palette: GENRE_PALETTES['coming-of-age'].palette,
+  panelCount: 4,
+  intro: 'A student who once felt overlooked finally earns his teacher’s trust. Contrast past habits with the present using "used to" and "now".',
+  panels: [
+    {
+      id: 'p1',
+      caption: 'Quiet evening after the forest test',
+      imageCue: 'Upload a calm woodland path at sunset',
+      shape: 'wide',
+      speaker: 'Iruka',
+      bubbleText: 'You used to skip lessons whenever things felt too hard.',
+    },
+    {
+      id: 'p2',
+      caption: 'A teacher reaches toward his own forehead',
+      imageCue: 'Upload a close frame showing a cloth band or ribbon',
+      shape: 'slant-left',
+      speaker: 'Iruka',
+      bubbleText: 'Now you stay steady and stand up for your friends.',
+    },
+    {
+      id: 'p3',
+      caption: 'The cloth headband changes hands',
+      imageCue: 'Upload a respectful gift-giving moment between two people',
+      shape: 'slant-right',
+      speaker: 'Naruto',
+      bubbleText: 'I used to doubt myself every single evening.',
+      speedLines: true,
+    },
+    {
+      id: 'p4',
+      caption: 'Warm smiles beneath the lantern glow',
+      imageCue: 'Upload a warm lantern-lit village evening',
+      shape: 'tall',
+      speaker: 'Naruto',
+      bubbleText: 'Now I believe I can keep moving forward.',
+    },
+  ],
+  notice: [
+    {
+      id: 'n1',
+      sentence: 'You used to skip lessons whenever things felt too hard.',
+      highlight: 'used to skip',
+      ruleTitle: 'Past habits that have ended',
+      explanation: 'Use "used to" plus the base verb for something that happened regularly in the past, or was true before, when it is different today.',
+      example: 'My brother used to walk to school, and now he rides a bicycle.',
+    },
+    {
+      id: 'n2',
+      sentence: 'Now you stay steady and stand up for your friends.',
+      highlight: 'Now you stay',
+      ruleTitle: 'Contrasting with the present',
+      explanation: 'Pair "used to" with "now" and a simple present verb to show clear growth between past and present.',
+      example: 'I used to speak very softly, and now I speak clearly.',
+    },
+    {
+      id: 'n3',
+      sentence: 'I used to doubt myself every single evening.',
+      highlight: 'used to doubt',
+      ruleTitle: 'Same form for every subject',
+      explanation: '"Used to" stays identical for I, you, he, she, we, and they. Always follow it with the base form of the verb.',
+      example: 'She used to feel shy in front of large groups.',
+    },
+  ],
+  bubbleDrills: [
+    {
+      id: 'b1',
+      prompt: 'Talk about an old habit that stopped',
+      correctWords: ['I', 'used', 'to', 'doubt', 'myself', 'often'],
+      distractors: ['using', 'doubted'],
+      hint: 'Place "used to" before the base verb "doubt".',
+      ruleNote: 'used to + base verb describes a past habit.',
+    },
+    {
+      id: 'b2',
+      prompt: 'Show the change in the present',
+      correctWords: ['Now', 'I', 'trust', 'my', 'hard', 'work'],
+      distractors: ['trusted', 'used'],
+      hint: 'Start with "Now" and use the present simple verb.',
+      ruleNote: 'Contrast "used to" with "now" + present simple.',
+    },
+  ],
+  choiceDrills: [
+    {
+      id: 'c1',
+      sentenceBefore: 'He',
+      sentenceAfter: 'alone during lunch, but now he sits with friends.',
+      options: ['used to eat', 'use to ate', 'uses to eat'],
+      correctIndex: 0,
+      explanation: 'Past habits use "used to" + base verb ("eat").',
+    },
+    {
+      id: 'c2',
+      sentenceBefore: 'She used to miss practice, yet now she',
+      sentenceAfter: 'on time every morning.',
+      options: ['arrived', 'arrives', 'used to arrive'],
+      correctIndex: 1,
+      explanation: 'Use the present simple ("arrives") after "now".',
+    },
+    {
+      id: 'c3',
+      sentenceBefore: 'Did you',
+      sentenceAfter: 'nervous before exams?',
+      options: ['used to feel', 'use to feel', 'used feeling'],
+      correctIndex: 1,
+      explanation: 'In questions after "did", drop the "-d" and write "use to feel".',
+    },
+  ],
+  retell: {
+    prompt: 'Retell the headband moment in 2 to 4 sentences comparing how Naruto used to be and how he is now.',
+    targetWords: ['used to', 'now', 'teacher'],
+    grammarCheck: 'used to',
+    modelAnswer: 'Naruto used to feel lonely and doubt his skills at school. His teacher noticed how hard he trained and gave him a headband. Now Naruto feels proud and trusts his own effort.',
+  },
+};
+
+export default lesson;

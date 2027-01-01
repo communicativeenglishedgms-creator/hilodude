@@ -35,6 +35,7 @@ export interface ServerSceneLevel {
   clipStart: number;
   clipEnd: number;
   timingOffsetSec?: number;
+  peakTimeSec?: number | null;
   provider: 'youtube' | 'html5' | 'speech';
   youtubeVideoId: string;
   videoUrl: string;
@@ -511,25 +512,59 @@ export function sortSceneLevelsChain<T extends Pick<ServerSceneLevel, 'title' | 
 /**
  * Server-side single-chain unlock check:
  * - First published scene in chain is always unlocked.
- * - Every later scene requires ALL earlier published scenes in the chain to be completed (>= threshold accuracy).
+ * - If a scene was already unlocked (prog.unlocked === true), keep it open.
+ * - Otherwise check the immediately preceding scene:
+ *   - 2 or 3 stars unlocks immediately.
+ *   - 1 star unlocks from the 3rd completed attempt onward.
+ *   - 0 stars never unlocks.
  */
 export function isLevelUnlockedInChainServer(
   level: Pick<ServerSceneLevel, 'id' | 'unlockThreshold'>,
   orderedPublishedLevels: Array<Pick<ServerSceneLevel, 'id' | 'title' | 'unlockThreshold'>>,
-  progressByLevel: Map<string, { bestAccuracy: number; expertBestAccuracy?: number }>
-): { unlocked: boolean; requiredTitle: string } {
-  const idx = orderedPublishedLevels.findIndex((l) => l.id === level.id);
-  if (idx <= 0) return { unlocked: true, requiredTitle: '' };
-  for (let i = 0; i < idx; i++) {
-    const prev = orderedPublishedLevels[i];
-    const prog = progressByLevel.get(prev.id);
-    const best = Math.max(Number(prog?.bestAccuracy || 0), Number(prog?.expertBestAccuracy || 0));
-    const threshold = Number(prev.unlockThreshold || 70);
-    if (best < threshold) {
-      return { unlocked: false, requiredTitle: prev.title };
+  progressByLevel: Map<
+    string,
+    {
+      bestAccuracy: number;
+      expertBestAccuracy?: number;
+      stars?: number;
+      expertStars?: number;
+      attemptsCount?: number;
+      unlocked?: boolean;
     }
+  >
+): { unlocked: boolean; requiredTitle: string; remainingTries: number; message: string } {
+  const idx = orderedPublishedLevels.findIndex((l) => l.id === level.id);
+  if (idx <= 0) return { unlocked: true, requiredTitle: '', remainingTries: 0, message: '' };
+
+  const selfProg = progressByLevel.get(level.id);
+  if (selfProg?.unlocked) {
+    return { unlocked: true, requiredTitle: '', remainingTries: 0, message: '' };
   }
-  return { unlocked: true, requiredTitle: '' };
+
+  const prev = orderedPublishedLevels[idx - 1];
+  const prevProg = progressByLevel.get(prev.id);
+  const stars = Math.max(Number(prevProg?.stars || 0), Number(prevProg?.expertStars || 0));
+  const attempts = Math.max(0, Math.floor(Number(prevProg?.attemptsCount || 0)));
+
+  if (stars >= 2 || (stars === 1 && attempts >= 3)) {
+    return { unlocked: true, requiredTitle: '', remainingTries: 0, message: '' };
+  }
+  if (stars === 1) {
+    const remaining = 3 - attempts;
+    const tryWord = remaining === 1 ? 'try' : 'tries';
+    return {
+      unlocked: false,
+      requiredTitle: prev.title,
+      remainingTries: remaining,
+      message: `Complete ${prev.title} with 2+ stars, or finish ${remaining} more ${tryWord} (${attempts}/3 done)`,
+    };
+  }
+  return {
+    unlocked: false,
+    requiredTitle: prev.title,
+    remainingTries: 3,
+    message: `Earn 2+ stars on ${prev.title}, or 1 star across 3 completed tries`,
+  };
 }
 
 /** Map visibility: students ONLY see published ready movie scenes (drafts hidden, Horror/16+ blocked for minors). */

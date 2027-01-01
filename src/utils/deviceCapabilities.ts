@@ -33,9 +33,14 @@ export function isLowEndDevice(): boolean {
   return isSlowNetwork();
 }
 
+export function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
 export function shouldReduceEffects(): boolean {
   if (typeof window === 'undefined') return false;
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
+  if (prefersReducedMotion()) return true;
   return isLowEndDevice();
 }
 

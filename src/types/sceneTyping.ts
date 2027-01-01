@@ -67,6 +67,8 @@ export interface SceneLevel {
   clipEnd: number;
   /** Admin global timing offset in seconds (-2.0 to +2.0) to nudge sync */
   timingOffsetSec?: number;
+  /** Optional editable peak applause timestamp in seconds (null/undefined = unset) */
+  peakTimeSec?: number | null;
   provider: SceneVideoProvider;
   /** Real YouTube 11-char ID ONLY — empty string until admin adds one */
   youtubeVideoId: string;

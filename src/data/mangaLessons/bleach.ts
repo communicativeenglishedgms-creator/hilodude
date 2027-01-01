@@ -1,0 +1,128 @@
+import { GENRE_PALETTES } from '../mangaStoryMeta';
+import type { MangaLessonData } from '../mangaStoryTypes';
+
+const lesson: MangaLessonData = {
+  id: 'bleach',
+  series: 'Bleach',
+  title: 'Borrowed Strength for One Night',
+  scene: 'Rukia gives Ichigo her power',
+  skill: 'Modals can, must and should',
+  genre: 'battle',
+  genreLabel: GENRE_PALETTES.battle.label,
+  palette: GENRE_PALETTES.battle.palette,
+  panelCount: 4,
+  intro: 'When an unexpected visitor loses her strength, a teenager steps in to protect his family. Notice how "can", "must", and "should" express ability, duty, and advice.',
+  panels: [
+    {
+      id: 'p1',
+      caption: 'Evening lanterns sway along the quiet street',
+      imageCue: 'Upload a twilight street with glowing lanterns',
+      shape: 'wide',
+      speaker: 'Rukia',
+      bubbleText: 'You can see what others miss, so you can help right now.',
+    },
+    {
+      id: 'p2',
+      caption: 'A serious warning before the transfer begins',
+      imageCue: 'Upload a bright glowing light against dark indigo sky',
+      shape: 'burst',
+      speaker: 'Rukia',
+      bubbleText: 'You must stay focused and guard the people in your home.',
+      speedLines: true,
+    },
+    {
+      id: 'p3',
+      caption: 'Calm advice for an unfamiliar duty',
+      imageCue: 'Upload a calm silhouette facing the night horizon',
+      shape: 'slant-left',
+      speaker: 'Rukia',
+      bubbleText: 'You should trust your instincts and breathe before you move.',
+    },
+    {
+      id: 'p4',
+      caption: 'Morning silence returns across the rooftops',
+      imageCue: 'Upload calm morning clouds over tiled rooftops',
+      shape: 'slant-right',
+      speaker: 'Ichigo',
+      bubbleText: 'I must return your strength soon, once everyone is safe.',
+    },
+  ],
+  notice: [
+    {
+      id: 'n1',
+      sentence: 'You can see what others miss, so you can help right now.',
+      highlight: 'can see',
+      ruleTitle: 'Can for ability',
+      explanation: 'Use "can" + base verb to say someone is able to do something. Modals never take "-s" or "to".',
+      example: 'I can explain this grammar rule in simple words.',
+    },
+    {
+      id: 'n2',
+      sentence: 'You must stay focused and guard the people in your home.',
+      highlight: 'must stay',
+      ruleTitle: 'Must for strong duty',
+      explanation: '"Must" expresses something urgent and necessary — a rule or serious responsibility you cannot skip.',
+      example: 'We must keep our promises to the team.',
+    },
+    {
+      id: 'n3',
+      sentence: 'You should trust your instincts and breathe before you move.',
+      highlight: 'should trust',
+      ruleTitle: 'Should for gentle advice',
+      explanation: '"Should" is softer than "must". Use it to give helpful advice or suggest the wise choice.',
+      example: 'You should rest for ten minutes before starting again.',
+    },
+  ],
+  bubbleDrills: [
+    {
+      id: 'b1',
+      prompt: 'Give calm advice before a hard task',
+      correctWords: ['You', 'should', 'stay', 'calm', 'and', 'listen'],
+      distractors: ['musts', 'to'],
+      hint: 'Modals go right before the base verb with no "to".',
+      ruleNote: 'Use should + base verb for wise, friendly advice.',
+    },
+    {
+      id: 'b2',
+      prompt: 'Express an urgent duty to protect others',
+      correctWords: ['We', 'must', 'protect', 'our', 'family', 'tonight'],
+      distractors: ['protected', 'can'],
+      hint: 'Which modal signals strict necessity or duty?',
+      ruleNote: 'Use must + base verb for strong obligation.',
+    },
+  ],
+  choiceDrills: [
+    {
+      id: 'c1',
+      sentenceBefore: 'If you feel tired after practice, you',
+      sentenceAfter: 'drink some water and rest.',
+      options: ['should', 'musts', 'can to'],
+      correctIndex: 0,
+      explanation: '"Should" gives gentle, helpful advice.',
+    },
+    {
+      id: 'c2',
+      sentenceBefore: 'Safety comes first, so everyone',
+      sentenceAfter: 'follow the exit signs.',
+      options: ['must', 'shoulds', 'cans'],
+      correctIndex: 0,
+      explanation: '"Must" expresses a mandatory rule or duty.',
+    },
+    {
+      id: 'c3',
+      sentenceBefore: 'With borrowed strength, he',
+      sentenceAfter: 'leap across the rooftop easily.',
+      options: ['can', 'must to', 'shoulded'],
+      correctIndex: 0,
+      explanation: '"Can" expresses ability and takes the bare base verb.',
+    },
+  ],
+  retell: {
+    prompt: 'Retell the power-sharing scene in 2 to 4 sentences using "can", "must", and "should".',
+    targetWords: ['can', 'must', 'should'],
+    grammarCheck: 'must',
+    modelAnswer: 'Rukia explains that Ichigo can see things others cannot notice. She warns that he must protect his family while borrowing her strength. She reminds him that he should stay calm and think clearly.',
+  },
+};
+
+export default lesson;

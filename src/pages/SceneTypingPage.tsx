@@ -10,9 +10,11 @@ import type {
 } from '@/src/types/sceneTyping';
 import {
   buildRuleBasedProgressCard,
+  evaluateUnlockFromPrevious,
   getLevelLockInfo,
+  markLevelUnlockedLocal,
+  readUnlockedLevelsSet,
   sortSceneLevelsChain,
-  UNLOCK_ACCURACY_THRESHOLD,
 } from '@/src/utils/sceneTypingLogic';
 import { DataService, getCachedSceneData } from '@/src/services/DataService';
 import { useAppStore } from '@/src/store/useAppStore';
@@ -105,17 +107,17 @@ export function SceneTypingPage() {
     return sortSceneLevelsChain(filtered);
   }, [isAdmin, levels]);
 
-  // Identify the single "next up" unlocked level that hasn't been cleared yet (for gentle amber glow)
+  // Identify the single "next up" unlocked level that hasn't earned 2+ stars yet
   const nextLevelId = useMemo(() => {
+    const localUnlocked = readUnlockedLevelsSet();
     for (const lvl of orderedLevels) {
       const lock = isAdmin
         ? { unlocked: true }
-        : getLevelLockInfo(lvl, orderedLevels, progressByLevel);
+        : getLevelLockInfo(lvl, orderedLevels, progressByLevel, localUnlocked);
       if (!lock.unlocked) continue;
       const prog = progressByLevel[lvl.id];
-      const best = Math.max(Number(prog?.bestAccuracy || 0), Number(prog?.expertBestAccuracy || 0));
-      const threshold = lvl.unlockThreshold || UNLOCK_ACCURACY_THRESHOLD;
-      if (best < threshold) return lvl.id;
+      const stars = Math.max(Number(prog?.stars || 0), Number(prog?.expertStars || 0));
+      if (stars < 2) return lvl.id;
     }
     return orderedLevels[0]?.id ?? null;
   }, [isAdmin, orderedLevels, progressByLevel]);
@@ -265,7 +267,20 @@ export function SceneTypingPage() {
 
         const pos = orderedLevels.findIndex((l) => l.id === activeLevel.id);
         const nextLvl = pos >= 0 ? orderedLevels[pos + 1] : undefined;
-        if (nextLvl && result.accuracy >= (activeLevel.unlockThreshold || UNLOCK_ACCURACY_THRESHOLD)) {
+        const prevProg = progressByLevel[activeLevel.id];
+        const combinedStars = Math.max(
+          Number(prevProg?.stars || 0),
+          Number(prevProg?.expertStars || 0),
+          Number(res.attempt.stars || 0)
+        );
+        const nextAttempts = Number(prevProg?.attemptsCount || 0) + 1;
+        const unlockEval = evaluateUnlockFromPrevious({
+          prevTitle: activeLevel.title,
+          prevStars: combinedStars,
+          prevAttemptsCount: nextAttempts,
+        });
+        if (nextLvl && unlockEval.unlocked) {
+          markLevelUnlockedLocal(nextLvl.id);
           setUnlockedNextTitle(nextLvl.title);
         } else {
           setUnlockedNextTitle(null);
@@ -380,6 +395,7 @@ export function SceneTypingPage() {
             autoStartIntro={autoStartIntro}
             weakLineIndices={weakLineIndices}
             initialResume={progressByLevel[activeLevel.id]}
+            isAdmin={isAdmin}
             onExit={() => {
               setMode('map');
               setActiveLevel(null);
@@ -390,6 +406,13 @@ export function SceneTypingPage() {
             }}
             onSaveResume={handleSaveResume}
             onFlagLine={handleFlagLine}
+            onSavePeakTime={async (levelId, peakTimeSec) => {
+              const res = await DataService.saveScenePeakTime(levelId, peakTimeSec);
+              if (res?.level) {
+                setLevels((prev) => prev.map((l) => (l.id === levelId ? { ...l, peakTimeSec: res.peakTimeSec } : l)));
+                setActiveLevel((prev) => (prev && prev.id === levelId ? { ...prev, peakTimeSec: res.peakTimeSec } : prev));
+              }
+            }}
             onComplete={(r) => void handleStageComplete(r)}
           />
         </SceneErrorBoundary>
@@ -403,13 +426,23 @@ export function SceneTypingPage() {
       pos >= 0 && orderedLevels[pos + 1] && orderedLevels[pos + 1].lines.length > 0
         ? orderedLevels[pos + 1]
         : undefined;
-    const threshold = activeLevel.unlockThreshold || UNLOCK_ACCURACY_THRESHOLD;
-    const prevBest = Math.max(
-      Number(progressByLevel[activeLevel.id]?.bestAccuracy || 0),
-      Number(progressByLevel[activeLevel.id]?.expertBestAccuracy || 0),
-      Number(latestAttempt.accuracy || 0)
+    const prevProg = progressByLevel[activeLevel.id];
+    const combinedStars = Math.max(
+      Number(prevProg?.stars || 0),
+      Number(prevProg?.expertStars || 0),
+      Number(latestAttempt.stars || 0)
     );
-    const canGoNext = Boolean(candidateNext && (isAdmin || prevBest >= threshold));
+    const totalAttempts = Math.max(Number(prevProg?.attemptsCount || 0), 1);
+    const nextAlreadyOpen = candidateNext
+      ? Boolean(progressByLevel[candidateNext.id]?.unlocked) || readUnlockedLevelsSet().has(candidateNext.id)
+      : false;
+    const nextEval = evaluateUnlockFromPrevious({
+      prevTitle: activeLevel.title,
+      prevStars: combinedStars,
+      prevAttemptsCount: totalAttempts,
+      alreadyUnlocked: nextAlreadyOpen,
+    });
+    const canGoNext = Boolean(candidateNext && (isAdmin || nextEval.unlocked));
 
     return (
       <div className="max-w-3xl mx-auto px-3 sm:px-4 py-6">
@@ -454,102 +487,72 @@ export function SceneTypingPage() {
   return (
     <div className="w-full min-w-0 max-w-5xl mx-auto px-2 sm:px-4 pb-16">
 
-      {/* Warm Classic Cinema Hall Shell (pure CSS + layered SVG) */}
+      {/* Flat Classic Cinema Hall Shell (no gradients or heavy glow) */}
       <section
         aria-label="Movie Cinema lobby"
-        className="relative rounded-3xl overflow-hidden border border-amber-500/35 bg-gradient-to-b from-[#2A0A0E] via-[#1B0609] to-[#110407] shadow-[0_24px_70px_rgba(0,0,0,0.6)] text-amber-50"
+        className="relative rounded-[12px] overflow-hidden border border-[#5C3A24] bg-[#1A090C] text-[#F6F0E4]"
       >
-        {/* Warm overhead chandelier ambient wash */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-52 bg-[radial-gradient(ellipse_at_top,rgba(251,191,36,0.22),transparent_68%)]"
-        />
-
-        {/* Pleated Red Velvet Curtains (left & right theater framing) */}
+        {/* Flat red velvet curtains (left & right theater framing) */}
         <svg
           aria-hidden="true"
           viewBox="0 0 160 520"
           preserveAspectRatio="none"
-          className="pointer-events-none hidden sm:block absolute left-0 top-0 h-full w-16 md:w-24 opacity-95"
+          className="pointer-events-none hidden sm:block absolute left-0 top-0 h-full w-14 md:w-20"
         >
-          <defs>
-            <linearGradient id="curtainL" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#3B0509" />
-              <stop offset="30%" stopColor="#7C111B" />
-              <stop offset="52%" stopColor="#4A070D" />
-              <stop offset="78%" stopColor="#8A1622" />
-              <stop offset="100%" stopColor="#2B0407" />
-            </linearGradient>
-          </defs>
-          <path d="M0,0 L145,0 Q118,175 78,295 Q106,405 112,520 L0,520 Z" fill="url(#curtainL)" />
-          <path d="M0,0 L145,0 Q118,175 78,295" fill="none" stroke="rgba(251,191,36,0.35)" strokeWidth="2.5" />
-          <path d="M0,286 Q56,296 86,295" fill="none" stroke="#D4A24C" strokeWidth="7" strokeLinecap="round" />
-          <circle cx="84" cy="296" r="5" fill="#FBBF24" />
+          <path d="M0,0 L145,0 Q118,175 78,295 Q106,405 112,520 L0,520 Z" fill="#57131D" />
+          <path d="M0,0 L145,0 Q118,175 78,295" fill="none" stroke="#B67812" strokeWidth="2.5" />
+          <path d="M0,286 Q56,296 86,295" fill="none" stroke="#D9931E" strokeWidth="6" strokeLinecap="round" />
+          <circle cx="84" cy="296" r="5" fill="#F2DFB6" />
         </svg>
 
         <svg
           aria-hidden="true"
           viewBox="0 0 160 520"
           preserveAspectRatio="none"
-          className="pointer-events-none hidden sm:block absolute right-0 top-0 h-full w-16 md:w-24 opacity-95"
+          className="pointer-events-none hidden sm:block absolute right-0 top-0 h-full w-14 md:w-20"
         >
-          <defs>
-            <linearGradient id="curtainR" x1="1" y1="0" x2="0" y2="0">
-              <stop offset="0%" stopColor="#3B0509" />
-              <stop offset="30%" stopColor="#7C111B" />
-              <stop offset="52%" stopColor="#4A070D" />
-              <stop offset="78%" stopColor="#8A1622" />
-              <stop offset="100%" stopColor="#2B0407" />
-            </linearGradient>
-          </defs>
-          <path d="M160,0 L15,0 Q42,175 82,295 Q54,405 48,520 L160,520 Z" fill="url(#curtainR)" />
-          <path d="M160,0 L15,0 Q42,175 82,295" fill="none" stroke="rgba(251,191,36,0.35)" strokeWidth="2.5" />
-          <path d="M160,286 Q104,296 74,295" fill="none" stroke="#D4A24C" strokeWidth="7" strokeLinecap="round" />
-          <circle cx="76" cy="296" r="5" fill="#FBBF24" />
+          <path d="M160,0 L15,0 Q42,175 82,295 Q54,405 48,520 L160,520 Z" fill="#57131D" />
+          <path d="M160,0 L15,0 Q42,175 82,295" fill="none" stroke="#B67812" strokeWidth="2.5" />
+          <path d="M160,286 Q104,296 74,295" fill="none" stroke="#D9931E" strokeWidth="6" strokeLinecap="round" />
+          <circle cx="76" cy="296" r="5" fill="#F2DFB6" />
         </svg>
 
-        {/* Top scalloped red valance with warm gold trim */}
+        {/* Top scalloped red valance with solid gold trim */}
         <svg
           aria-hidden="true"
           viewBox="0 0 1200 44"
           preserveAspectRatio="none"
           className="w-full h-7 sm:h-9 block relative z-10"
         >
-          <defs>
-            <linearGradient id="valanceGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#6D0C16" />
-              <stop offset="100%" stopColor="#3C060B" />
-            </linearGradient>
-          </defs>
           <path
             d="M0,0 L1200,0 L1200,24 Q1125,44 1050,24 Q975,44 900,24 Q825,44 750,24 Q675,44 600,24 Q525,44 450,24 Q375,44 300,24 Q225,44 150,24 Q75,44 0,24 Z"
-            fill="url(#valanceGrad)"
+            fill="#4A0E17"
           />
           <path
             d="M0,24 Q75,44 150,24 Q225,44 300,24 Q375,44 450,24 Q525,44 600,24 Q675,44 750,24 Q825,44 900,24 Q975,44 1050,24 Q1125,44 1200,24"
             fill="none"
-            stroke="#D9A64A"
+            stroke="#D9931E"
             strokeWidth="3"
           />
         </svg>
 
         {/* Main inner lobby space */}
         <div className="relative z-10 px-4 sm:px-16 md:px-24 pt-2 pb-8 space-y-6">
-          {/* Calm Classic Marquee Header (no glowing bulbs or pulsing shadows) */}
-          <header className="relative mx-auto max-w-xl rounded-xl border border-amber-400/50 bg-[#260C09] px-5 py-4 text-center">
+          {/* Flat Classic Marquee Header */}
+          <header className="relative mx-auto max-w-xl rounded-[8px] border border-[#B67812] bg-[#261114] px-5 py-4 text-center">
             <div className="flex items-center justify-center gap-2.5">
-              <Ticket className="w-6 h-6 text-amber-300 shrink-0" />
-              <h1 className="font-display font-bold text-2xl sm:text-3xl text-amber-50">
+              <Ticket className="w-6 h-6 text-[#F2DFB6] shrink-0" />
+              <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#F6F0E4]">
                 Movie Cinema
               </h1>
               {isAdmin && (
-                <span className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold shrink-0">
+                <span className="text-xs font-bold text-[#93C5FD] shrink-0">
                   Admin
                 </span>
               )}
             </div>
-            <p className="text-sm text-amber-200/85 mt-1">
-              Subtitles, slow 0.75× replay, shadowing, and saved dialogue phrases
+            <p className="text-sm text-[#E6DEC8] mt-1">
+              Subtitles, slow 0.75× replay, Tamil support and saved phrases
             </p>
           </header>
 
@@ -727,11 +730,8 @@ export function SceneTypingPage() {
             </div>
           )}
 
-          {/* Warm brass floor rail / ambient seating hint */}
-          <div
-            aria-hidden="true"
-            className="h-2 rounded-full bg-gradient-to-r from-amber-900/30 via-amber-500/45 to-amber-900/30"
-          />
+          {/* Solid brass floor rail */}
+          <div aria-hidden="true" className="h-1.5 rounded-[4px] bg-[#6E4718]" />
         </div>
       </section>
 

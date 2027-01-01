@@ -1,0 +1,131 @@
+import { GENRE_PALETTES } from '../mangaStoryMeta';
+import type { MangaLessonData } from '../mangaStoryTypes';
+
+const lesson: MangaLessonData = {
+  id: 'boruto',
+  series: 'Boruto',
+  title: 'An Empty Chair at Supper',
+  scene: 'Boruto misses his busy father',
+  skill: 'Adverbs of frequency',
+  genre: 'coming-of-age',
+  genreLabel: GENRE_PALETTES['coming-of-age'].label,
+  palette: GENRE_PALETTES['coming-of-age'].palette,
+  panelCount: 4,
+  intro: 'When a parent’s office stays lit late into the night, small routines tell the whole story. Notice how adverbs like "always", "usually", "sometimes", "rarely", and "never" show how often things happen.',
+  panels: [
+    {
+      id: 'p1',
+      caption: 'A warm meal waits at the family table',
+      imageCue: 'Upload a dinner table with one empty chair',
+      shape: 'wide',
+      speaker: 'Boruto',
+      bubbleText: 'Dad is usually at his desk until long after sunset.',
+    },
+    {
+      id: 'p2',
+      caption: 'Paper stacks climb beside a late-night office lamp',
+      imageCue: 'Upload a tidy office desk stacked with folders',
+      shape: 'slant-right',
+      speaker: 'Narrator',
+      bubbleText: 'He always tries to finish every report before morning.',
+    },
+    {
+      id: 'p3',
+      caption: 'A quiet sigh on the front porch steps',
+      imageCue: 'Upload quiet front steps overlooking evening rooftops',
+      shape: 'slant-left',
+      speaker: 'Boruto',
+      bubbleText: 'We rarely eat dinner together on weekdays now.',
+    },
+    {
+      id: 'p4',
+      caption: 'A handwritten note tucked beside the morning shoes',
+      imageCue: 'Upload a folded note or postcard on a table',
+      shape: 'tall',
+      speaker: 'Father',
+      bubbleText: 'I sometimes miss supper, yet I never forget how proud I am of you.',
+    },
+  ],
+  notice: [
+    {
+      id: 'n1',
+      sentence: 'He always tries to finish every report before morning.',
+      highlight: 'always tries',
+      ruleTitle: 'Before most main verbs',
+      explanation: 'Adverbs of frequency ("always", "usually", "often", "sometimes", "rarely", "never") normally go BEFORE the main action verb.',
+      example: 'She often checks on her younger brother after class.',
+    },
+    {
+      id: 'n2',
+      sentence: 'Dad is usually at his desk until long after sunset.',
+      highlight: 'is usually',
+      ruleTitle: 'After the verb "to be"',
+      explanation: 'When the main verb is "am", "is", or "are", put the frequency adverb directly AFTER it.',
+      example: 'Mornings are always busy in our house.',
+    },
+    {
+      id: 'n3',
+      sentence: 'We rarely eat dinner together on weekdays now.',
+      highlight: 'rarely eat',
+      ruleTitle: 'No extra "not" with rarely or never',
+      explanation: '"Rarely" and "never" already carry a negative meaning. Do not combine them with "do not" or "don’t".',
+      example: 'He never forgets his sister’s birthday.',
+    },
+  ],
+  bubbleDrills: [
+    {
+      id: 'b1',
+      prompt: 'Describe how often the father works late',
+      correctWords: ['He', 'is', 'usually', 'busy', 'at', 'night'],
+      distractors: ['never', 'tries'],
+      hint: 'Put "usually" AFTER the verb "is".',
+      ruleNote: 'With am/is/are, the frequency adverb comes after the verb.',
+    },
+    {
+      id: 'b2',
+      prompt: 'Show a habit that happens almost never',
+      correctWords: ['They', 'rarely', 'share', 'dinner', 'on', 'weekdays'],
+      distractors: ['do', 'not'],
+      hint: 'Place "rarely" before the action verb "share" with no "not".',
+      ruleNote: 'Do not pair rarely or never with not.',
+    },
+  ],
+  choiceDrills: [
+    {
+      id: 'c1',
+      sentenceBefore: 'Which sentence has the correct word order?',
+      sentenceAfter: '',
+      options: [
+        'He usually leaves home at seven.',
+        'He leaves usually home at seven.',
+        'Usually leaves he home at seven.',
+      ],
+      correctIndex: 0,
+      explanation: 'Put "usually" before the main action verb "leaves".',
+    },
+    {
+      id: 'c2',
+      sentenceBefore: 'The office lights',
+      sentenceAfter: 'on late during festival week.',
+      options: ['always are', 'are always', 'always be'],
+      correctIndex: 1,
+      explanation: 'Place "always" after "are".',
+    },
+    {
+      id: 'c3',
+      sentenceBefore: 'He',
+      sentenceAfter: 'misses his daughter’s school play.',
+      options: ['never', 'don’t never', 'never doesn’t'],
+      correctIndex: 0,
+      explanation: 'Use "never" alone — no double negative.',
+    },
+  ],
+  retell: {
+    prompt: 'Retell the family dinner scene in 2 to 4 sentences using at least three adverbs of frequency (always, usually, sometimes, rarely, never).',
+    targetWords: ['usually', 'rarely', 'never'],
+    grammarCheck: 'always',
+    modelAnswer: 'Boruto’s father is usually busy at the office during the week. The family rarely eats supper together on school nights. Even so, his father always leaves kind notes and never forgets how much he cares.',
+  },
+};
+
+export default lesson;

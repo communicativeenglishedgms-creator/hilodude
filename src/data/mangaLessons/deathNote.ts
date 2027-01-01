@@ -1,0 +1,128 @@
+import { GENRE_PALETTES } from '../mangaStoryMeta';
+import type { MangaLessonData } from '../mangaStoryTypes';
+
+const lesson: MangaLessonData = {
+  id: 'death-note',
+  series: 'Death Note',
+  title: 'The Notebook Left on Wet Grass',
+  scene: 'Light finds the notebook',
+  skill: 'First conditional',
+  genre: 'mystery',
+  genreLabel: GENRE_PALETTES.mystery.label,
+  palette: GENRE_PALETTES.mystery.palette,
+  panelCount: 4,
+  intro: 'A dark-bound notebook lies beneath the schoolyard trees after rain. Use the first conditional ("if + present, will + verb") to weigh real future consequences.',
+  panels: [
+    {
+      id: 'p1',
+      caption: 'A plain black cover gleams beside the fence',
+      imageCue: 'Upload a closed black notebook on wet grass or stone',
+      shape: 'wide',
+      speaker: 'Light',
+      bubbleText: 'If I leave it here in the rain, the pages will ruin.',
+    },
+    {
+      id: 'p2',
+      caption: 'Careful fingers read the strange first page',
+      imageCue: 'Upload an open blank notebook page under cool light',
+      shape: 'slant-left',
+      speaker: 'Light',
+      bubbleText: 'If these rules are real, one careless word will cause trouble.',
+      speedLines: true,
+    },
+    {
+      id: 'p3',
+      caption: 'Evening shadows cross the study desk',
+      imageCue: 'Upload a quiet study desk with a lamp and pen',
+      shape: 'slant-right',
+      speaker: 'Narrator',
+      bubbleText: 'If he writes inside the book, his quiet routine will change forever.',
+    },
+    {
+      id: 'p4',
+      caption: 'The pen hovers silently above the lined page',
+      imageCue: 'Upload a fountain pen resting beside a notebook',
+      shape: 'tall',
+      speaker: 'Light',
+      bubbleText: 'If I test it carefully, I will know whether it is just a prank.',
+    },
+  ],
+  notice: [
+    {
+      id: 'n1',
+      sentence: 'If I leave it here in the rain, the pages will ruin.',
+      highlight: 'If I leave',
+      ruleTitle: 'Present simple in the if-clause',
+      explanation: 'Even though you are talking about the future, use present simple directly after "if" — never put "will" inside the if-part.',
+      example: 'If you study tonight, you will feel calm tomorrow.',
+    },
+    {
+      id: 'n2',
+      sentence: 'If he writes inside the book, his quiet routine will change forever.',
+      highlight: 'will change',
+      ruleTitle: 'Will + base verb for the result',
+      explanation: 'The second half of the sentence explains the likely future result using "will" plus the base verb.',
+      example: 'If it rains later, we will stay inside the library.',
+    },
+    {
+      id: 'n3',
+      sentence: 'If these rules are real, one careless word will cause trouble.',
+      highlight: 'are real',
+      ruleTitle: 'Use a comma after a leading if-clause',
+      explanation: 'When the "if" clause comes first, place a comma before the result clause. If you flip the order, no comma is needed.',
+      example: 'You will miss the bus if you leave too late.',
+    },
+  ],
+  bubbleDrills: [
+    {
+      id: 'b1',
+      prompt: 'Predict what happens if the notebook gets wet',
+      correctWords: ['If', 'rain', 'falls', 'the', 'pages', 'will', 'tear'],
+      distractors: ['fell', 'tearing'],
+      hint: 'Keep present simple ("falls") after "If", then "will tear".',
+      ruleNote: 'First conditional: If + present simple, will + base verb.',
+    },
+    {
+      id: 'b2',
+      prompt: 'Warn someone about keeping a mystery book',
+      correctWords: ['You', 'will', 'feel', 'worried', 'if', 'you', 'open', 'it'],
+      distractors: ['opened', 'opens'],
+      hint: 'Start with the result ("You will feel worried"), then add "if".',
+      ruleNote: 'No comma needed when "if" comes in the middle.',
+    },
+  ],
+  choiceDrills: [
+    {
+      id: 'c1',
+      sentenceBefore: 'If he',
+      sentenceAfter: 'the notebook to the office, the owner may claim it.',
+      options: ['takes', 'will take', 'took'],
+      correctIndex: 0,
+      explanation: 'Use present simple ("takes") after "if" in a first conditional.',
+    },
+    {
+      id: 'c2',
+      sentenceBefore: 'If you ignore the warning, a serious mistake',
+      sentenceAfter: '.',
+      options: ['happens', 'will happen', 'happened'],
+      correctIndex: 1,
+      explanation: 'Use "will + base verb" in the result clause.',
+    },
+    {
+      id: 'c3',
+      sentenceBefore: 'She will call the teacher if she',
+      sentenceAfter: 'something unusual.',
+      options: ['will find', 'finds', 'found'],
+      correctIndex: 1,
+      explanation: 'Never put "will" after "if" — use present simple ("finds").',
+    },
+  ],
+  retell: {
+    prompt: 'Retell the notebook discovery in 2 to 4 sentences using at least two first conditional sentences ("If ..., ... will ...").',
+    targetWords: ['if', 'will', 'notebook'],
+    grammarCheck: 'if',
+    modelAnswer: 'Light finds a mysterious notebook on the wet grass after school. If he leaves it outside, the rain will damage every page. If he decides to take it home and read the rules, his life will become much more complicated.',
+  },
+};
+
+export default lesson;

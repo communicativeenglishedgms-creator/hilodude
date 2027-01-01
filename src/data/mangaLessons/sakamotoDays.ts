@@ -1,0 +1,128 @@
+import { GENRE_PALETTES } from '../mangaStoryMeta';
+import type { MangaLessonData } from '../mangaStoryTypes';
+
+const lesson: MangaLessonData = {
+  id: 'sakamoto-days',
+  series: 'Sakamoto Days',
+  title: 'Between Old Skills and Fresh Aprons',
+  scene: 'A retired hitman runs a shop',
+  skill: 'Present vs past simple',
+  genre: 'slice-of-life',
+  genreLabel: GENRE_PALETTES['slice-of-life'].label,
+  palette: GENRE_PALETTES['slice-of-life'].palette,
+  panelCount: 4,
+  intro: 'Years ago he chased secret missions; today he stacks noodles and greets neighbours with a smile. Contrast completed past life with current routines using past simple and present simple.',
+  panels: [
+    {
+      id: 'p1',
+      caption: 'A faded photograph rests beneath the counter glass',
+      imageCue: 'Upload a vintage black-and-white cityscape or sunglasses',
+      shape: 'slant-left',
+      speaker: 'Narrator',
+      bubbleText: 'Ten years ago, he travelled across cities and worked alone.',
+    },
+    {
+      id: 'p2',
+      caption: 'Crisp shelves gleam inside the corner market',
+      imageCue: 'Upload neat grocery shelves or a friendly small shop',
+      shape: 'wide',
+      speaker: 'Sakamoto',
+      bubbleText: 'Every morning, I sweep the doorway and open the shop at eight.',
+    },
+    {
+      id: 'p3',
+      caption: 'A falling glass bottle stops effortlessly mid-air',
+      imageCue: 'Upload a kitchen counter or balancing cup scene',
+      shape: 'burst',
+      speaker: 'Clerk',
+      bubbleText: 'Wait — you caught that jar faster than I blinked!',
+      speedLines: true,
+    },
+    {
+      id: 'p4',
+      caption: 'A warm nod behind a crisp green apron',
+      imageCue: 'Upload a neatly folded shop apron beside a checkout desk',
+      shape: 'slant-right',
+      speaker: 'Sakamoto',
+      bubbleText: 'I left that wild past behind. Now I simply enjoy quiet family days.',
+    },
+  ],
+  notice: [
+    {
+      id: 'n1',
+      sentence: 'Ten years ago, he travelled across cities and worked alone.',
+      highlight: 'travelled across cities and worked',
+      ruleTitle: 'Past simple for a finished chapter',
+      explanation: 'Time markers like "ten years ago", "last year", and "in the past" signal past simple verbs (often ending in "-ed" or irregular forms like "left").',
+      example: 'Yesterday he delivered twenty boxes before noon.',
+    },
+    {
+      id: 'n2',
+      sentence: 'Every morning, I sweep the doorway and open the shop at eight.',
+      highlight: 'sweep the doorway and open',
+      ruleTitle: 'Present simple for daily routines',
+      explanation: 'Time markers like "every morning", "today", and "now" signal present simple verbs describing regular habits.',
+      example: 'She counts the coins and locks the door at nine.',
+    },
+    {
+      id: 'n3',
+      sentence: 'I left that wild past behind. Now I simply enjoy quiet family days.',
+      highlight: 'left',
+      ruleTitle: 'Watch irregular past verbs',
+      explanation: 'Some verbs change form instead of adding "-ed": "leave → left", "run → ran", "catch → caught".',
+      example: 'He ran a busy kiosk before he opened this bakery.',
+    },
+  ],
+  bubbleDrills: [
+    {
+      id: 'b1',
+      prompt: 'Describe his finished past life',
+      correctWords: ['He', 'worked', 'on', 'secret', 'jobs', 'before'],
+      distractors: ['works', 'every'],
+      hint: 'Use the "-ed" past simple verb with "before".',
+      ruleNote: 'Finished past events take past simple.',
+    },
+    {
+      id: 'b2',
+      prompt: 'Describe his calm daily routine today',
+      correctWords: ['Now', 'he', 'runs', 'a', 'friendly', 'shop'],
+      distractors: ['ran', 'ago'],
+      hint: 'With "he" and "Now", add "-s" to the present simple verb.',
+      ruleNote: 'Daily habits with he/she take present simple + -s.',
+    },
+  ],
+  choiceDrills: [
+    {
+      id: 'c1',
+      sentenceBefore: 'Every afternoon, he',
+      sentenceAfter: 'fresh rice bags on the wooden shelf.',
+      options: ['places', 'placed', 'placing'],
+      correctIndex: 0,
+      explanation: '"Every afternoon" signals a regular habit, so use present simple ("places").',
+    },
+    {
+      id: 'c2',
+      sentenceBefore: 'Five years ago, he',
+      sentenceAfter: 'his old career behind for good.',
+      options: ['leaves', 'left', 'leave'],
+      correctIndex: 1,
+      explanation: '"Five years ago" signals a finished past action, so use "left".',
+    },
+    {
+      id: 'c3',
+      sentenceBefore: 'A moment ago, a box fell and he',
+      sentenceAfter: 'it with one hand.',
+      options: ['catches', 'caught', 'catch'],
+      correctIndex: 1,
+      explanation: 'Use the irregular past simple form "caught".',
+    },
+  ],
+  retell: {
+    prompt: 'Retell the shopkeeper’s story in 2 to 4 sentences comparing what he did in the past with what he does now.',
+    targetWords: ['ago', 'now', 'shop'],
+    grammarCheck: 'now',
+    modelAnswer: 'Years ago, Sakamoto lived a fast life and travelled across many cities. Later he retired and left that chapter behind. Now he wears an apron, sweeps the floor every morning, and runs a peaceful corner shop.',
+  },
+};
+
+export default lesson;

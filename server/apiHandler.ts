@@ -262,6 +262,10 @@ function mapSceneLevelRow(r: Record<string, unknown>, lineRows: Array<Record<str
     clipStart: Number(r.clip_start || 0),
     clipEnd: Number(r.clip_end || 0),
     timingOffsetSec: Math.max(-2, Math.min(2, Number(r.timing_offset_sec || 0))),
+    peakTimeSec:
+      r.peak_time_sec !== null && r.peak_time_sec !== undefined && Number.isFinite(Number(r.peak_time_sec))
+        ? Number(r.peak_time_sec)
+        : null,
     provider: (String(r.provider || 'youtube') as 'youtube' | 'html5' | 'speech'),
     youtubeVideoId: String(r.youtube_video_id || ''),
     videoUrl: String(r.video_url || ''),
@@ -2008,6 +2012,7 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
         (sub.startsWith('admin/scene-levels/') && sub.endsWith('/replace-link') && method === 'POST') ||
         (sub.startsWith('admin/scene-levels/') && sub.endsWith('/publish') && method === 'POST') ||
         (sub.startsWith('admin/scene-levels/') && sub.endsWith('/import-subtitles') && method === 'POST') ||
+        (sub.startsWith('admin/scene-levels/') && sub.endsWith('/peak-time') && method === 'POST') ||
         (sub.startsWith('admin/scene-levels/') && method === 'DELETE'));
 
     if (!isKnownAuthRoute) {
@@ -2757,7 +2762,7 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
           env.DB.prepare('SELECT level FROM users WHERE id = ?').bind(session.uid).first<{ level: string }>(),
           env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>(),
           env.DB.prepare('SELECT level_id, id FROM scene_lines').all<{ level_id: string; id: string }>(),
-          env.DB.prepare('SELECT level_id, best_accuracy, expert_best_accuracy FROM scene_progress WHERE user_id = ?').bind(session.uid).all<Record<string, unknown>>(),
+          env.DB.prepare('SELECT level_id, best_accuracy, expert_best_accuracy, stars, expert_stars, attempts_count, unlocked FROM scene_progress WHERE user_id = ?').bind(session.uid).all<Record<string, unknown>>(),
         ]);
         const userLevel = String(userRowForAge?.level || 'college');
         if (!isSceneVisibleToStudent(level, userLevel)) {
@@ -2772,11 +2777,15 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
             .map((r) => mapSceneLevelRow(r, []))
             .filter((l) => isSceneVisibleOnMap({ ...l, lines: (lineCounts.get(l.id) || 0) > 0 ? [{} as ServerSceneLine] : [] }, userLevel))
         );
-        const progMap = new Map<string, { bestAccuracy: number; expertBestAccuracy?: number }>();
+        const progMap = new Map<string, { bestAccuracy: number; expertBestAccuracy?: number; stars?: number; expertStars?: number; attemptsCount?: number; unlocked?: boolean }>();
         for (const p of progRes.results) {
           progMap.set(String(p.level_id), {
             bestAccuracy: Number(p.best_accuracy || 0),
             expertBestAccuracy: Number(p.expert_best_accuracy || 0),
+            stars: Number(p.stars || 0),
+            expertStars: Number(p.expert_stars || 0),
+            attemptsCount: Number(p.attempts_count || 0),
+            unlocked: Boolean(p.unlocked),
           });
         }
         const lock = isLevelUnlockedInChainServer(level, publishedOrdered, progMap);
@@ -2785,7 +2794,8 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
             {
               error: 'LEVEL_LOCKED',
               requiredTitle: lock.requiredTitle,
-              message: `Finish ${lock.requiredTitle} first`,
+              remainingTries: lock.remainingTries,
+              message: lock.message || `Finish ${lock.requiredTitle} first`,
             },
             403
           );
@@ -2860,7 +2870,7 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
           env.DB.prepare('SELECT level FROM users WHERE id = ?').bind(session.uid).first<{ level: string }>(),
           env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>(),
           env.DB.prepare('SELECT level_id FROM scene_lines').all<{ level_id: string }>(),
-          env.DB.prepare('SELECT level_id, best_accuracy, expert_best_accuracy FROM scene_progress WHERE user_id = ?').bind(session.uid).all<Record<string, unknown>>(),
+          env.DB.prepare('SELECT level_id, best_accuracy, expert_best_accuracy, stars, expert_stars, attempts_count, unlocked FROM scene_progress WHERE user_id = ?').bind(session.uid).all<Record<string, unknown>>(),
         ]);
         const userLevel = String(userRowForAge?.level || 'college');
         const lineCounts = new Map<string, number>();
@@ -2876,11 +2886,15 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
         if (!target) {
           return json({ error: 'LEVEL_NOT_AVAILABLE', message: 'This level is not published yet.' }, 403);
         }
-        const progMap = new Map<string, { bestAccuracy: number; expertBestAccuracy?: number }>();
+        const progMap = new Map<string, { bestAccuracy: number; expertBestAccuracy?: number; stars?: number; expertStars?: number; attemptsCount?: number; unlocked?: boolean }>();
         for (const p of progRes.results) {
           progMap.set(String(p.level_id), {
             bestAccuracy: Number(p.best_accuracy || 0),
             expertBestAccuracy: Number(p.expert_best_accuracy || 0),
+            stars: Number(p.stars || 0),
+            expertStars: Number(p.expert_stars || 0),
+            attemptsCount: Number(p.attempts_count || 0),
+            unlocked: Boolean(p.unlocked),
           });
         }
         const lock = isLevelUnlockedInChainServer(target, publishedOrdered, progMap);
@@ -2889,7 +2903,8 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
             {
               error: 'LEVEL_LOCKED',
               requiredTitle: lock.requiredTitle,
-              message: `Finish ${lock.requiredTitle} first`,
+              remainingTries: lock.remainingTries,
+              message: lock.message || `Finish ${lock.requiredTitle} first`,
             },
             403
           );
@@ -2974,7 +2989,7 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
           env.DB.prepare('SELECT level FROM users WHERE id = ?').bind(session.uid).first<{ level: string }>(),
           env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>(),
           env.DB.prepare('SELECT level_id FROM scene_lines').all<{ level_id: string }>(),
-          env.DB.prepare('SELECT level_id, best_accuracy, expert_best_accuracy FROM scene_progress WHERE user_id = ?').bind(session.uid).all<Record<string, unknown>>(),
+          env.DB.prepare('SELECT level_id, best_accuracy, expert_best_accuracy, stars, expert_stars, attempts_count, unlocked FROM scene_progress WHERE user_id = ?').bind(session.uid).all<Record<string, unknown>>(),
         ]);
         const userLevel = String(userRowForAge?.level || 'college');
         if (!isSceneVisibleToStudent(level, userLevel)) {
@@ -2989,11 +3004,15 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
             .map((r) => mapSceneLevelRow(r, []))
             .filter((l) => isSceneVisibleOnMap({ ...l, lines: (lineCounts.get(l.id) || 0) > 0 ? [{} as ServerSceneLine] : [] }, userLevel))
         );
-        const progMap = new Map<string, { bestAccuracy: number; expertBestAccuracy?: number }>();
+        const progMap = new Map<string, { bestAccuracy: number; expertBestAccuracy?: number; stars?: number; expertStars?: number; attemptsCount?: number; unlocked?: boolean }>();
         for (const p of progRes.results) {
           progMap.set(String(p.level_id), {
             bestAccuracy: Number(p.best_accuracy || 0),
             expertBestAccuracy: Number(p.expert_best_accuracy || 0),
+            stars: Number(p.stars || 0),
+            expertStars: Number(p.expert_stars || 0),
+            attemptsCount: Number(p.attempts_count || 0),
+            unlocked: Boolean(p.unlocked),
           });
         }
         const lock = isLevelUnlockedInChainServer(level, publishedOrdered, progMap);
@@ -3002,7 +3021,8 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
             {
               error: 'LEVEL_LOCKED',
               requiredTitle: lock.requiredTitle,
-              message: `Finish ${lock.requiredTitle} first`,
+              remainingTries: lock.remainingTries,
+              message: lock.message || `Finish ${lock.requiredTitle} first`,
             },
             403
           );
@@ -3106,6 +3126,7 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
         `INSERT INTO scene_progress (user_id, level_id, unlocked, best_accuracy, best_score, stars, expert_best_accuracy, expert_best_score, expert_stars, attempts_count, last_line_index, resume_draft_json, completed_at, updated_at)
          VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?)
          ON CONFLICT(user_id, level_id) DO UPDATE SET
+           unlocked = 1,
            best_accuracy = excluded.best_accuracy,
            best_score = excluded.best_score,
            stars = excluded.stars,
@@ -3120,6 +3141,39 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
       )
         .bind(session.uid, levelId, bestAccuracy, bestScore, bestStars, expertBestAccuracy, expertBestScore, expertStars, attemptsCount, completedAt, now)
         .run();
+
+      // Monotonic unlock: if this attempt satisfies the rule, permanently mark the next scene unlocked
+      const combinedStars = Math.max(bestStars, expertStars);
+      if (combinedStars >= 2 || (combinedStars === 1 && attemptsCount >= 3)) {
+        try {
+          const [userRowForUnlock, allLvlRes, allLineRes] = await Promise.all([
+            env.DB.prepare('SELECT level FROM users WHERE id = ?').bind(session.uid).first<{ level: string }>(),
+            env.DB.prepare('SELECT * FROM scene_levels ORDER BY order_index ASC').all<Record<string, unknown>>(),
+            env.DB.prepare('SELECT level_id FROM scene_lines').all<{ level_id: string }>(),
+          ]);
+          const uLevel = String(userRowForUnlock?.level || 'college');
+          const lc = new Map<string, number>();
+          for (const lr of allLineRes.results) lc.set(lr.level_id, (lc.get(lr.level_id) || 0) + 1);
+          const chain = sortSceneLevelsChain(
+            allLvlRes.results
+              .map((r) => mapSceneLevelRow(r, []))
+              .filter((l) => isSceneVisibleOnMap({ ...l, lines: (lc.get(l.id) || 0) > 0 ? [{} as ServerSceneLine] : [] }, uLevel))
+          );
+          const curIdx = chain.findIndex((l) => l.id === levelId);
+          const nextScene = curIdx >= 0 ? chain[curIdx + 1] : undefined;
+          if (nextScene) {
+            await env.DB.prepare(
+              `INSERT INTO scene_progress (user_id, level_id, unlocked, best_accuracy, best_score, stars, attempts_count, last_line_index, resume_draft_json, completed_at, updated_at)
+               VALUES (?, ?, 1, 0, 0, 0, 0, 0, '', '', ?)
+               ON CONFLICT(user_id, level_id) DO UPDATE SET unlocked = 1, updated_at = excluded.updated_at`
+            )
+              .bind(session.uid, nextScene.id, now)
+              .run();
+          }
+        } catch {
+          // Non-fatal unlock persistence fallback
+        }
+      }
 
       const unlockedBadges: string[] = [];
       if (stars >= 1) unlockedBadges.push('scene_first_clear');
@@ -3514,6 +3568,13 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
         const clipStart = Math.max(0, Number(body.clipStart ?? existing?.clipStart ?? 0));
         const clipEnd = Math.max(0, Number(body.clipEnd ?? existing?.clipEnd ?? 0));
         const timingOffsetSec = Math.max(-2, Math.min(2, Math.round(Number(body.timingOffsetSec ?? existing?.timingOffsetSec ?? 0) * 10) / 10));
+        const rawPeak = body.peakTimeSec !== undefined ? body.peakTimeSec : existing?.peakTimeSec;
+        const peakTimeSec =
+          rawPeak === null || rawPeak === undefined || String(rawPeak).trim() === ''
+            ? null
+            : Number.isFinite(Number(rawPeak)) && Number(rawPeak) >= 0
+              ? Math.round(Number(rawPeak) * 100) / 100
+              : null;
         const isOriginalPractice = Boolean(body.isOriginalPractice ?? existing?.isOriginalPractice ?? false);
         const ytChanged = Boolean(existing && existing.youtubeVideoId !== ytId);
         const rawEmbed = ytChanged
@@ -3548,6 +3609,7 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
           clipStart,
           clipEnd,
           timingOffsetSec,
+          peakTimeSec,
           provider,
           youtubeVideoId: ytId,
           videoUrl,
@@ -3581,13 +3643,13 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
         const now = new Date().toISOString();
 
         await env.DB.prepare(
-          `INSERT INTO scene_levels (id, order_index, slug, title, source_film, description, difficulty, blank_percent, genre, genres_json, age_rating, content_note, clip_start, clip_end, timing_offset_sec, provider, youtube_video_id, video_url, embed_status, embed_note, status, published, is_original_practice, unlock_threshold, duration_sec, tags_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO scene_levels (id, order_index, slug, title, source_film, description, difficulty, blank_percent, genre, genres_json, age_rating, content_note, clip_start, clip_end, timing_offset_sec, peak_time_sec, provider, youtube_video_id, video_url, embed_status, embed_note, status, published, is_original_practice, unlock_threshold, duration_sec, tags_json, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              order_index=excluded.order_index, title=excluded.title, source_film=excluded.source_film, description=excluded.description,
              difficulty=excluded.difficulty, blank_percent=excluded.blank_percent, genre=excluded.genre, genres_json=excluded.genres_json,
              age_rating=excluded.age_rating, content_note=excluded.content_note, clip_start=excluded.clip_start, clip_end=excluded.clip_end,
-             timing_offset_sec=excluded.timing_offset_sec, provider=excluded.provider, youtube_video_id=excluded.youtube_video_id, video_url=excluded.video_url,
+             timing_offset_sec=excluded.timing_offset_sec, peak_time_sec=excluded.peak_time_sec, provider=excluded.provider, youtube_video_id=excluded.youtube_video_id, video_url=excluded.video_url,
              embed_status=excluded.embed_status, embed_note=excluded.embed_note, status=excluded.status, published=excluded.published,
              unlock_threshold=excluded.unlock_threshold, duration_sec=excluded.duration_sec, tags_json=excluded.tags_json, updated_at=excluded.updated_at`
         )
@@ -3607,6 +3669,7 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
             candidate.clipStart,
             candidate.clipEnd,
             Number(candidate.timingOffsetSec || 0),
+            candidate.peakTimeSec ?? null,
             candidate.provider,
             candidate.youtubeVideoId,
             candidate.videoUrl,
@@ -3677,6 +3740,28 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
           .run();
         const updated = await loadSceneLevelWithLines(env.DB, levelId);
         return json({ ok: true, embed: check, level: updated });
+      }
+
+      if (sub.startsWith('admin/scene-levels/') && sub.endsWith('/peak-time') && method === 'POST') {
+        const levelId = sub.split('/')[2] || '';
+        const existing = await loadSceneLevelWithLines(env.DB, levelId);
+        if (!existing) return json({ error: 'LEVEL_NOT_FOUND' }, 404);
+        const body = (await request.json()) as { peakTimeSec?: number | null };
+        const raw = body.peakTimeSec;
+        let peak: number | null = null;
+        if (raw !== null && raw !== undefined && raw !== ('' as unknown as number)) {
+          const num = Number(raw);
+          if (!Number.isFinite(num) || num < 0 || num > 36000) {
+            return json({ error: 'INVALID_PEAK_TIME', message: 'Enter a valid time in seconds.' }, 400);
+          }
+          peak = Math.round(num * 100) / 100;
+        }
+        const now = new Date().toISOString();
+        await env.DB.prepare('UPDATE scene_levels SET peak_time_sec = ?, updated_at = ? WHERE id = ?')
+          .bind(peak, now, levelId)
+          .run();
+        const updated = await loadSceneLevelWithLines(env.DB, levelId);
+        return json({ ok: true, peakTimeSec: peak, level: updated });
       }
 
       if (sub.startsWith('admin/scene-levels/') && sub.endsWith('/publish') && method === 'POST') {

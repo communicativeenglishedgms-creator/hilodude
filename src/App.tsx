@@ -5,6 +5,7 @@ import { AppShell } from '@/src/components/Layout/AppShell';
 import { HomePage } from '@/src/pages/HomePage';
 import { useKeyboardShortcuts } from '@/src/hooks/useKeyboardShortcuts';
 import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
+import { GameLoadingScreen } from '@/src/components/Common/GameLoadingScreen';
 
 // Route-level code splitting so initial home visit stays tiny on slow networks
 const LoginPage = lazy(() => import('@/src/pages/LoginPage').then((m) => ({ default: m.LoginPage })));
@@ -31,12 +32,7 @@ const ShortcutHelpModal = lazy(() =>
 );
 
 function PageLoadingFallback({ label }: { label: string }) {
-  return (
-    <div className="min-h-[40vh] flex flex-col items-center justify-center gap-3 px-4" role="status" aria-live="polite">
-      <p className="font-display font-bold text-base text-[var(--nb-ink)]">Opening {label}</p>
-      <p className="text-sm text-[var(--nb-ink-soft)]">One moment…</p>
-    </div>
-  );
+  return <GameLoadingScreen compact progress={65} label={`Opening ${label}`} />;
 }
 
 export default function App() {
@@ -58,10 +54,30 @@ export default function App() {
   } = useAppStore();
 
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [bootProgress, setBootProgress] = useState(20);
+  const [doorsOpening, setDoorsOpening] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.remove('lite-mode');
   }, []);
+
+  // Track real loading progress (never adds a forced wait)
+  useEffect(() => {
+    if (authReady) {
+      setBootProgress(100);
+      setDoorsOpening(true);
+      const t = window.setTimeout(() => setDoorsOpening(false), 380);
+      return () => window.clearTimeout(t);
+    }
+    const p1 = window.setTimeout(() => setBootProgress((p) => Math.max(p, 42)), 120);
+    const p2 = window.setTimeout(() => setBootProgress((p) => Math.max(p, 68)), 420);
+    const p3 = window.setTimeout(() => setBootProgress((p) => Math.max(p, 84)), 950);
+    return () => {
+      window.clearTimeout(p1);
+      window.clearTimeout(p2);
+      window.clearTimeout(p3);
+    };
+  }, [authReady]);
 
   useKeyboardShortcuts([
     { key: '?', handler: () => setShortcutsOpen((prev) => !prev) },
@@ -113,12 +129,11 @@ export default function App() {
   let view = null;
   if (!authReady) {
     view = (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-2 bg-[var(--nb-paper)] text-[var(--nb-ink)] px-6">
-        <p className="font-display text-2xl font-extrabold tracking-tight">HILO DUDE</p>
-        <p className="text-sm text-[var(--nb-ink-soft)]" role="status" aria-live="polite">
-          Preparing your study building
-        </p>
-      </div>
+      <GameLoadingScreen
+        progress={bootProgress}
+        label="Assembling your study building"
+        doorsOpen={doorsOpening}
+      />
     );
   } else if (serverSetupIssue) {
     view = (
@@ -227,6 +242,13 @@ export default function App() {
       )}
 
       {view}
+
+      {doorsOpening && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[130] flex">
+          <div className="w-1/2 h-full bg-[#3B2316] gl-curtain-exit-l" />
+          <div className="w-1/2 h-full bg-[#3B2316] gl-curtain-exit-r" />
+        </div>
+      )}
 
       <Suspense fallback={null}>
         <LevelUpModal />
