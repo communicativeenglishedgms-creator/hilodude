@@ -6,6 +6,7 @@ import { HomePage } from '@/src/pages/HomePage';
 import { useKeyboardShortcuts } from '@/src/hooks/useKeyboardShortcuts';
 import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 import { GameLoadingScreen } from '@/src/components/Common/GameLoadingScreen';
+import { SimpleSpinner } from '@/src/components/Common/SimpleSpinner';
 
 // Route-level code splitting so initial home visit stays tiny on slow networks
 const LoginPage = lazy(() => import('@/src/pages/LoginPage').then((m) => ({ default: m.LoginPage })));
@@ -32,12 +33,14 @@ const ShortcutHelpModal = lazy(() =>
 );
 
 function PageLoadingFallback({ label }: { label: string }) {
-  return <GameLoadingScreen compact progress={65} label={`Opening ${label}`} />;
+  return <SimpleSpinner label={`Opening ${label}`} />;
 }
 
 export default function App() {
   const {
     authReady,
+    postLoginTransition,
+    postLoginProgress,
     authError,
     serverSetupIssue,
     checkServerHealth,
@@ -54,30 +57,10 @@ export default function App() {
   } = useAppStore();
 
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [bootProgress, setBootProgress] = useState(20);
-  const [doorsOpening, setDoorsOpening] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.remove('lite-mode');
   }, []);
-
-  // Track real loading progress (never adds a forced wait)
-  useEffect(() => {
-    if (authReady) {
-      setBootProgress(100);
-      setDoorsOpening(true);
-      const t = window.setTimeout(() => setDoorsOpening(false), 380);
-      return () => window.clearTimeout(t);
-    }
-    const p1 = window.setTimeout(() => setBootProgress((p) => Math.max(p, 42)), 120);
-    const p2 = window.setTimeout(() => setBootProgress((p) => Math.max(p, 68)), 420);
-    const p3 = window.setTimeout(() => setBootProgress((p) => Math.max(p, 84)), 950);
-    return () => {
-      window.clearTimeout(p1);
-      window.clearTimeout(p2);
-      window.clearTimeout(p3);
-    };
-  }, [authReady]);
 
   useKeyboardShortcuts([
     { key: '?', handler: () => setShortcutsOpen((prev) => !prev) },
@@ -128,13 +111,9 @@ export default function App() {
 
   let view = null;
   if (!authReady) {
-    view = (
-      <GameLoadingScreen
-        progress={bootProgress}
-        label="Assembling your study building"
-        doorsOpen={doorsOpening}
-      />
-    );
+    view = <SimpleSpinner fullScreen />;
+  } else if (postLoginTransition && user && route === 'home') {
+    view = <GameLoadingScreen progress={postLoginProgress} />;
   } else if (serverSetupIssue) {
     view = (
       <Suspense fallback={<PageLoadingFallback label="setup" />}>
@@ -242,13 +221,6 @@ export default function App() {
       )}
 
       {view}
-
-      {doorsOpening && (
-        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[130] flex">
-          <div className="w-1/2 h-full bg-[#3B2316] gl-curtain-exit-l" />
-          <div className="w-1/2 h-full bg-[#3B2316] gl-curtain-exit-r" />
-        </div>
-      )}
 
       <Suspense fallback={null}>
         <LevelUpModal />

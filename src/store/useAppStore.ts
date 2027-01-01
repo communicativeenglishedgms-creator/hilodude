@@ -118,6 +118,8 @@ function debugLog(event: string, detail?: unknown) {
 interface AppState {
   authReady: boolean;
   loading: boolean;
+  postLoginTransition: boolean;
+  postLoginProgress: number;
   authError: string | null;
   serverSetupIssue: HealthResponse | null;
   token: string | null;
@@ -257,6 +259,8 @@ function readWorldMode(): 'talk' | 'interview' | 'vocab' | 'tamil' {
 export const useAppStore = create<AppState>((set, get) => ({
   authReady: false,
   loading: false,
+  postLoginTransition: false,
+  postLoginProgress: 0,
   authError: null,
   serverSetupIssue: null,
   token: getAuthToken(),
@@ -359,7 +363,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   async hydrateMe(opts) {
     const preserve = Boolean(opts?.preserveCurrentViewOnFail);
-    set({ loading: true });
+    const trackingTransition = get().postLoginTransition;
+    set({
+      loading: true,
+      ...(trackingTransition ? { postLoginProgress: Math.max(get().postLoginProgress, 55) } : {}),
+    });
     try {
       const me = await DataService.getMe();
       debugLog('/api/me result', { authenticated: me.authenticated, role: me.role, userId: me.user?.id });
@@ -373,10 +381,14 @@ export const useAppStore = create<AppState>((set, get) => ({
             user: null,
             route: 'login',
             loading: false,
+            postLoginTransition: false,
+            postLoginProgress: 0,
           });
         } else {
           set({
             loading: false,
+            postLoginTransition: false,
+            postLoginProgress: 100,
             authError: 'Could not sync your latest saved progress right now — continuing with your active session.',
           });
         }
@@ -391,6 +403,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           route: 'admin',
           authError: null,
           loading: false,
+          postLoginTransition: false,
+          postLoginProgress: 0,
         });
         return;
       }
@@ -432,6 +446,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         route: nextRoute,
         authError: null,
         loading: false,
+        postLoginTransition: false,
+        postLoginProgress: 100,
       });
       debugLog('store hydrated from /api/me', { nextRoute });
     } catch (err) {
@@ -442,6 +458,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         if (preserve) {
           set({
             loading: false,
+            postLoginTransition: false,
+            postLoginProgress: 100,
             authError: 'Session verification returned 401 — please refresh or sign in again if saving fails.',
           });
         } else {
@@ -465,6 +483,8 @@ export const useAppStore = create<AppState>((set, get) => ({
             settings: { ...DEFAULT_SETTINGS, ...pubSettings },
             route: 'login',
             loading: false,
+            postLoginTransition: false,
+            postLoginProgress: 0,
           });
         }
         return;
@@ -472,6 +492,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       set({
         loading: false,
+        postLoginTransition: false,
+        postLoginProgress: 100,
         authError: preserve
           ? 'Could not finish loading your history — retrying in the background.'
           : null,
@@ -497,12 +519,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         : 'home';
 
     // 2. Update store immediately WITHOUT waiting for a second /api/me call
+    const showLoreLoader = nextRoute === 'home';
     set({
       token,
       role: 'student',
       user,
       authReady: true,
       loading: false,
+      postLoginTransition: showLoreLoader,
+      postLoginProgress: showLoreLoader ? 35 : 0,
       authError: null,
       route: nextRoute,
     });
@@ -700,6 +725,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         return null;
       })(),
       activeQuiz: null,
+      postLoginTransition: false,
+      postLoginProgress: 0,
       route: 'login',
     });
     if (typeof window !== 'undefined') window.scrollTo(0, 0);
