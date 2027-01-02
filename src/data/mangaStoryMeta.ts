@@ -32,6 +32,12 @@ export const LESSON_PANEL_IMAGES: Record<string, Record<string, string>> = {
     p3: '/manga/one-piece/panel-3.webp',
     p4: '/manga/one-piece/panel-4.webp',
   },
+  'dragon-ball-z': {
+    p1: '/manga/dragon-ball-z/panel-1.webp',
+    p2: '/manga/dragon-ball-z/panel-2.webp',
+    p3: '/manga/dragon-ball-z/panel-3.webp',
+    p4: '/manga/dragon-ball-z/panel-4.webp',
+  },
 };
 
 export const MANGA_LESSON_META: ReadonlyArray<MangaLessonMeta> = [
@@ -50,7 +56,7 @@ export const MANGA_LESSON_META: ReadonlyArray<MangaLessonMeta> = [
     id: 'dragon-ball-z',
     series: 'Grammar Story',
     title: 'Comparatives and superlatives',
-    scene: 'Comparing strength, speed and growth between two scenes',
+    scene: 'Bruno, Hoot and Tara face a rising valley storm',
     skill: 'Comparatives and superlatives',
     genre: 'battle',
     genreLabel: GENRE_PALETTES.battle.label,

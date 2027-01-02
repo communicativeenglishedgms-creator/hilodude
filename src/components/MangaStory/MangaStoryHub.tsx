@@ -329,10 +329,10 @@ export default function MangaStoryHub() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-2 max-w-[65ch]">
             <h1 className="font-display font-bold text-3xl sm:text-5xl tracking-tight leading-tight" style={{ color: NAVY }}>
-              Manga Story
+              Grammar Stories
             </h1>
             <p className="text-base sm:text-lg leading-relaxed" style={{ color: MUTED }}>
-              Learn grammar topics through original animal story panels, dialogue practice and retelling
+              Learn grammar topics through original story panels, dialogue practice and retelling
             </p>
           </div>
 

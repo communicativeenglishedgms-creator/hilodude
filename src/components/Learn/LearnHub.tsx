@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useAppStore } from '@/src/store/useAppStore';
 import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
+import { ThinLoadingBar } from '@/src/components/Common/ThinLoadingBar';
 
 const MangaStoryHub = lazy(() => import('@/src/components/MangaStory/MangaStoryHub'));
 const LessonLibrary = lazy(() =>
@@ -23,7 +24,7 @@ const PauseMap = lazy(() =>
 export type LearnTabId = 'living' | 'flip' | 'rescue' | 'tone' | 'pause' | 'library';
 
 const TABS: Array<{ id: LearnTabId; label: string }> = [
-  { id: 'living', label: 'Manga Story' },
+  { id: 'living', label: 'Grammar Stories' },
   { id: 'flip', label: 'Word-Order Flip' },
   { id: 'rescue', label: 'Rescue Phrases' },
   { id: 'tone', label: 'Tone Dial' },
@@ -64,7 +65,7 @@ export function LearnHub() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [tab]);
 
-  const activeLabel = TABS.find((t) => t.id === tab)?.label || 'Manga Story';
+  const activeLabel = TABS.find((t) => t.id === tab)?.label || 'Grammar Stories';
 
   return (
     <div className="w-full max-w-[1320px] mx-auto space-y-8 pb-16">
@@ -104,16 +105,7 @@ export function LearnHub() {
       </nav>
 
       {/* Lazy-loaded code-split activity */}
-      <Suspense
-        fallback={
-          <div className="py-16 flex flex-col items-center justify-center gap-3" role="status" aria-live="polite">
-            <div className="w-6 h-6 border-2 border-[#D9432F] border-t-transparent rounded-full animate-spin" />
-            <p className="text-sm font-bold text-[var(--nb-ink-soft)]">
-              Opening {activeLabel}...
-            </p>
-          </div>
-        }
-      >
+      <Suspense fallback={<ThinLoadingBar label={`Opening ${activeLabel}`} />}>
         {tab === 'living' && <MangaStoryHub />}
         {tab === 'flip' && <WordOrderFlip />}
         {tab === 'rescue' && <RescuePhrases />}
