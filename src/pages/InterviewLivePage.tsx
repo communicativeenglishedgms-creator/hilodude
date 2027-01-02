@@ -448,13 +448,21 @@ export function InterviewLivePage() {
       setRequestedState(stateDuring);
       setIsSpeaking(true);
 
+      const ttsStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       await new Promise<void>((resolve) => {
         let settled = false;
+        let muteTimer: number | null = null;
         const done = () => {
           if (settled) return;
           settled = true;
           window.clearTimeout(safetyTimer);
+          if (muteTimer !== null) {
+            window.clearTimeout(muteTimer);
+            muteTimer = null;
+          }
           stopBrowserMouthPulse();
+          const ttsElapsed = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - ttsStartMs);
+          console.debug('[Interview timing] TTS completed in', ttsElapsed, 'ms');
           if (speechCancelRef.current === done) speechCancelRef.current = null;
           if (mountedRef.current && speechTokenRef.current === myToken) {
             setIsSpeaking(false);
@@ -469,7 +477,8 @@ export function InterviewLivePage() {
 
         if (mutedRef.current) {
           setVoiceSource('silent');
-          window.setTimeout(done, Math.min(1800, Math.max(600, text.length * 12)));
+          setMouthShape('closed');
+          muteTimer = window.setTimeout(done, Math.min(1800, Math.max(600, text.length * 12)));
           return;
         }
 
@@ -948,6 +957,7 @@ export function InterviewLivePage() {
       if (weakQueue.length === 0) {
         const bgSeq = ++bgSyncSeqRef.current;
         const turnIdForPatch = newTurn.id;
+        const aiStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
         void AIService.nextTurn({
           level: user.level,
           goal: user.goal,
@@ -966,6 +976,8 @@ export function InterviewLivePage() {
           recentTurns: updatedTurns.slice(-2).map((t) => ({ q: t.questionText, a: t.studentAnswer })),
         })
           .then((aiTurn) => {
+            const aiElapsed = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - aiStartMs);
+            console.debug('[Interview timing] AI nextTurn finished in', aiElapsed, 'ms');
             if (!mountedRef.current) return;
             if (bgSeq === bgSyncSeqRef.current && aiTurn.summaryUpdate) {
               summaryRef.current = aiTurn.summaryUpdate;
@@ -985,7 +997,7 @@ export function InterviewLivePage() {
             }
           })
           .catch(() => {
-            // Instant local eval is already safely saved
+            // Instant local eval is already safely saved; transcript is preserved
           });
       }
     } finally {
@@ -1296,7 +1308,7 @@ export function InterviewLivePage() {
                 {listening ? (
                   <>
                     <Check className="w-5 h-5 shrink-0" />
-                    <span>Done</span>
+                    <span>Finish answer</span>
                   </>
                 ) : (
                   <>
@@ -1306,12 +1318,23 @@ export function InterviewLivePage() {
                 )}
               </button>
 
-              <div className="grid grid-cols-4 gap-1.5 sm:flex-[3]">
+              <div className="grid grid-cols-5 gap-1.5 sm:flex-[3]">
+                <button
+                  type="button"
+                  disabled={isFinishing || !currentQuestion}
+                  onClick={() => void handleRepeatButton()}
+                  aria-label="Repeat question"
+                  className="min-h-[46px] px-1.5 sm:px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-40 border border-stone-600 text-xs sm:text-sm font-bold text-stone-100 inline-flex items-center justify-center gap-1 cursor-pointer min-w-0"
+                >
+                  <RotateCcw className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Repeat</span>
+                </button>
+
                 <button
                   type="button"
                   disabled={isSpeaking || isFinishing}
                   onClick={() => void submitAnswer(true)}
-                  className="min-h-[46px] px-1.5 sm:px-3 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-40 border border-stone-600 text-xs sm:text-sm font-bold text-stone-100 inline-flex items-center justify-center gap-1 cursor-pointer min-w-0"
+                  className="min-h-[46px] px-1.5 sm:px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-40 border border-stone-600 text-xs sm:text-sm font-bold text-stone-100 inline-flex items-center justify-center gap-1 cursor-pointer min-w-0"
                 >
                   <SkipForward className="w-4 h-4 shrink-0" />
                   <span className="truncate">Skip</span>
@@ -1320,9 +1343,9 @@ export function InterviewLivePage() {
                 <button
                   type="button"
                   onClick={handleTypeButton}
-                  className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1 cursor-pointer min-w-0 transition-colors ${
+                  className={`min-h-[46px] px-1.5 sm:px-2.5 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1 cursor-pointer min-w-0 transition-colors ${
                     composerOpen
-                      ? 'bg-amber-900/70 border-amber-500 text-amber-100'
+                      ? 'bg-teal-900/80 border-teal-500 text-teal-100'
                       : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
                   }`}
                 >
@@ -1335,9 +1358,9 @@ export function InterviewLivePage() {
                   aria-haspopup="menu"
                   aria-expanded={helpOpen}
                   onClick={() => setHelpOpen((o) => !o)}
-                  className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1 cursor-pointer min-w-0 transition-colors ${
+                  className={`min-h-[46px] px-1.5 sm:px-2.5 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1 cursor-pointer min-w-0 transition-colors ${
                     helpOpen
-                      ? 'bg-amber-900/70 border-amber-500 text-amber-100'
+                      ? 'bg-teal-900/80 border-teal-500 text-teal-100'
                       : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-100'
                   }`}
                 >
@@ -1352,7 +1375,7 @@ export function InterviewLivePage() {
                     stopMicImmediately();
                     setConfirmEndOpen(true);
                   }}
-                  className="min-h-[46px] px-1.5 sm:px-3 rounded-xl bg-stone-800 hover:bg-rose-800 border border-stone-600 hover:border-rose-500 disabled:opacity-50 text-xs sm:text-sm font-bold text-stone-100 inline-flex items-center justify-center gap-1 cursor-pointer min-w-0 transition-colors"
+                  className="min-h-[46px] px-1.5 sm:px-2.5 rounded-xl bg-stone-800 hover:bg-rose-800 border border-stone-600 hover:border-rose-500 disabled:opacity-50 text-xs sm:text-sm font-bold text-stone-100 inline-flex items-center justify-center gap-1 cursor-pointer min-w-0 transition-colors"
                 >
                   <Square className="w-3.5 h-3.5 fill-current shrink-0" />
                   <span className="truncate">{isFinishing ? 'Saving…' : 'End'}</span>

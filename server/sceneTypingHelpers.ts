@@ -1,6 +1,9 @@
 // Web-standard Scene Typing seed & transcript/validation helpers for server/apiHandler.ts.
 // IMPORTANT: Zero TTS practice sets, zero invented YouTube IDs, timestamps, or movie dialogue.
 
+import { computeCinemaStars, evaluateLevelLockInChain, mergeBestProgress } from '../shared/cinemaUnlock.js';
+export { mergeBestProgress };
+
 export interface ServerSceneLine {
   id: string;
   levelId: string;
@@ -412,10 +415,7 @@ export function matchSceneByFileName(
 }
 
 export function computeStarsServer(accuracy: number, threshold = 70): 0 | 1 | 2 | 3 {
-  if (accuracy >= 92) return 3;
-  if (accuracy >= 82) return 2;
-  if (accuracy >= threshold) return 1;
-  return 0;
+  return computeCinemaStars(accuracy, threshold);
 }
 
 export function isLikelyFanUpload(
@@ -533,37 +533,16 @@ export function isLevelUnlockedInChainServer(
     }
   >
 ): { unlocked: boolean; requiredTitle: string; remainingTries: number; message: string } {
-  const idx = orderedPublishedLevels.findIndex((l) => l.id === level.id);
-  if (idx <= 0) return { unlocked: true, requiredTitle: '', remainingTries: 0, message: '' };
-
-  const selfProg = progressByLevel.get(level.id);
-  if (selfProg?.unlocked) {
-    return { unlocked: true, requiredTitle: '', remainingTries: 0, message: '' };
-  }
-
-  const prev = orderedPublishedLevels[idx - 1];
-  const prevProg = progressByLevel.get(prev.id);
-  const stars = Math.max(Number(prevProg?.stars || 0), Number(prevProg?.expertStars || 0));
-  const attempts = Math.max(0, Math.floor(Number(prevProg?.attemptsCount || 0)));
-
-  if (stars >= 2 || (stars === 1 && attempts >= 3)) {
-    return { unlocked: true, requiredTitle: '', remainingTries: 0, message: '' };
-  }
-  if (stars === 1) {
-    const remaining = 3 - attempts;
-    const tryWord = remaining === 1 ? 'try' : 'tries';
-    return {
-      unlocked: false,
-      requiredTitle: prev.title,
-      remainingTries: remaining,
-      message: `Complete ${prev.title} with 2+ stars, or finish ${remaining} more ${tryWord} (${attempts}/3 done)`,
-    };
-  }
+  const res = evaluateLevelLockInChain({
+    levelId: level.id,
+    orderedLevels: orderedPublishedLevels,
+    getProgress: (id) => progressByLevel.get(id),
+  });
   return {
-    unlocked: false,
-    requiredTitle: prev.title,
-    remainingTries: 3,
-    message: `Earn 2+ stars on ${prev.title}, or 1 star across 3 completed tries`,
+    unlocked: res.unlocked,
+    requiredTitle: res.requiredTitle,
+    remainingTries: res.remainingTries,
+    message: res.message,
   };
 }
 

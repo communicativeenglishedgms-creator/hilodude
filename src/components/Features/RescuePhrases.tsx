@@ -50,9 +50,9 @@ export function RescuePhrases() {
   }
 
   return (
-    <div className="space-y-7">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-2">
+    <div className="space-y-7 min-w-0 overflow-x-hidden">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 min-w-0">
+        <div className="space-y-2 min-w-0">
           <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-[var(--nb-ink)]">
             Rescue Phrases
           </h2>
@@ -60,7 +60,7 @@ export function RescuePhrases() {
             Practise what to say when someone speaks too fast, uses a hard word, or cuts you off.
           </p>
         </div>
-        <p className="text-sm font-bold text-[var(--nb-ink-soft)]">
+        <p className="text-sm font-bold text-[#0F766E] dark:text-[#2DD4BF] shrink-0 whitespace-nowrap sm:text-right">
           {doneIds.length} of {RESCUE_SITUATIONS.length} handled
         </p>
       </div>
@@ -125,7 +125,7 @@ export function RescuePhrases() {
                     chosen
                       ? isBest
                         ? 'nb-btn-leaf'
-                        : 'bg-[#F8E5D8] text-[#1C1B19]'
+                        : 'bg-[#E2E8F0] dark:bg-[#334155] text-[#0F172A] dark:text-[#F8FAFC] border border-[#475569]'
                       : 'nb-btn-paper'
                   }`}
                 >
@@ -176,9 +176,9 @@ export function RescuePhrases() {
 
         {/* Explanation */}
         {(pickedChoice !== null || typedFeedback !== 'none') && (
-          <div className="p-5 rounded-[4px] bg-[#DFECE3] text-[#1C1B19] space-y-1">
+          <div className="p-5 rounded-[8px] border border-[#0F766E] bg-[#F0FDFA] dark:bg-[#134E4A]/40 text-[#0F172A] dark:text-[#F8FAFC] space-y-1">
             <p className="font-bold text-sm sm:text-base">{item.whyEn}</p>
-            <p className="font-tamil text-sm">{item.whyTa}</p>
+            <p className="font-tamil text-sm text-[#334155] dark:text-[#CCFBF1]">{item.whyTa}</p>
           </div>
         )}
 

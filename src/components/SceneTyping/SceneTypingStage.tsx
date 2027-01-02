@@ -50,6 +50,21 @@ import {
   ProjectorLampIcon,
   SpeedAnimalIcon,
 } from './TheatreControls';
+import { AnimalInterviewScene } from '@/src/components/Interview/AnimalInterviewScene';
+import type { AnimalId } from '@/src/constants/animalCast';
+import { SELECTED_ANIMAL_KEY } from '@/src/store/useAppStore';
+
+const VALID_ANIMALS = new Set<AnimalId>(['hoot', 'zara', 'tara', 'bruno', 'leo']);
+
+function readUserAnimalId(): AnimalId {
+  if (typeof window === 'undefined') return 'hoot';
+  try {
+    const raw = window.localStorage.getItem(SELECTED_ANIMAL_KEY) || '';
+    return VALID_ANIMALS.has(raw as AnimalId) ? (raw as AnimalId) : 'hoot';
+  } catch {
+    return 'hoot';
+  }
+}
 
 interface SceneTypingStageProps {
   level: SceneLevel;
@@ -566,6 +581,7 @@ export function SceneTypingStage({
       return;
     }
     clearIntroTimers();
+    audioEngineRef.current?.playTheatreBell();
     setCurtainPhase('tear');
     setCountdownNum(3);
 
@@ -832,7 +848,7 @@ export function SceneTypingStage({
       lastPollSecRef.current = nowSec;
       if (peakDecision.trigger) {
         setApplauseActive(true);
-        audioEngineRef.current?.playApplause();
+        audioEngineRef.current?.playPeakWhistleAndClap();
         if (applauseTimerRef.current !== null) window.clearTimeout(applauseTimerRef.current);
         applauseTimerRef.current = window.setTimeout(() => {
           applauseTimerRef.current = null;
@@ -1309,18 +1325,33 @@ export function SceneTypingStage({
     Boolean(currentLine?.translations?.[lang]);
   const activeTranslation = canShowTranslation ? currentLine?.translations?.[lang] || '' : '';
 
+  const fanAnimalId = useMemo(() => readUserAnimalId(), []);
+  const isIntervalPause =
+    hasStarted &&
+    !isPlaying &&
+    activeLines.length >= 4 &&
+    lineIndex === Math.floor(activeLines.length / 2) &&
+    !lineCompleted;
+  const intervalBellPlayedRef = useRef(false);
+  useEffect(() => {
+    if (isIntervalPause && !intervalBellPlayedRef.current) {
+      intervalBellPlayedRef.current = true;
+      audioEngineRef.current?.playIntervalBell();
+    }
+  }, [isIntervalPause]);
+
   if (!currentLine) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#070B14] text-slate-100 flex flex-col items-center justify-center p-6 text-center gap-4">
-        <AlertTriangle className="w-10 h-10 text-amber-400" />
+      <div className="cinema-theme fixed inset-0 z-50 bg-[#1C0A0D] text-[#F5E6C8] flex flex-col items-center justify-center p-6 text-center gap-4">
+        <AlertTriangle className="w-10 h-10 text-[#D4AF6A]" />
         <h2 className="font-display font-bold text-xl">{level.title}</h2>
-        <p className="text-sm text-slate-300 max-w-md">
+        <p className="text-sm text-[#DECBA4] max-w-md">
           This scene does not have timed dialogue lines yet. Upload a transcript in Admin to play it.
         </p>
         <button
           type="button"
           onClick={onExit}
-          className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm cursor-pointer"
+          className="px-5 py-2.5 rounded-xl bg-[#D4AF6A] hover:bg-[#E2C282] text-[#261114] font-bold text-sm cursor-pointer"
         >
           Back to tickets
         </button>
@@ -1337,8 +1368,8 @@ export function SceneTypingStage({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col overflow-hidden select-none ${
-        lightsDimmed ? 'bg-[#080607] text-[#F6F0E4]' : 'bg-[#120A0C] text-[#F6F0E4]'
+      className={`cinema-theme fixed inset-0 z-50 flex flex-col overflow-hidden select-none ${
+        lightsDimmed ? 'bg-[#120709] text-[#F5E6C8]' : 'bg-[#1C0A0D] text-[#F5E6C8]'
       }`}
       style={viewportH ? { height: `${viewportH}px` } : { height: '100dvh' }}
       onClick={() => {
@@ -1550,7 +1581,7 @@ export function SceneTypingStage({
                     }
                   }
                 }}
-                className="min-h-[44px] px-4 rounded-[8px] bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold cursor-pointer"
+                className="min-h-[44px] px-4 rounded-[8px] bg-[#D4AF6A] hover:bg-[#E2C282] text-[#261114] text-xs font-bold cursor-pointer"
               >
                 Save
               </button>
@@ -1575,15 +1606,69 @@ export function SceneTypingStage({
           isCompactMobile ? 'pt-1 gap-1.5' : 'pt-2 gap-2'
         }`}
       >
-        {/* Flat solid velvet curtains framing sides (never overlap video player) */}
+        {/* Deep maroon curtains framing sides (never overlap video player) */}
         <div
           aria-hidden="true"
-          className="hidden md:block pointer-events-none absolute inset-y-0 left-0 w-10 lg:w-14 bg-[#3D0D14] border-r-4 border-[#57131D]"
-        />
+          className="hidden md:flex flex-col items-center justify-between py-6 pointer-events-none absolute inset-y-0 left-0 w-12 lg:w-16 bg-[#3B1117] border-r-4 border-[#5C3A2C]"
+        >
+          {/* Side brass wall lamp */}
+          <span className="w-3.5 h-6 rounded-b-full bg-[#D4AF6A] border border-[#5C3A2C]" />
+          {/* Flower-garlanded cutout badge of user's chosen animal character */}
+          <div className="relative flex flex-col items-center">
+            <div className="w-10 h-10 lg:w-11 lg:h-11 rounded-full overflow-hidden bg-[#261114] border-2 border-[#D4AF6A] p-0.5">
+              <AnimalInterviewScene animalId={fanAnimalId} portraitBust className="w-full h-full" />
+            </div>
+            <svg viewBox="0 0 44 12" className="w-10 h-3 -mt-1.5" aria-hidden="true">
+              <circle cx="8" cy="4" r="3.2" fill="#D4AF6A" />
+              <circle cx="15" cy="7.5" r="3.2" fill="#E8C784" />
+              <circle cx="22" cy="9" r="3.2" fill="#D4AF6A" />
+              <circle cx="29" cy="7.5" r="3.2" fill="#E8C784" />
+              <circle cx="36" cy="4" r="3.2" fill="#D4AF6A" />
+            </svg>
+          </div>
+          <span className="w-3.5 h-6 rounded-b-full bg-[#D4AF6A] border border-[#5C3A2C]" />
+        </div>
         <div
           aria-hidden="true"
-          className="hidden md:block pointer-events-none absolute inset-y-0 right-0 w-10 lg:w-14 bg-[#3D0D14] border-l-4 border-[#57131D]"
-        />
+          className="hidden md:flex flex-col items-center justify-between py-6 pointer-events-none absolute inset-y-0 right-0 w-12 lg:w-16 bg-[#3B1117] border-l-4 border-[#5C3A2C]"
+        >
+          <span className="w-3.5 h-6 rounded-b-full bg-[#D4AF6A] border border-[#5C3A2C]" />
+          {/* Subtle Tamil theatre etiquette sign */}
+          <span className="font-tamil text-[9px] font-bold tracking-wide text-[#D4AF6A] text-center leading-tight px-1">
+            அமைதி<br />காக்கவும்
+          </span>
+          <span className="w-3.5 h-6 rounded-b-full bg-[#D4AF6A] border border-[#5C3A2C]" />
+        </div>
+        {/* Subtle serial lights strand & ceiling fan silhouettes high above screen (never cover video) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 flex items-start justify-around px-16 opacity-60"
+        >
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <span
+              key={i}
+              className="w-1.5 h-1.5 rounded-full bg-[#D4AF6A] mt-0.5"
+            />
+          ))}
+        </div>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 60 22"
+          className="hidden lg:block pointer-events-none absolute top-1 left-20 w-12 h-5 text-[#5C3A2C] opacity-45"
+        >
+          <line x1="30" y1="0" x2="30" y2="8" stroke="currentColor" strokeWidth="2" />
+          <line x1="6" y1="10" x2="54" y2="10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="30" cy="10" r="3.5" fill="currentColor" />
+        </svg>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 60 22"
+          className="hidden lg:block pointer-events-none absolute top-1 right-20 w-12 h-5 text-[#5C3A2C] opacity-45"
+        >
+          <line x1="30" y1="0" x2="30" y2="8" stroke="currentColor" strokeWidth="2" />
+          <line x1="6" y1="10" x2="54" y2="10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="30" cy="10" r="3.5" fill="currentColor" />
+        </svg>
         {/* Subtle solid projector beam polygon from top center behind screen */}
         <svg
           aria-hidden="true"
@@ -1591,7 +1676,7 @@ export function SceneTypingStage({
           preserveAspectRatio="none"
           className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-5xl h-48 opacity-[0.07]"
         >
-          <polygon points="485,0 515,0 860,320 140,320" fill="#F2DFB6" />
+          <polygon points="485,0 515,0 860,320 140,320" fill="#F5E6C8" />
         </svg>
 
         {/* 1. Large 16:9 Cinema Screen — YouTube player, controls & ads are NEVER covered once playing */}
@@ -1894,8 +1979,8 @@ export function SceneTypingStage({
                 onClick={() => handleCinemaModeSwitch(opt.id)}
                 className={`min-h-[44px] px-3 rounded-[8px] text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
                   active
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'bg-[#221417] text-[#E6DEC8] hover:bg-[#311C21]'
+                    ? 'bg-[#D4AF6A] text-[#261114]'
+                    : 'bg-[#2B1216] text-[#F5E6C8] border border-[#5C3A2C] hover:bg-[#3B1117]'
                 }`}
               >
                 <ClapperboardIcon snapping={clapModeId === opt.id} />
@@ -2049,8 +2134,13 @@ export function SceneTypingStage({
               {activeTranslation}
             </p>
           )}
-          {!selectedWord && waitingAtEnd && !lineCompleted && (
-            <p className="text-xs text-[#F2DFB6] text-center">
+          {!selectedWord && isIntervalPause && (
+            <p className="font-tamil text-xs font-bold text-[#D4AF6A] text-center">
+              இடைவேளை — Samosa &amp; coffee break! Type this line to resume
+            </p>
+          )}
+          {!selectedWord && !isIntervalPause && waitingAtEnd && !lineCompleted && (
+            <p className="text-xs text-[#F5E6C8] text-center">
               Paused at line end — type the line to continue
             </p>
           )}

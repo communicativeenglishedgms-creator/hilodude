@@ -61,6 +61,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS quiz_attempts (id TEXT PRIMARY KEY, quiz_id TEXT NOT NULL, quiz_title TEXT NOT NULL, user_id TEXT NOT NULL, user_name TEXT NOT NULL, level TEXT NOT NULL, is_daily INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL, total INTEGER NOT NULL, accuracy INTEGER NOT NULL, answers_json TEXT NOT NULL DEFAULT '[]', completed_at TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS custom_questions (id TEXT PRIMARY KEY, level TEXT NOT NULL DEFAULT 'all', topic_type TEXT NOT NULL DEFAULT 'general', subject TEXT DEFAULT 'General', question TEXT NOT NULL, follow_up TEXT DEFAULT '', ideal_note TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS grammar_progress (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, topic TEXT NOT NULL, fixed_count INTEGER NOT NULL DEFAULT 0, attempt_count INTEGER NOT NULL DEFAULT 0, mastery_pct INTEGER NOT NULL DEFAULT 0, pending_mistakes_json TEXT NOT NULL DEFAULT '[]', next_review_date TEXT DEFAULT '', updated_at TEXT NOT NULL, UNIQUE(user_id, topic), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+  `CREATE TABLE IF NOT EXISTS grammar_map_progress (user_id TEXT NOT NULL, section_id TEXT NOT NULL, completed INTEGER NOT NULL DEFAULT 0, best_stars INTEGER NOT NULL DEFAULT 0, best_accuracy INTEGER NOT NULL DEFAULT 0, attempts_count INTEGER NOT NULL DEFAULT 0, completed_at TEXT DEFAULT '', updated_at TEXT NOT NULL, PRIMARY KEY (user_id, section_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS badges (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, badge_id TEXT NOT NULL, earned_at TEXT NOT NULL, UNIQUE(user_id, badge_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, to_user_id TEXT NOT NULL, from_name TEXT NOT NULL, message TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, FOREIGN KEY (to_user_id) REFERENCES users(id) ON DELETE CASCADE)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL)`,
@@ -121,7 +122,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_api_usage_date ON api_usage_daily(date_key, metric)`,
 ];
 
-const SCHEMA_VERSION = '2026-12-26-v1';
+const SCHEMA_VERSION = '2027-01-01-v1';
 const initializedDbs = new WeakSet<DbClient>();
 
 export async function ensureSchema(db: DbClient, force = false): Promise<void> {

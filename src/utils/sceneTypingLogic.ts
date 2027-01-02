@@ -6,21 +6,31 @@ import type {
   SceneProgressCardSummary,
   SceneProgressRecord,
 } from '@/src/types/sceneTyping';
+import {
+  CINEMA_UNLOCK_THRESHOLD,
+  computeCinemaStars,
+  evaluateLevelLockInChain,
+  evaluateUnlockFromPrevious as sharedEvaluateUnlockFromPrevious,
+  findNextUpLevelId,
+  formatCinemaLevelNumber,
+  type UnlockEvaluation as SharedUnlockEvaluation,
+} from '../../shared/cinemaUnlock';
 
-export const UNLOCK_ACCURACY_THRESHOLD = 70;
+export { findNextUpLevelId, formatCinemaLevelNumber };
+export const UNLOCK_ACCURACY_THRESHOLD = CINEMA_UNLOCK_THRESHOLD;
 
 export const PRAISE_WORDS = [
-  'Brilliant',
-  'Superb',
-  'Nailed it',
-  'Spot on',
-  'Sharp ear',
-  'Bravo',
-  'Outstanding',
-  'Clean catch',
-  'Right on cue',
-  'Crisp listening',
-  'Smooth typing',
+  'செம்ம!',
+  'Mass!',
+  'Super ma!',
+  'Brilliant!',
+  'Superb!',
+  'Nailed it!',
+  'Spot on!',
+  'Sharp ear!',
+  'Bravo!',
+  'Clean catch!',
+  'Right on cue!',
 ] as const;
 
 export function pickPraiseWord(combo: number, seed = 0): string {
@@ -241,10 +251,7 @@ export function tokenizeLineForBlanks(
 }
 
 export function computeStars(accuracy: number, unlockThreshold = UNLOCK_ACCURACY_THRESHOLD): 0 | 1 | 2 | 3 {
-  if (accuracy >= 92) return 3;
-  if (accuracy >= 82) return 2;
-  if (accuracy >= unlockThreshold) return 1;
-  return 0;
+  return computeCinemaStars(accuracy, unlockThreshold);
 }
 
 export function computeCharAccuracy(totalChars: number, wrongChars: number, hintsUsed: number, skippedChars: number): number {
@@ -439,34 +446,8 @@ export function evaluateUnlockFromPrevious(params: {
   prevStars: number;
   prevAttemptsCount: number;
   alreadyUnlocked?: boolean;
-}): UnlockEvaluation {
-  if (params.alreadyUnlocked) {
-    return { unlocked: true, remainingTries: 0, reason: 'already_unlocked', message: '' };
-  }
-  const stars = Math.max(0, Math.min(3, Math.floor(Number(params.prevStars || 0))));
-  const attempts = Math.max(0, Math.floor(Number(params.prevAttemptsCount || 0)));
-  if (stars >= 2) {
-    return { unlocked: true, remainingTries: 0, reason: 'stars_unlocked', message: '' };
-  }
-  if (stars === 1) {
-    if (attempts >= 3) {
-      return { unlocked: true, remainingTries: 0, reason: 'attempts_unlocked', message: '' };
-    }
-    const remaining = 3 - attempts;
-    const tryWord = remaining === 1 ? 'try' : 'tries';
-    return {
-      unlocked: false,
-      remainingTries: remaining,
-      reason: 'need_more_tries',
-      message: `Complete ${params.prevTitle} with 2+ stars, or finish ${remaining} more ${tryWord} (${attempts}/3 done)`,
-    };
-  }
-  return {
-    unlocked: false,
-    remainingTries: 3,
-    reason: 'need_star',
-    message: `Earn 2+ stars on ${params.prevTitle}, or 1 star across 3 completed tries`,
-  };
+}): SharedUnlockEvaluation {
+  return sharedEvaluateUnlockFromPrevious(params);
 }
 
 export function getLevelLockInfo(
@@ -474,40 +455,15 @@ export function getLevelLockInfo(
   allLevels: SceneLevel[],
   progressByLevel: Record<string, SceneProgressRecord | undefined>,
   persistedUnlockedIds?: Set<string>
-): { unlocked: boolean; requiredTitle: string; message: string; remainingTries: number; reason: UnlockEvaluation['reason'] } {
+): { unlocked: boolean; requiredTitle: string; message: string; remainingTries: number; reason: SharedUnlockEvaluation['reason'] } {
   const ordered = sortSceneLevelsChain(allLevels);
-  const idx = ordered.findIndex((l) => l.id === level.id);
-  if (idx <= 0) {
-    return { unlocked: true, requiredTitle: '', message: '', remainingTries: 0, reason: 'open' };
-  }
-  const selfProg = progressByLevel[level.id];
   const localUnlocked = persistedUnlockedIds ?? readUnlockedLevelsSet();
-  const alreadyUnlocked = Boolean(selfProg?.unlocked) || localUnlocked.has(level.id);
-  if (alreadyUnlocked) {
-    return { unlocked: true, requiredTitle: '', message: '', remainingTries: 0, reason: 'already_unlocked' };
-  }
-
-  const prev = ordered[idx - 1];
-  const prevProg = progressByLevel[prev.id];
-  const prevStars = Math.max(Number(prevProg?.stars || 0), Number(prevProg?.expertStars || 0));
-  const prevAttempts = Number(prevProg?.attemptsCount || 0);
-  const result = evaluateUnlockFromPrevious({
-    prevTitle: prev.title,
-    prevStars,
-    prevAttemptsCount: prevAttempts,
-    alreadyUnlocked: false,
+  return evaluateLevelLockInChain({
+    levelId: level.id,
+    orderedLevels: ordered,
+    getProgress: (id) => progressByLevel[id],
+    persistedUnlockedIds: localUnlocked,
   });
-
-  if (result.unlocked) {
-    return { unlocked: true, requiredTitle: '', message: '', remainingTries: 0, reason: result.reason };
-  }
-  return {
-    unlocked: false,
-    requiredTitle: prev.title,
-    message: result.message,
-    remainingTries: result.remainingTries,
-    reason: result.reason,
-  };
 }
 
 /** Single-chain unlocking across all published scenes (skips drafts). */

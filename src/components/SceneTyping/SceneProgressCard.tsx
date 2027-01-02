@@ -111,19 +111,16 @@ export function SceneProgressCard({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const grad = ctx.createLinearGradient(0, 0, 1080, 680);
-    grad.addColorStop(0, '#090D16');
-    grad.addColorStop(1, '#1A1120');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = '#1C0A0D';
     ctx.fillRect(0, 0, 1080, 680);
 
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+    ctx.strokeStyle = '#D4AF6A';
     ctx.lineWidth = 3;
     ctx.strokeRect(28, 28, 1024, 624);
 
-    ctx.fillStyle = '#FBBF24';
+    ctx.fillStyle = '#D4AF6A';
     ctx.font = 'bold 20px system-ui, sans-serif';
-    ctx.fillText(`HILO CINEMA · END CREDITS · ${(attempt.mode || 'easy').toUpperCase()}`, 64, 82);
+    ctx.fillText(`HILO CINEMA · SHOW OVER · ${(attempt.mode || 'easy').toUpperCase()}`, 64, 82);
 
     ctx.fillStyle = '#F8FAFC';
     ctx.font = 'bold 38px system-ui, sans-serif';
@@ -176,18 +173,18 @@ export function SceneProgressCard({
   const modeLabel = attempt.mode === 'expert' ? 'Challenge' : 'Cinema';
 
   return (
-    <div className="max-w-3xl mx-auto">
-      <div className="rounded-3xl bg-gradient-to-b from-[#0E1320] via-[#13192B] to-[#0B0F1A] border border-amber-400/30 p-6 sm:p-8 text-slate-100 shadow-2xl">
-        {/* Cinema End Credits Header */}
-        <div className="text-center border-b border-amber-400/20 pb-5 space-y-2">
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.26em] text-amber-400">
+    <div className="cinema-theme max-w-3xl mx-auto">
+      <div className="rounded-2xl bg-[#2A1216] border-2 border-[#D4AF6A] p-6 sm:p-8 text-[#F5E6C8]">
+        {/* Cinema House Lights On Header */}
+        <div className="text-center border-b border-dashed border-[#5C3A2C] pb-5 space-y-2">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.24em] text-[#D4AF6A]">
             <Film className="w-3.5 h-3.5" />
-            End Credits · {modeLabel}
+            Lights On · {modeLabel} Ticket
           </p>
-          <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-white">
+          <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-[#F5E6C8]">
             {cardCopy.headline}
           </h2>
-          <p className="text-sm text-slate-300">{level.title}</p>
+          <p className="text-sm text-[#DECBA4]">{level.title}</p>
 
           <div className="flex items-center justify-center gap-2 pt-1" aria-label={`${attempt.stars} out of 3 stars`}>
             {[1, 2, 3].map((n) => (
@@ -196,14 +193,14 @@ export function SceneProgressCard({
                 style={{ animationDelay: `${(n - 1) * 180}ms` }}
                 className={`w-10 h-10 opacity-0 animate-star-pop ${
                   n <= attempt.stars
-                    ? 'fill-amber-400 text-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.45)]'
-                    : 'text-slate-700'
+                    ? 'fill-[#D4AF6A] text-[#D4AF6A]'
+                    : 'text-[#5C3A2C]'
                 }`}
               />
             ))}
           </div>
           {attempt.accuracy < (level.unlockThreshold || 70) && (
-            <p className="text-xs font-semibold text-amber-300 bg-amber-500/15 border border-amber-400/35 rounded-xl px-3 py-1.5 inline-block mt-2">
+            <p className="text-xs font-semibold text-[#F5E6C8] bg-[#3B1117] border border-[#D4AF6A] rounded-lg px-3 py-1.5 inline-block mt-2">
               Reach {level.unlockThreshold || 70}% accuracy across the scene to unlock the next level.
             </p>
           )}

@@ -816,6 +816,7 @@ export const DataService = {
   },
 
   async saveSceneAttempt(payload: {
+    clientAttemptId?: string;
     levelId: string;
     mode?: import('@/src/types/sceneTyping').ScenePlayMode;
     accuracy: number;
@@ -1085,5 +1086,43 @@ export const DataService = {
     error?: string;
   }> {
     return apiFetch('/api/admin/test-ai', { method: 'POST', body: JSON.stringify({}) }, true);
+  },
+
+  async getGrammarMapProgress(): Promise<{
+    ok: boolean;
+    progress: Array<{
+      sectionId: string;
+      completed: boolean;
+      bestStars: number;
+      bestAccuracy: number;
+      attemptsCount: number;
+      completedAt: string;
+      updatedAt: string;
+    }>;
+  }> {
+    return apiFetch('/api/grammar-map/progress');
+  },
+
+  async saveGrammarMapProgress(payload: {
+    sectionId: string;
+    accuracy: number;
+    totalQuestions: number;
+    answeredQuestions: number;
+  }): Promise<{
+    ok: boolean;
+    progress: Array<{
+      sectionId: string;
+      completed: boolean;
+      bestStars: number;
+      bestAccuracy: number;
+      attemptsCount: number;
+      completedAt: string;
+      updatedAt: string;
+    }>;
+  }> {
+    return apiFetch('/api/grammar-map/progress', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   },
 };

@@ -46,6 +46,7 @@ import {
   isSceneVisibleOnMap,
   isSceneVisibleToStudent,
   matchSceneByFileName,
+  mergeBestProgress,
   mergeTranscriptFragmentsServer,
   parseSrtOrVttServer,
   parseYouTubeIdServer,
@@ -1969,6 +1970,7 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
         (sub.startsWith('reports/') && sub.endsWith('/share') && method === 'PUT') ||
         (sub === 'quiz-attempts' && method === 'POST') ||
         (sub === 'grammar-progress' && method === 'PUT') ||
+        (sub === 'grammar-map/progress' && (method === 'GET' || method === 'PUT')) ||
         (sub.startsWith('notes/') && sub.endsWith('/read') && method === 'PUT') ||
         (sub === 'seen-questions' && (method === 'GET' || method === 'POST')) ||
         (sub === 'practice-state' && (method === 'GET' || method === 'PUT')) ||
@@ -2471,6 +2473,124 @@ Return JSON only: {"relevanceCategory":"relevant"|"partly_relevant"|"off_topic"|
       const resXp = await applyStreakAndXp(env, session.uid, ansXp + firstBonus + perfectBonus, qBadges, breakdown, reqTz);
       const updatedUser = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(session.uid).first<Record<string, unknown>>();
       return json({ id, accuracy, ...resXp, user: updatedUser ? await mapUserRow(env, updatedUser) : null });
+    }
+
+    if (sub === 'grammar-map/progress' && method === 'GET') {
+      if (session.role === 'admin') {
+        return json({ ok: true, progress: [] });
+      }
+      const { results } = await env.DB.prepare(
+        'SELECT section_id, completed, best_stars, best_accuracy, attempts_count, completed_at, updated_at FROM grammar_map_progress WHERE user_id = ?'
+      )
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      return json({
+        ok: true,
+        progress: (results || []).map((r) => ({
+          sectionId: String(r.section_id || ''),
+          completed: Boolean(r.completed),
+          bestStars: Math.max(0, Math.min(3, Number(r.best_stars || 0))),
+          bestAccuracy: Math.max(0, Math.min(100, Number(r.best_accuracy || 0))),
+          attemptsCount: Math.max(0, Number(r.attempts_count || 0)),
+          completedAt: String(r.completed_at || ''),
+          updatedAt: String(r.updated_at || ''),
+        })),
+      });
+    }
+
+    if (sub === 'grammar-map/progress' && method === 'PUT') {
+      if (session.role !== 'student') return json({ error: 'FORBIDDEN' }, 403);
+      const body = (await request.json()) as {
+        sectionId?: string;
+        accuracy?: number;
+        totalQuestions?: number;
+        answeredQuestions?: number;
+      };
+      const sectionId = String(body.sectionId || '').trim().slice(0, 64);
+      const allowedOrder = [
+        '01-noun',
+        '02-pronoun',
+        '03-verb',
+        '04-adjective',
+        '05-adverb',
+        '06-preposition',
+        '07-conjunction',
+        '08-interjection',
+        '09-articles',
+        '10-present-tense',
+        '11-past-tense',
+        '12-future-tense',
+        '13-modals',
+        '14-conditionals',
+      ];
+      if (!allowedOrder.includes(sectionId)) {
+        return json({ error: 'INVALID_SECTION' }, 400);
+      }
+      const totalQuestions = Math.max(1, Math.floor(Number(body.totalQuestions || 0)));
+      const answeredQuestions = Math.max(0, Math.floor(Number(body.answeredQuestions || 0)));
+      const completedNow = answeredQuestions >= totalQuestions;
+      const accuracy = Math.max(0, Math.min(100, Math.round(Number(body.accuracy || 0))));
+      const starsNow = completedNow
+        ? accuracy >= 90
+          ? 3
+          : accuracy >= 70
+            ? 2
+            : 1
+        : 0;
+      const now = new Date().toISOString();
+
+      const existing = await env.DB.prepare(
+        'SELECT completed, best_stars, best_accuracy, attempts_count, completed_at FROM grammar_map_progress WHERE user_id = ? AND section_id = ?'
+      )
+        .bind(session.uid, sectionId)
+        .first<Record<string, unknown>>();
+
+      const nextCompleted = Boolean(existing?.completed) || completedNow ? 1 : 0;
+      const nextBestStars = Math.max(Number(existing?.best_stars || 0), starsNow);
+      const nextBestAccuracy = Math.max(Number(existing?.best_accuracy || 0), completedNow ? accuracy : 0);
+      const nextAttempts = Number(existing?.attempts_count || 0) + (completedNow ? 1 : 0);
+      const nextCompletedAt = String(existing?.completed_at || '') || (completedNow ? now : '');
+
+      await env.DB.prepare(
+        `INSERT INTO grammar_map_progress (user_id, section_id, completed, best_stars, best_accuracy, attempts_count, completed_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, section_id) DO UPDATE SET
+           completed = excluded.completed,
+           best_stars = excluded.best_stars,
+           best_accuracy = excluded.best_accuracy,
+           attempts_count = excluded.attempts_count,
+           completed_at = excluded.completed_at,
+           updated_at = excluded.updated_at`
+      )
+        .bind(
+          session.uid,
+          sectionId,
+          nextCompleted,
+          nextBestStars,
+          nextBestAccuracy,
+          nextAttempts,
+          nextCompletedAt,
+          now
+        )
+        .run();
+
+      const { results: allRows } = await env.DB.prepare(
+        'SELECT section_id, completed, best_stars, best_accuracy, attempts_count, completed_at, updated_at FROM grammar_map_progress WHERE user_id = ?'
+      )
+        .bind(session.uid)
+        .all<Record<string, unknown>>();
+      return json({
+        ok: true,
+        progress: (allRows || []).map((r) => ({
+          sectionId: String(r.section_id || ''),
+          completed: Boolean(r.completed),
+          bestStars: Math.max(0, Math.min(3, Number(r.best_stars || 0))),
+          bestAccuracy: Math.max(0, Math.min(100, Number(r.best_accuracy || 0))),
+          attemptsCount: Math.max(0, Number(r.attempts_count || 0)),
+          completedAt: String(r.completed_at || ''),
+          updatedAt: String(r.updated_at || ''),
+        })),
+      });
     }
 
     if (sub === 'grammar-progress' && method === 'PUT') {

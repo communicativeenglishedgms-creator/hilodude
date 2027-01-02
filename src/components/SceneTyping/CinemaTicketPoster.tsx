@@ -337,15 +337,21 @@ interface CinemaTicketPosterProps {
   className?: string;
 }
 
-/** Pure layered-SVG movie ticket poster — zero external artwork files required. */
+/** Crisp original theatre-poster SVG artwork in maroon, dark brown & soft gold (zero gradients, zero real IP). */
 export function CinemaTicketPoster({ title, genre, seed = 1, className = '' }: CinemaTicketPosterProps) {
   const worldKey = useMemo(() => getWorldKeyFromGenre(genre), [genre]);
-  const gradId = useMemo(
-    () => `poster-grad-${worldKey.replace(/\s+/g, '-')}-${Math.abs(seed)}`,
-    [worldKey, seed]
-  );
-
-  const initials = useMemo(
+  const palettes: Record<string, { bg: string; panel: string; accent: string; ink: string; badge: string }> = {
+    animation: { bg: '#3B1117', panel: '#260C10', accent: '#D4AF6A', ink: '#F5E6C8', badge: 'Animation' },
+    family: { bg: '#3A1F14', panel: '#24120B', accent: '#E0BD7B', ink: '#F5E6C8', badge: 'Family' },
+    students: { bg: '#2C1519', panel: '#1D0D10', accent: '#C9A25E', ink: '#F3E4C6', badge: 'Students' },
+    'crime thriller': { bg: '#200D11', panel: '#14080B', accent: '#CFA968', ink: '#EFE0C4', badge: 'Thriller' },
+    horror: { bg: '#270A10', panel: '#17060A', accent: '#B88F4F', ink: '#EADAC0', badge: 'Suspense' },
+  };
+  const pal = palettes[worldKey] || palettes.animation;
+  const reelX = 186;
+  const reelY = 68;
+  const holeAngles = [0, 60, 120, 180, 240, 300];
+  const shortCode = useMemo(
     () =>
       title
         .replace(/[^a-zA-Z0-9 ]/g, ' ')
@@ -353,135 +359,100 @@ export function CinemaTicketPoster({ title, genre, seed = 1, className = '' }: C
         .split(/\s+/)
         .slice(0, 2)
         .map((w) => w[0]?.toUpperCase() || '')
-        .join(''),
+        .join('') || 'HD',
     [title]
   );
 
-  if (worldKey === 'animation') {
-    return (
-      <svg viewBox="0 0 240 150" className={className} role="img" aria-label={`${title} poster`}>
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#38BDF8" />
-            <stop offset="65%" stopColor="#0EA5E9" />
-            <stop offset="100%" stopColor="#FDE68A" />
-          </linearGradient>
-        </defs>
-        <rect width="240" height="150" fill={`url(#${gradId})`} />
-        <circle cx="188" cy="40" r="24" fill="#FEF08A" opacity="0.92" />
-        <ellipse cx="64" cy="42" rx="34" ry="12" fill="#FFFFFF" opacity="0.9" />
-        <ellipse cx="86" cy="36" rx="20" ry="13" fill="#FFFFFF" opacity="0.92" />
-        <ellipse cx="144" cy="60" rx="28" ry="10" fill="#FFFFFF" opacity="0.7" />
-        <path d="M0 120 Q60 88 122 114 Q182 90 240 116 L240 150 L0 150 Z" fill="#0284C7" />
-        <path d="M0 132 Q76 112 152 134 Q202 122 240 132 L240 150 L0 150 Z" fill="#0369A1" />
-        <polygon points="48,118 60,92 72,118" fill="#F59E0B" />
-        <polygon points="168,116 178,94 188,116" fill="#2DD4BF" />
-        <text x="16" y="138" fontSize="14" fontWeight="800" fill="#F8FAFC" opacity="0.9" fontFamily="system-ui, sans-serif">
-          {initials}
-        </text>
-      </svg>
-    );
-  }
-
-  if (worldKey === 'family') {
-    return (
-      <svg viewBox="0 0 240 150" className={className} role="img" aria-label={`${title} poster`}>
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#FB923C" />
-            <stop offset="55%" stopColor="#F59E0B" />
-            <stop offset="100%" stopColor="#FEF3C7" />
-          </linearGradient>
-        </defs>
-        <rect width="240" height="150" fill={`url(#${gradId})`} />
-        <circle cx="176" cy="50" r="30" fill="#FFF7ED" opacity="0.72" />
-        <path d="M0 120 Q90 96 168 118 Q210 112 240 122 L240 150 L0 150 Z" fill="#B45309" />
-        <path d="M78 106 L120 74 L162 106 Z" fill="#9A3412" />
-        <rect x="92" y="104" width="56" height="36" rx="4" fill="#FED7AA" />
-        <rect x="112" y="116" width="16" height="24" rx="2" fill="#7C2D12" />
-        <rect x="98" y="112" width="10" height="10" rx="1" fill="#FEF08A" />
-        <rect x="132" y="112" width="10" height="10" rx="1" fill="#FEF08A" />
-        <circle cx="48" cy="108" r="18" fill="#65A30D" />
-        <rect x="44" y="122" width="8" height="20" rx="2" fill="#78350F" />
-        <text x="16" y="30" fontSize="14" fontWeight="800" fill="#7C2D12" opacity="0.75" fontFamily="system-ui, sans-serif">
-          {initials}
-        </text>
-      </svg>
-    );
-  }
-
-  if (worldKey === 'students') {
-    return (
-      <svg viewBox="0 0 240 150" className={className} role="img" aria-label={`${title} poster`}>
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#0D9488" />
-            <stop offset="55%" stopColor="#10B981" />
-            <stop offset="100%" stopColor="#D9F99D" />
-          </linearGradient>
-        </defs>
-        <rect width="240" height="150" fill={`url(#${gradId})`} />
-        <circle cx="190" cy="36" r="22" fill="#FEF9C3" opacity="0.8" />
-        <rect x="28" y="96" width="66" height="14" rx="3" fill="#065F46" transform="rotate(-7 28 96)" />
-        <rect x="34" y="110" width="66" height="14" rx="3" fill="#047857" transform="rotate(3 34 110)" />
-        <rect x="140" y="64" width="68" height="58" rx="6" fill="#064E3B" opacity="0.88" />
-        <line x1="152" y1="80" x2="196" y2="80" stroke="#A7F3D0" strokeWidth="3" strokeLinecap="round" />
-        <line x1="152" y1="94" x2="188" y2="94" stroke="#6EE7B7" strokeWidth="3" strokeLinecap="round" />
-        <line x1="152" y1="108" x2="178" y2="108" stroke="#FDE68A" strokeWidth="3" strokeLinecap="round" />
-        <text x="16" y="30" fontSize="14" fontWeight="800" fill="#ECFDF5" opacity="0.9" fontFamily="system-ui, sans-serif">
-          {initials}
-        </text>
-      </svg>
-    );
-  }
-
-  if (worldKey === 'crime thriller') {
-    return (
-      <svg viewBox="0 0 240 150" className={className} role="img" aria-label={`${title} poster`}>
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#1E1B4B" />
-            <stop offset="60%" stopColor="#312E81" />
-            <stop offset="100%" stopColor="#4338CA" />
-          </linearGradient>
-        </defs>
-        <rect width="240" height="150" fill={`url(#${gradId})`} />
-        <polygon points="185,0 240,0 165,150 96,150" fill="#6366F1" opacity="0.18" />
-        <rect x="18" y="62" width="32" height="88" fill="#0F172A" />
-        <rect x="54" y="42" width="28" height="108" fill="#1E293B" />
-        <rect x="158" y="48" width="36" height="102" fill="#0F172A" />
-        <rect x="198" y="72" width="30" height="78" fill="#1E293B" />
-        <rect x="62" y="56" width="5" height="6" fill="#FDE047" />
-        <rect x="72" y="72" width="5" height="6" fill="#FDE047" />
-        <rect x="168" y="66" width="6" height="6" fill="#FDE047" />
-        <rect x="180" y="90" width="6" height="6" fill="#FDE047" />
-        <circle cx="116" cy="64" r="18" fill="none" stroke="#A5B4FC" strokeWidth="3.5" opacity="0.7" />
-        <text x="16" y="30" fontSize="14" fontWeight="800" fill="#E0E7FF" opacity="0.85" fontFamily="system-ui, sans-serif">
-          {initials}
-        </text>
-      </svg>
-    );
-  }
-
-  // Horror
   return (
-    <svg viewBox="0 0 240 150" className={className} role="img" aria-label={`${title} poster`}>
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#1F1230" />
-          <stop offset="60%" stopColor="#4C0519" />
-          <stop offset="100%" stopColor="#881337" />
-        </linearGradient>
-      </defs>
-      <rect width="240" height="150" fill={`url(#${gradId})`} />
-      <circle cx="176" cy="46" r="24" fill="#FECDD3" opacity="0.85" />
-      <circle cx="186" cy="40" r="22" fill="#320922" />
-      <path d="M16 150 L36 86 L56 150 Z" fill="#180714" />
-      <path d="M46 150 L74 68 L102 150 Z" fill="#0F040C" />
-      <path d="M162 150 L188 84 L214 150 Z" fill="#180714" />
-      <ellipse cx="120" cy="138" rx="130" ry="20" fill="#FDA4AF" opacity="0.16" />
-      <text x="16" y="30" fontSize="14" fontWeight="800" fill="#FFE4E6" opacity="0.85" fontFamily="system-ui, sans-serif">
-        {initials}
+    <svg
+      viewBox="0 0 240 150"
+      className={className}
+      role="img"
+      aria-label={`${title} theatre poster`}
+    >
+      <rect width="240" height="150" fill={pal.bg} />
+      {/* Theatre framing border */}
+      <rect x="8" y="8" width="224" height="134" rx="4" fill={pal.panel} stroke={pal.accent} strokeWidth="1.5" strokeOpacity="0.65" />
+
+      {/* Decorative vintage film perforations on left margin */}
+      {[20, 42, 64, 86, 108, 130].map((y) => (
+        <rect key={y} x="16" y={y} width="7" height="10" rx="1.5" fill={pal.bg} stroke={pal.accent} strokeWidth="0.7" strokeOpacity="0.4" />
+      ))}
+
+      {/* Original film reel emblem */}
+      <g transform={`translate(${reelX} ${reelY})`}>
+        <circle r="34" fill={pal.bg} stroke={pal.accent} strokeWidth="2.5" />
+        <circle r="27" fill="none" stroke={pal.accent} strokeWidth="1" strokeDasharray="3 4" strokeOpacity="0.55" />
+        {holeAngles.map((deg) => {
+          const rad = (deg * Math.PI) / 180;
+          return (
+            <circle
+              key={deg}
+              cx={Math.cos(rad) * 16}
+              cy={Math.sin(rad) * 16}
+              r="5.5"
+              fill={pal.panel}
+              stroke={pal.accent}
+              strokeWidth="1.2"
+            />
+          );
+        })}
+        <circle r="5" fill={pal.accent} />
+      </g>
+
+      {/* Genre-distinct geometric marquee motif */}
+      {worldKey === 'animation' && (
+        <path d="M40 112 L54 88 L68 112 Z M62 112 L78 80 L94 112 Z M90 112 L106 92 L122 112 Z" fill={pal.accent} opacity="0.22" />
+      )}
+      {worldKey === 'family' && (
+        <g opacity="0.24" fill={pal.accent}>
+          <path d="M46 112 L76 86 L106 112 Z" />
+          <rect x="58" y="102" width="36" height="22" rx="2" />
+        </g>
+      )}
+      {worldKey === 'students' && (
+        <g opacity="0.28" stroke={pal.accent} strokeWidth="3" strokeLinecap="round">
+          <line x1="42" y1="90" x2="112" y2="90" />
+          <line x1="42" y1="102" x2="98" y2="102" />
+          <line x1="42" y1="114" x2="84" y2="114" />
+        </g>
+      )}
+      {worldKey === 'crime thriller' && (
+        <g opacity="0.25" fill={pal.accent}>
+          <rect x="42" y="84" width="16" height="40" />
+          <rect x="64" y="72" width="20" height="52" />
+          <rect x="90" y="90" width="18" height="34" />
+        </g>
+      )}
+      {worldKey === 'horror' && (
+        <g opacity="0.28">
+          <circle cx="72" cy="96" r="18" fill={pal.accent} />
+          <circle cx="80" cy="92" r="16" fill={pal.panel} />
+        </g>
+      )}
+
+      {/* Initials + genre label */}
+      <text
+        x="42"
+        y="56"
+        fontSize="26"
+        fontWeight="800"
+        fill={pal.ink}
+        fontFamily="Bricolage Grotesque, system-ui, sans-serif"
+        letterSpacing="1"
+      >
+        {shortCode}
+      </text>
+      <text
+        x="42"
+        y="72"
+        fontSize="9"
+        fontWeight="700"
+        fill={pal.accent}
+        fontFamily="IBM Plex Mono, monospace"
+        letterSpacing="2"
+      >
+        {pal.badge.toUpperCase()} · #{String(seed).padStart(2, '0')}
       </text>
     </svg>
   );

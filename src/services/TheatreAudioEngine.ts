@@ -331,6 +331,91 @@ export class TheatreAudioEngine {
     bed.start(now, 0.1, 2.2);
   }
 
+  // Brass single-screen theatre warning bell before curtain rises
+  public playTheatreBell(): void {
+    if (!this.enabled || !this.unlocked || !this.ctx || !this.masterGain) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const strikes = [0, 0.24, 0.48];
+    strikes.forEach((offset) => {
+      const start = now + offset;
+      [880, 1760, 2637].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        osc.type = idx === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freq, start);
+
+        const gain = ctx.createGain();
+        const peak = idx === 0 ? 0.075 : 0.025;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(peak, start + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + (idx === 0 ? 0.42 : 0.22));
+
+        osc.connect(gain);
+        gain.connect(this.masterGain!);
+        osc.start(start);
+        osc.stop(start + 0.45);
+      });
+    });
+  }
+
+  // Soft two-tone interval chime ("இடைவேளை") — skipped while dialogue is playing
+  public playIntervalBell(): void {
+    if (!this.enabled || !this.unlocked || this.dialoguePlaying || !this.ctx || !this.masterGain) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const notes = [659.25, 523.25];
+    notes.forEach((freq, i) => {
+      const start = now + i * 0.28;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.06, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(start);
+      osc.stop(start + 0.58);
+    });
+  }
+
+  // Celebratory whistles + stereo applause burst for editable peakTime moments
+  public playPeakWhistleAndClap(): void {
+    if (!this.enabled || !this.unlocked || !this.ctx || !this.masterGain) return;
+    this.playApplause();
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    // Two gentle playful rising crowd whistles (stereo panned)
+    const whistles = [
+      { delay: 0.08, startF: 1750, peakF: 2650, endF: 2150, dur: 0.34, pan: -0.55 },
+      { delay: 0.28, startF: 1950, peakF: 2950, endF: 2350, dur: 0.38, pan: 0.55 },
+    ];
+    whistles.forEach((w) => {
+      const t0 = now + w.delay;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(w.startF, t0);
+      osc.frequency.exponentialRampToValueAtTime(w.peakF, t0 + w.dur * 0.52);
+      osc.frequency.exponentialRampToValueAtTime(w.endF, t0 + w.dur);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.028, t0 + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + w.dur);
+
+      const panner = this.createPanner(ctx, w.pan);
+      osc.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.masterGain!);
+      osc.start(t0);
+      osc.stop(t0 + w.dur + 0.03);
+    });
+  }
+
   // Short warm cheer chord when the user completes a whole line correctly
   public playCheer(): void {
     if (!this.enabled || !this.unlocked || !this.ctx || !this.masterGain) return;

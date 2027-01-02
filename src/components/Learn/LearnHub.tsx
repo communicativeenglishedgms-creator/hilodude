@@ -4,7 +4,9 @@ import { useAppStore } from '@/src/store/useAppStore';
 import { isLowEndDevice } from '@/src/utils/deviceCapabilities';
 import { ThinLoadingBar } from '@/src/components/Common/ThinLoadingBar';
 
-const MangaStoryHub = lazy(() => import('@/src/components/MangaStory/MangaStoryHub'));
+const GrammarLearningMap = lazy(() =>
+  import('@/src/components/Learn/GrammarLearningMap').then((mod) => ({ default: mod.GrammarLearningMap }))
+);
 const LessonLibrary = lazy(() =>
   import('@/src/components/Learn/LessonLibraryView').then((mod) => ({ default: mod.LearnHub }))
 );
@@ -24,7 +26,7 @@ const PauseMap = lazy(() =>
 export type LearnTabId = 'living' | 'flip' | 'rescue' | 'tone' | 'pause' | 'library';
 
 const TABS: Array<{ id: LearnTabId; label: string }> = [
-  { id: 'living', label: 'Grammar Stories' },
+  { id: 'living', label: 'Grammar Map' },
   { id: 'flip', label: 'Word-Order Flip' },
   { id: 'rescue', label: 'Rescue Phrases' },
   { id: 'tone', label: 'Tone Dial' },
@@ -106,7 +108,7 @@ export function LearnHub() {
 
       {/* Lazy-loaded code-split activity */}
       <Suspense fallback={<ThinLoadingBar label={`Opening ${activeLabel}`} />}>
-        {tab === 'living' && <MangaStoryHub />}
+        {tab === 'living' && <GrammarLearningMap />}
         {tab === 'flip' && <WordOrderFlip />}
         {tab === 'rescue' && <RescuePhrases />}
         {tab === 'tone' && <ToneDial />}

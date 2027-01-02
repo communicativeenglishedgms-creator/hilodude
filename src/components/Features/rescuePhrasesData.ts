@@ -25,7 +25,7 @@ export const RESCUE_SITUATIONS: RescueSituation[] = [
     title: 'Bus counter announcement',
     trigger: 'too_fast',
     speaker: 'Counter Clerk',
-    line: 'Platformfourbusdepartsatseventhirtysharpchangebayaftersignal.',
+    line: 'Platform four bus departs at seven thirty sharp; change bay after signal.',
     ttsRate: 1.48,
     choices: [
       'Sorry, could you say that a bit slower, please?',
@@ -77,7 +77,7 @@ export const RESCUE_SITUATIONS: RescueSituation[] = [
     title: 'Phone call at noisy tea stall',
     trigger: 'too_fast',
     speaker: 'Courier Caller',
-    line: 'Imwaitingnearthebluetankturnleftpastthebankin2minutes.',
+    line: 'I’m waiting near the blue tank — turn left past the bank in 2 minutes.',
     ttsRate: 1.45,
     choices: [
       'It is noisy here. Could you repeat the landmark slowly?',
@@ -129,7 +129,7 @@ export const RESCUE_SITUATIONS: RescueSituation[] = [
     title: 'Fast railway announcement',
     trigger: 'too_fast',
     speaker: 'Station Guide',
-    line: 'Theexpressfromegmorehasbeenrescheduledtoplatformsixnotthree.',
+    line: 'The express from Egmore has been rescheduled to platform six, not three.',
     ttsRate: 1.5,
     choices: [
       'Excuse me, did you say platform six?',
@@ -181,7 +181,7 @@ export const RESCUE_SITUATIONS: RescueSituation[] = [
     title: 'Teacher gives fast homework list',
     trigger: 'too_fast',
     speaker: 'Lecturer',
-    line: 'Readchapterfourdosetbemailthepdfbyfivepmsharp.',
+    line: 'Read chapter four, do set B, and email the PDF by five pm sharp.',
     ttsRate: 1.48,
     choices: [
       'Sorry sir, could you repeat the deadline once more?',

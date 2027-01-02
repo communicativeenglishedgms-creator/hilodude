@@ -11,6 +11,8 @@ import type {
 import {
   buildRuleBasedProgressCard,
   evaluateUnlockFromPrevious,
+  findNextUpLevelId,
+  formatCinemaLevelNumber,
   getLevelLockInfo,
   markLevelUnlockedLocal,
   readUnlockedLevelsSet,
@@ -21,6 +23,7 @@ import { useAppStore } from '@/src/store/useAppStore';
 import { SceneTypingStage } from '@/src/components/SceneTyping/SceneTypingStage';
 import { SceneErrorBoundary } from '@/src/components/SceneTyping/SceneErrorBoundary';
 import { SceneProgressCard } from '@/src/components/SceneTyping/SceneProgressCard';
+import { TicketCounterIntro } from '@/src/components/SceneTyping/TicketCounterIntro';
 import {
   CINEMA_MODE_OPTIONS,
   CinemaTicketPoster,
@@ -48,11 +51,12 @@ export function SceneTypingPage() {
     () => initialCache.progress?.attempts || []
   );
   const [loading, setLoading] = useState(() => !initialCache.levels);
+  const [progressLoaded, setProgressLoaded] = useState(() => Boolean(initialCache.progress));
   const [loadError, setLoadError] = useState('');
   const [saveError, setSaveError] = useState('');
   const [dataVersion, setDataVersion] = useState(() => String(initialCache.levels?.version || ''));
 
-  const [mode, setMode] = useState<'map' | 'play' | 'card'>('map');
+  const [mode, setMode] = useState<'map' | 'ticket' | 'play' | 'card'>('map');
   const [playMode, setPlayMode] = useState<ScenePlayMode>('easy');
   const [cinemaMode, setCinemaMode] = useState<CinemaMode>('fill_blanks');
   const [weakLineIndices, setWeakLineIndices] = useState<number[]>([]);
@@ -70,6 +74,7 @@ export function SceneTypingPage() {
   const restoredFromUrlRef = useRef(false);
   const fetchedThisVisitRef = useRef(false);
   const inFlightRef = useRef(false);
+  const submittingAttemptRef = useRef(false);
 
   // Hide <AppShell> navigation completely while playing a movie clip (without unmounting SceneTypingPage!)
   useEffect(() => {
@@ -107,19 +112,15 @@ export function SceneTypingPage() {
     return sortSceneLevelsChain(filtered);
   }, [isAdmin, levels]);
 
-  // Identify the single "next up" unlocked level that hasn't earned 2+ stars yet
+  // Identify the single "UP NEXT" unlocked level that hasn't earned 2+ stars yet (null when all mastered)
   const nextLevelId = useMemo(() => {
     const localUnlocked = readUnlockedLevelsSet();
-    for (const lvl of orderedLevels) {
-      const lock = isAdmin
-        ? { unlocked: true }
-        : getLevelLockInfo(lvl, orderedLevels, progressByLevel, localUnlocked);
-      if (!lock.unlocked) continue;
-      const prog = progressByLevel[lvl.id];
-      const stars = Math.max(Number(prog?.stars || 0), Number(prog?.expertStars || 0));
-      if (stars < 2) return lvl.id;
-    }
-    return orderedLevels[0]?.id ?? null;
+    return findNextUpLevelId({
+      orderedLevels,
+      getProgress: (id) => progressByLevel[id],
+      persistedUnlockedIds: localUnlocked,
+      isAdmin,
+    });
   }, [isAdmin, orderedLevels, progressByLevel]);
 
   const restoreUrlScene = useCallback(
@@ -194,6 +195,7 @@ export function SceneTypingPage() {
         setLevels(loaded);
         setDataVersion(String(lvlRes.version || ''));
         setProgressList(loadedProgress);
+        setProgressLoaded(true);
         setAttempts(progRes.attempts || []);
         restoreUrlScene(loaded, loadedProgress);
       } catch (err) {
@@ -251,9 +253,12 @@ export function SceneTypingPage() {
       weakLineIndices?: number[];
       durationSec: number;
     }) => {
-      if (!activeLevel) return;
+      if (!activeLevel || submittingAttemptRef.current) return;
+      submittingAttemptRef.current = true;
+      const clientAttemptId = `sca_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
       try {
         const res = await DataService.saveSceneAttempt({
+          clientAttemptId,
           levelId: activeLevel.id,
           ...result,
         });
@@ -302,9 +307,11 @@ export function SceneTypingPage() {
         const msg = err instanceof Error ? err.message : 'Could not save your score right now.';
         setSaveError(msg);
         pushToast(msg, 'error');
+      } finally {
+        submittingAttemptRef.current = false;
       }
     },
-    [activeLevel, attempts, orderedLevels, pushToast, setUser, syncSceneUrl]
+    [activeLevel, attempts, orderedLevels, progressByLevel, pushToast, setUser, syncSceneUrl]
   );
 
   const handleFlagLine = useCallback(
@@ -353,9 +360,22 @@ export function SceneTypingPage() {
     setPopupLevel(null);
     setAutoStartIntro(withIntro);
     setActiveLevel(lvl);
-    setMode('play');
+    setMode(withIntro ? 'ticket' : 'play');
     syncSceneUrl(lvl.id, apiMode);
   };
+
+  if (mode === 'ticket' && activeLevel) {
+    const idx = orderedLevels.findIndex((l) => l.id === activeLevel.id);
+    return (
+      <TicketCounterIntro
+        levelTitle={activeLevel.title}
+        ticketNumber={formatCinemaLevelNumber(idx >= 0 ? idx : 0)}
+        genre={activeLevel.genre || 'Cinema'}
+        lineCount={activeLevel.lines.length}
+        onTearDone={() => setMode('play')}
+      />
+    );
+  }
 
   if (mode === 'play' && activeLevel) {
     return (
@@ -485,12 +505,12 @@ export function SceneTypingPage() {
     : { unlocked: false, requiredTitle: '', message: '' };
 
   return (
-    <div className="w-full min-w-0 max-w-5xl mx-auto px-2 sm:px-4 pb-16">
+    <div className="cinema-theme w-full min-w-0 max-w-[1320px] mx-auto px-2 sm:px-4 pb-16">
 
-      {/* Flat Classic Cinema Hall Shell (no gradients or heavy glow) */}
+      {/* Flat Classic Cinema Hall Shell — maroon, dark brown, soft gold */}
       <section
         aria-label="Movie Cinema lobby"
-        className="relative rounded-[12px] overflow-hidden border border-[#5C3A24] bg-[#1A090C] text-[#F6F0E4]"
+        className="relative rounded-[12px] overflow-hidden border border-[#6E4736] bg-[#1C0A0D] text-[#F5E6C8]"
       >
         {/* Flat red velvet curtains (left & right theater framing) */}
         <svg
@@ -601,12 +621,12 @@ export function SceneTypingPage() {
             </div>
           )}
 
-          {/* ONE ordered horizontal row of vintage perforated cinema ticket cards */}
-          {orderedLevels.length > 0 && (
+          {/* Responsive full-width grid of vintage perforated cinema ticket cards (eliminates empty right side) */}
+          {orderedLevels.length > 0 && progressLoaded && (
             <div className="relative">
               <ol
                 aria-label="Movie levels"
-                className="flex gap-4 overflow-x-auto snap-x snap-mandatory py-3 px-1 scrollbar-thin"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 py-3"
               >
                 {orderedLevels.map((lvl, idx) => {
                   const prog = progressByLevel[lvl.id];
@@ -614,9 +634,9 @@ export function SceneTypingPage() {
                   const lock = isAdmin
                     ? { unlocked: true, requiredTitle: '', message: '' }
                     : getLevelLockInfo(lvl, orderedLevels, progressByLevel);
-                  const isNextUp = lock.unlocked && lvl.id === nextLevelId;
+                  const isNextUp = Boolean(nextLevelId) && lock.unlocked && lvl.id === nextLevelId;
                   const isShaking = shakingId === lvl.id;
-                  const ticketNum = String(idx + 1).padStart(2, '0');
+                  const ticketNum = formatCinemaLevelNumber(idx);
 
                   const handleTap = () => {
                     if (!lock.unlocked) {
@@ -630,27 +650,27 @@ export function SceneTypingPage() {
                   };
 
                   return (
-                    <li key={lvl.id} className="snap-start shrink-0 w-[238px] sm:w-[254px]">
+                    <li key={lvl.id} className="w-full min-w-0">
                       <button
                         type="button"
                         onClick={handleTap}
-                        className={`group relative w-full h-full rounded-2xl text-left overflow-hidden flex flex-col transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
-                          isShaking ? 'animate-[shake_0.35s_ease-in-out]' : 'hover:-translate-y-1'
+                        className={`group relative w-full h-full rounded-[10px] text-left overflow-hidden flex flex-col transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
+                          isShaking ? 'animate-[shake_0.35s_ease-in-out]' : 'hover:-translate-y-0.5'
                         } ${
                           isNextUp
-                            ? 'bg-[#FDF4DC] text-stone-900 border-2 border-amber-500'
+                            ? 'bg-[#36161B] text-[#F5E6C8] border-2 border-[#D4AF6A]'
                             : lock.unlocked
-                              ? 'bg-[#F8ECD0] text-stone-900 border-2 border-amber-600/45'
-                              : 'bg-[#2B1215]/90 text-amber-100/65 border-2 border-amber-900/60'
+                              ? 'bg-[#2C1317] text-[#F5E6C8] border border-[#8A6743]'
+                              : 'bg-[#1F0D10] text-[#B89F82] border border-[#4D2E25]'
                         }`}
                       >
                         {/* Ticket top poster band */}
-                        <div className="relative h-28 w-full overflow-hidden border-b-2 border-dashed border-amber-900/30">
+                        <div className="relative h-32 w-full overflow-hidden border-b-2 border-dashed border-[#6E4736]">
                           <CinemaTicketPoster
                             title={lvl.title}
                             genre={lvl.genre || ''}
                             seed={idx + 1}
-                            className={`w-full h-full object-cover ${!lock.unlocked ? 'grayscale opacity-50' : ''}`}
+                            className={`w-full h-full object-cover ${!lock.unlocked ? 'grayscale opacity-45' : ''}`}
                           />
                           {/* Ticket number stamp */}
                           <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/75 text-amber-300 font-mono-num text-xs font-extrabold tracking-wider border border-amber-400/40">
@@ -670,31 +690,21 @@ export function SceneTypingPage() {
                           )}
                         </div>
 
-                        {/* Semicircular ticket tear notches */}
-                        <span
-                          aria-hidden="true"
-                          className="absolute left-0 top-[112px] -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#190609] border border-amber-500/30"
-                        />
-                        <span
-                          aria-hidden="true"
-                          className="absolute right-0 top-[112px] translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#190609] border border-amber-500/30"
-                        />
-
                         {/* Ticket stub body: Title, Stars, Lock message */}
                         <div className="flex-1 p-3.5 flex flex-col justify-between gap-2.5">
                           <div>
-                            <p className="font-display font-extrabold text-base leading-snug line-clamp-2">
+                            <p className="font-display font-bold text-base leading-snug line-clamp-2 text-[#F5E6C8]">
                               {lvl.title}
                             </p>
                             {!lock.unlocked && (
-                              <p className="text-xs text-amber-200/75 mt-1 flex items-start gap-1 leading-snug">
+                              <p className="text-xs text-[#CBB593] mt-1 flex items-start gap-1 leading-snug">
                                 <Lock className="w-3 h-3 shrink-0 mt-0.5" />
                                 <span>{lock.message}</span>
                               </p>
                             )}
                           </div>
 
-                          <div className="flex items-center justify-between pt-1 border-t border-amber-900/15">
+                          <div className="flex items-center justify-between pt-1.5 border-t border-[#5C3A2C]">
                             {lock.unlocked ? (
                               <div className="flex items-center gap-0.5" aria-label={`${stars} out of 3 stars`}>
                                 {[1, 2, 3].map((n) => (
@@ -702,22 +712,18 @@ export function SceneTypingPage() {
                                     key={n}
                                     className={`w-4 h-4 ${
                                       n <= stars
-                                        ? 'fill-amber-500 text-amber-600'
-                                        : 'fill-stone-300/70 text-stone-400/70'
+                                        ? 'fill-[#D4AF6A] text-[#D4AF6A]'
+                                        : 'fill-transparent text-[#6E4736]'
                                     }`}
                                   />
                                 ))}
                               </div>
                             ) : (
-                              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-200/60">
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9A7D60]">
                                 Locked
                               </span>
                             )}
-                            <span
-                              className={`text-[10px] font-mono-num font-bold uppercase tracking-wider ${
-                                lock.unlocked ? 'text-stone-600' : 'text-amber-200/50'
-                              }`}
-                            >
+                            <span className="text-[10px] font-mono-num font-bold uppercase tracking-wider text-[#CBB593]">
                               {lvl.lines.length} lines
                             </span>
                           </div>
@@ -745,15 +751,15 @@ export function SceneTypingPage() {
           onClick={() => setPopupLevel(null)}
         >
           <div
-            className="w-full max-w-sm rounded-3xl bg-[#FFF8E7] text-stone-900 border-2 border-amber-500/70 p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm rounded-[12px] bg-[#261114] text-[#F5E6C8] border-2 border-[#D4AF6A] p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-800">
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#D4AF6A]">
                   Admit One
                 </p>
-                <h2 className="font-display font-extrabold text-xl leading-tight text-stone-900 mt-0.5">
+                <h2 className="font-display font-bold text-xl leading-tight text-[#F5E6C8] mt-0.5">
                   {popupLevel.title}
                 </h2>
               </div>
@@ -761,18 +767,18 @@ export function SceneTypingPage() {
                 type="button"
                 onClick={() => setPopupLevel(null)}
                 aria-label="Close"
-                className="w-8 h-8 rounded-full hover:bg-amber-200/60 text-stone-600 flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-8 h-8 rounded-[6px] hover:bg-[#3A191E] text-[#E4CFA8] flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="rounded-xl bg-amber-100/80 border border-amber-400/40 px-3.5 py-2.5 flex items-center justify-between text-sm">
-              <span className="text-stone-600 font-medium">Best score</span>
-              <span className="font-mono-num font-bold flex items-center gap-1.5 text-stone-900">
+            <div className="rounded-[8px] bg-[#1A0B0D] border border-[#6E4736] px-3.5 py-2.5 flex items-center justify-between text-sm">
+              <span className="text-[#CBB593] font-medium">Best score</span>
+              <span className="font-mono-num font-bold flex items-center gap-1.5 text-[#F5E6C8]">
                 {popupBestAccuracy > 0 ? (
                   <>
-                    <Trophy className="w-3.5 h-3.5 text-amber-600" />
+                    <Trophy className="w-3.5 h-3.5 text-[#D4AF6A]" />
                     {popupBestAccuracy}% · {'★'.repeat(popupBestStars)}
                   </>
                 ) : (
@@ -787,18 +793,14 @@ export function SceneTypingPage() {
                   key={opt.id}
                   type="button"
                   onClick={() => setCinemaMode(opt.id)}
-                  className={`py-2.5 px-3 rounded-xl text-left border-2 transition-colors cursor-pointer ${
+                  className={`py-2.5 px-3 rounded-[8px] text-left border transition-colors cursor-pointer ${
                     cinemaMode === opt.id
-                      ? 'bg-[#7C111B] border-[#7C111B] text-amber-50'
-                      : 'bg-white border-amber-300/70 text-stone-800 hover:border-amber-500'
+                      ? 'bg-[#5A1822] border-[#D4AF6A] text-[#F5E6C8]'
+                      : 'bg-[#1A0B0D] border-[#5C3A2C] text-[#E4CFA8] hover:border-[#D4AF6A]'
                   }`}
                 >
                   <span className="block text-sm font-bold">{opt.label}</span>
-                  <span
-                    className={`block text-[10px] mt-0.5 ${
-                      cinemaMode === opt.id ? 'text-amber-200' : 'text-stone-500'
-                    }`}
-                  >
+                  <span className="block text-[10px] mt-0.5 text-[#CBB593]">
                     {opt.shortDesc}
                   </span>
                 </button>
@@ -809,7 +811,7 @@ export function SceneTypingPage() {
               <button
                 type="button"
                 onClick={() => setPopupLevel(null)}
-                className="px-4 py-3 rounded-xl bg-stone-200/80 hover:bg-stone-300 text-stone-800 font-bold text-sm cursor-pointer"
+                className="px-4 py-3 rounded-[8px] bg-[#3A191E] hover:bg-[#4A2127] text-[#F5E6C8] font-bold text-sm cursor-pointer"
               >
                 Close
               </button>
@@ -817,9 +819,9 @@ export function SceneTypingPage() {
                 type="button"
                 disabled={!popupLock.unlocked || !popupLevel.lines?.length}
                 onClick={() => startPlay(popupLevel, cinemaMode, [], true)}
-                className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-display font-extrabold text-base flex items-center justify-center gap-2 cursor-pointer shadow"
+                className="flex-1 py-3 rounded-[8px] bg-[#D4AF6A] hover:bg-[#E2C282] disabled:opacity-50 text-[#1A090C] font-display font-bold text-base flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Play className="w-4 h-4 fill-stone-950" />
+                <Play className="w-4 h-4 fill-[#1A090C]" />
                 Start
               </button>
             </div>

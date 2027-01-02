@@ -158,7 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {item.label}
                     {isActive && (
                       <span
-                        className="absolute inset-x-[-2px] -bottom-0.5 h-2.5 text-[#C83A28] dark:text-[#EC6956] pointer-events-none transition-opacity duration-150"
+                        className="absolute inset-x-[-2px] -bottom-0.5 h-2.5 text-[#0F766E] dark:text-[#2DD4BF] pointer-events-none transition-opacity duration-150"
                       >
                         <HandUnderline className="w-full h-full" />
                       </span>
@@ -182,7 +182,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label="Open profile and settings"
                   className={`min-h-[48px] flex items-center gap-2 px-3 rounded-[8px] cursor-pointer transition-colors shrink-0 ${
                     route === 'profile'
-                      ? 'bg-[#1D4ED8] text-white'
+                      ? 'bg-[#0F766E] text-white'
                       : 'btn-secondary'
                   }`}
                 >
@@ -190,8 +190,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     aria-hidden="true"
                     className={`w-6 h-6 rounded-[6px] flex items-center justify-center text-xs font-bold ${
                       route === 'profile'
-                        ? 'bg-white text-[#1D4ED8]'
-                        : 'bg-[#1C1B19] text-[#F6F0E4] dark:bg-[#F6F0E4] dark:text-[#1C1B19]'
+                        ? 'bg-white text-[#0F766E]'
+                        : 'bg-[#0F172A] text-white dark:bg-[#F8FAFC] dark:text-[#0F172A]'
                     }`}
                   >
                     {userInitial}
@@ -365,7 +365,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-current={isActive ? 'page' : undefined}
                   className={`min-h-[56px] flex flex-col items-center justify-center gap-1 text-xs font-bold transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-[#1D4ED8] text-white'
+                      ? 'bg-[#0F766E] text-white'
                       : 'text-[var(--nb-ink-soft)] hover:text-[var(--nb-ink)]'
                   }`}
                 >
@@ -387,7 +387,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <BadgeArtwork badge={celebrateBadge} earned size={96} />
               </Suspense>
             </div>
-            <p className="text-sm font-bold text-[#D9432F]">
+            <p className="text-sm font-bold text-[#0F766E] dark:text-[#2DD4BF]">
               {celebrateBadge.tier} badge earned
             </p>
             <h3 className="font-display font-bold text-2xl">{celebrateBadge.name}</h3>
